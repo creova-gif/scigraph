@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SciGraph — Direction C · Scientific Avant-Garde (Monochrome)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800;900&family=Archivo+Black&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0d0d0d; --paper:#f6f6f4; --ink-70:rgba(13,13,13,.7);
+    --ink-45:rgba(13,13,13,.45); --ink-15:rgba(13,13,13,.14);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--paper);color:var(--ink);font-family:"Archivo",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+  .black{font-family:"Archivo Black","Archivo",sans-serif;font-weight:400}
+  .board-label{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.14em;padding:18px 24px;display:flex;justify-content:space-between;background:var(--ink);color:var(--paper)}
+  section{padding:0;border-bottom:2px solid var(--ink);position:relative}
+  .sec-tag{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.2em;color:var(--ink-45);padding:20px 32px;display:block}
+  .inner{padding:0 32px 48px;max-width:1400px;margin:0 auto}
+
+  /* Giant broken wordmark */
+  .wm-giant{overflow:hidden;line-height:.82;padding:8px 0 0}
+  .wm-line1,.wm-line2{font-family:"Archivo Black",sans-serif;font-size:clamp(90px,15vw,210px);letter-spacing:-0.04em;text-transform:uppercase;white-space:nowrap}
+  .wm-line2{margin-left:10vw;position:relative}
+  .wm-line2 .cut{display:inline-block;transform:translateY(-6px) skewX(-8deg)}
+  .wm-line2 .hole{display:inline-block;color:transparent;-webkit-text-stroke:2px var(--ink)}
+  .wm-bar{display:flex;justify-content:space-between;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink);padding:10px 32px;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.18em}
+
+  /* Mark — the rupture glyph */
+  .mark-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:2px solid var(--ink)}
+  .mark-cell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-right:2px solid var(--ink);background:var(--paper)}
+  .mark-cell:last-child{border-right:none}
+  .mark-cell.inv{background:var(--ink)}
+  .mark-caps{display:grid;grid-template-columns:repeat(4,1fr);font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.1em;color:var(--ink-45);text-align:center;padding:10px 0 32px}
+  .mark-caps span{padding:0 8px}
+
+  /* Contradiction display type — the core device */
+  .rupture{display:grid;grid-template-columns:1fr 1fr;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink)}
+  .rup-half{padding:40px 32px;position:relative}
+  .rup-half + .rup-half{border-left:2px solid var(--ink)}
+  .rup-label{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.16em;color:var(--ink-45);display:block;margin-bottom:18px}
+  .rup-big{font-family:"Archivo Black",sans-serif;font-size:clamp(36px,4.5vw,64px);line-height:.95;letter-spacing:-0.02em;text-transform:uppercase}
+  .rup-half.right{background:var(--ink);color:var(--paper)}
+  .rup-half.right .rup-label{color:rgba(246,246,244,.5)}
+  .rup-vs{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(45deg);width:56px;height:56px;background:var(--paper);border:2px solid var(--ink);display:flex;align-items:center;justify-content:center;font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:500;z-index:2}
+
+  /* Type specimen */
+  .spec-row{border-top:2px solid var(--ink);padding:24px 32px;display:grid;grid-template-columns:180px 1fr;gap:24px;align-items:baseline}
+  .spec-row:first-of-type{border-top:none}
+  .spec-label{font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.14em;color:var(--ink-45)}
+  .spec-massive{font-family:"Archivo Black",sans-serif;font-size:54px;line-height:.95;letter-spacing:-0.02em;text-transform:uppercase}
+  .spec-tight{font-size:26px;font-weight:700;letter-spacing:-0.02em;line-height:1.05}
+  .spec-mono{font-size:13px;line-height:1.75}
+  .spec-body{font-size:14.5px;line-height:1.6;color:var(--ink-70);max-width:56ch;font-weight:500}
+
+  /* Hero — poster */
+  .hero-poster{position:relative;min-height:560px;padding:48px 32px;background:var(--paper)}
+  .hero-x{position:absolute;right:-4vw;top:-30px;font-family:"Archivo Black",sans-serif;font-size:clamp(280px,38vw,560px);line-height:.78;letter-spacing:-0.05em;color:transparent;-webkit-text-stroke:2.5px var(--ink);pointer-events:none}
+  .hero-copy{position:relative;z-index:1;max-width:640px;padding-top:120px}
+  .hero-kicker{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.2em;border:2px solid var(--ink);display:inline-block;padding:6px 12px;margin-bottom:28px}
+  .hero-h{font-family:"Archivo Black",sans-serif;font-size:clamp(44px,6vw,88px);line-height:.92;letter-spacing:-0.02em;text-transform:uppercase}
+  .hero-h .stroke{color:transparent;-webkit-text-stroke:2px var(--ink)}
+  .hero-sub{margin-top:24px;font-size:15px;font-weight:600;line-height:1.5;max-width:46ch}
+  .hero-ctas{margin-top:32px;display:flex;gap:0}
+  .hcta{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;padding:14px 22px;border:2px solid var(--ink);text-decoration:none;color:var(--ink)}
+  .hcta.solid{background:var(--ink);color:var(--paper)}
+  .hero-numbers{position:absolute;bottom:0;left:0;right:0;border-top:2px solid var(--ink);display:grid;grid-template-columns:repeat(4,1fr)}
+  .hn{padding:14px 24px;border-right:2px solid var(--ink)}
+  .hn:last-child{border-right:none}
+  .hn .n{font-family:"Archivo Black",sans-serif;font-size:34px;letter-spacing:-0.02em}
+  .hn .l{font-family:"IBM Plex Mono",monospace;font-size:9px;letter-spacing:.14em;color:var(--ink-45)}
+
+  /* Studio — evidence collider */
+  .collider{border:2px solid var(--ink);margin:0 32px 48px}
+  .col-head{display:flex;justify-content:space-between;padding:12px 20px;border-bottom:2px solid var(--ink);font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em}
+  .col-grid{display:grid;grid-template-columns:1fr 1fr}
+  .col-cell{padding:24px;position:relative}
+  .col-cell + .col-cell{border-left:2px solid var(--ink)}
+  .col-cell.dark{background:var(--ink);color:var(--paper)}
+  .col-id{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em;opacity:.55;display:block;margin-bottom:14px}
+  .col-tuple{font-weight:800;font-size:24px;letter-spacing:-0.015em;line-height:1.1;margin-bottom:16px;text-transform:uppercase}
+  .col-stats{display:flex;gap:14px;font-family:"IBM Plex Mono",monospace;font-size:11px;margin-bottom:16px}
+  .col-quote{font-size:13.5px;line-height:1.55;border-top:1px solid currentColor;padding-top:12px;opacity:.85}
+  .col-quote .addr{display:block;font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.1em;margin-top:8px;opacity:.7}
+  .col-unsat{display:flex;gap:8px;padding:14px 20px;border-top:2px solid var(--ink);flex-wrap:wrap}
+  .col-unsat span{font-family:"IBM Plex Mono",monospace;font-size:10px;border:1.5px solid var(--ink);padding:4px 10px;letter-spacing:.06em}
+
+  /* Graph — collision map */
+  .graph-poster{padding:0 32px 48px;display:flex;justify-content:center}
+  .argue{padding:0 32px 48px;max-width:720px}
+  .argue p{font-size:15px;font-weight:500;line-height:1.6;color:var(--ink-70);margin-bottom:14px}
+  .argue strong{color:var(--ink)}
+  .proscons{display:grid;grid-template-columns:1fr 1fr;gap:0;border:2px solid var(--ink);margin:24px 32px 48px}
+  .pc{padding:24px}
+  .pc + .pc{border-left:2px solid var(--ink)}
+  .pc h4{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.16em;margin-bottom:14px;color:var(--ink-45)}
+  .pc li{font-size:13px;font-weight:500;line-height:1.55;margin-bottom:8px;list-style:none}
+  .pc li::before{content:"■ ";font-size:8px;vertical-align:2px}
+</style>
+</head>
+<body>
+
+<div class="board-label">
+  <span>SCIGRAPH · CREATIVE DIRECTION C</span>
+  <span>SCIENTIFIC AVANT-GARDE · MONOCHROME SPECIMEN v1</span>
+</div>
+
+<!-- WORDMARK -->
+<section>
+  <span class="sec-tag">01 — WORDMARK · THE RUPTURED NAME</span>
+  <div class="wm-giant">
+    <div class="wm-line1">SCI—</div>
+    <div class="wm-line2 black">G<span class="hole">R</span>A<span class="cut">P</span>H.</div>
+  </div>
+  <div class="wm-bar">
+    <span>ARCHIVO BLACK · CAPS · −0.04em</span>
+    <span>THE NAME, SPLIT AT THE CLAIM BOUNDARY — SCI[ENCE] / GRAPH</span>
+    <span>ALTERNATE: SCIGRAPH.</span>
+  </div>
+  <div class="inner" style="padding-top:40px">
+    <div style="display:flex;align-items:baseline;gap:32px;flex-wrap:wrap">
+      <span class="black" style="font-size:40px;letter-spacing:-.02em">SCIGRAPH.</span>
+      <span class="black" style="font-size:20px;letter-spacing:-.01em">SCIGRAPH.</span>
+      <span class="mono" style="font-size:11px;letter-spacing:.2em">SCIGRAPH</span>
+      <span class="mono" style="font-size:10px;color:var(--ink-45);letter-spacing:.1em">— breaks only at display scale; small sizes stay intact</span>
+    </div>
+  </div>
+</section>
+
+<!-- MARK -->
+<section>
+  <span class="sec-tag">02 — BRAND MARK · THE COLLISION</span>
+  <div class="mark-grid">
+    <div class="mark-cell">
+      <svg width="90" height="90" viewBox="0 0 90 90">
+        <rect x="10" y="10" width="32" height="70" fill="#0d0d0d"/>
+        <rect x="48" y="10" width="32" height="70" fill="none" stroke="#0d0d0d" stroke-width="3"/>
+        <line x1="40" y1="45" x2="50" y2="45" stroke="#0d0d0d" stroke-width="3"/>
+      </svg>
+    </div>
+    <div class="mark-cell">
+      <svg width="90" height="90" viewBox="0 0 90 90">
+        <path d="M15 15 L75 15 L60 75 L30 75 Z" fill="#0d0d0d"/>
+        <line x1="38" y1="30" x2="55" y2="60" stroke="#f6f6f4" stroke-width="4"/>
+      </svg>
+    </div>
+    <div class="mark-cell">
+      <svg width="90" height="90" viewBox="0 0 90 90">
+        <line x1="15" y1="75" x2="75" y2="15" stroke="#0d0d0d" stroke-width="10"/>
+        <line x1="15" y1="15" x2="75" y2="75" stroke="#0d0d0d" stroke-width="4" stroke-dasharray="8 6"/>
+      </svg>
+    </div>
+    <div class="mark-cell inv">
+      <svg width="90" height="90" viewBox="0 0 90 90">
+        <rect x="10" y="10" width="32" height="70" fill="#f6f6f4"/>
+        <rect x="48" y="10" width="32" height="70" fill="none" stroke="#f6f6f4" stroke-width="3"/>
+        <line x1="40" y1="45" x2="50" y2="45" stroke="#f6f6f4" stroke-width="3"/>
+      </svg>
+    </div>
+  </div>
+  <div class="mark-caps">
+    <span>THE PAIR — filled claim vs. open claim, meeting at the fracture</span>
+    <span>THE FAULT — two claims, one rift (CONTRADICTS)</span>
+    <span>THE CROSS-EXAM — solid fact, dashed counter-evidence</span>
+    <span>REVERSED</span>
+  </div>
+  <div class="inner">
+    <p style="font-size:14px;font-weight:500;line-height:1.6;color:var(--ink-70);max-width:62ch">The mark is the contradiction itself: two claims forced into one frame, split at the fracture line. Primary = the Pair (filled vs. outlined halves touching at a break); alternates abstract the same rift. It cannot be mistaken for a network logo — it is an argument, frozen mid-collision.</p>
+  </div>
+</section>
+
+<!-- CONTRADICTION AS DISPLAY DEVICE -->
+<section>
+  <span class="sec-tag">03 — THE CORE DEVICE · CONTRADICTION AS TYPOGRAPHY</span>
+  <div class="rupture">
+    <div class="rup-half">
+      <span class="rup-label">CLAIM-A · PAPER-014 · VERIFIED</span>
+      <p class="rup-big">DECREASES<br>−22%</p>
+      <p class="mono" style="margin-top:16px;font-size:11px;letter-spacing:.08em">metformin × 850mg/day × hepatic glucose output · p&lt;0.01 · n=48</p>
+    </div>
+    <div class="rup-vs">VS</div>
+    <div class="rup-half right">
+      <span class="rup-label">CLAIM-B · PAPER-021 · VERIFIED</span>
+      <p class="rup-big">NO<br>EFFECT</p>
+      <p class="mono" style="margin-top:16px;font-size:11px;letter-spacing:.08em">metformin × 500mg/day × hepatic glucose output · p=0.31 · n=36</p>
+    </div>
+  </div>
+  <div class="wm-bar" style="border-top:none">
+    <span>DISCRIMINATING FACTOR: DOSAGE</span>
+    <span>DIRECT_DIRECTION_CONFLICT → CONDITION_DEPENDENT_DIVERGENCE</span>
+  </div>
+</section>
+
+<!-- TYPE -->
+<section>
+  <span class="sec-tag">04 — TYPOGRAPHY · MASSIVE + PRECISE</span>
+  <div class="spec-row"><span class="spec-label">MASSIVE · Archivo Black caps</span><p class="spec-massive">VERIFIED OR<br>REJECTED.</p></div>
+  <div class="spec-row"><span class="spec-label">STATEMENT · Archivo 700</span><p class="spec-tight">Contradictions are data, not errors — SciGraph puts them on the wall.</p></div>
+  <div class="spec-row"><span class="spec-label">TECHNICAL · Plex Mono</span><p class="spec-mono mono">UNSAT{dir(A)=+1, dir(B)=−1, cond(A)=cond(B)} → discriminate(dose) · [RESULTS 2847:3012] · sha256:9f2e…</p></div>
+  <div class="spec-row"><span class="spec-label">BODY · Archivo 500</span><p class="spec-body">Avant-garde in the frame, forensic in the details: the product never loses its evidence grammar — addresses, failure reasons, verbatim spans — even when the typography shouts.</p></div>
+</section>
+
+<!-- MARKETING HERO -->
+<section>
+  <span class="sec-tag">05 — MARKETING HOMEPAGE CONCEPT · THE POSTER SITE</span>
+  <div class="hero-poster">
+    <div class="hero-x">×</div>
+    <div class="hero-copy">
+      <span class="hero-kicker">NEURO-SYMBOLIC EVIDENCE ENGINE</span>
+      <h2 class="hero-h">SCIENCE<br>DISAGREES.<br><span class="stroke">WE CHECK</span><br>THE RECEIPTS.</h2>
+      <p class="hero-sub">Verbatim-verified claims. UNSAT-cored contradictions. Falsifiable experiments. The first literature engine that shows its evidence — and its rejections.</p>
+      <div class="hero-ctas"><a class="hcta solid" href="#">SEE THE CONTRADICTIONS</a><a class="hcta" href="#">$ SCIGRAPH BENCHMARK</a></div>
+    </div>
+    <div class="hero-numbers">
+      <div class="hn"><div class="n">150/150</div><div class="l">DECOYS REJECTED · BENCHMARK CORPUS</div></div>
+      <div class="hn"><div class="n">0</div><div class="l">FABRICATED DOIs ADMITTED</div></div>
+      <div class="hn"><div class="n">11</div><div class="l">UNSAT-CORED CONTRADICTIONS</div></div>
+      <div class="hn"><div class="n">1.0</div><div class="l">F1 · 30-PAPER CORPUS</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- PRODUCT -->
+<section>
+  <span class="sec-tag">06 — PRODUCT · THE EVIDENCE COLLIDER (RESEARCH STUDIO)</span>
+  <div class="collider">
+    <div class="col-head"><span>SG·WS·CARDIO-02 / CONTRA-0027</span><span>RECORD SG-2026-0041 · VERIFIED</span></div>
+    <div class="col-grid">
+      <div class="col-cell">
+        <span class="col-id">CLAIM-A · METFORMIN · 10.1016/j.metabol.2019.154003</span>
+        <p class="col-tuple">↓ decreases<br>hepatic glucose output</p>
+        <div class="col-stats mono"><span>850mg/day</span><span>p&lt;0.01</span><span>n=48</span><span>−22%</span></div>
+        <p class="col-quote">"Metformin treatment was associated with a 22% reduction in hepatic glucose output…"<span class="addr">[RESULTS 2847:3012] · VERIFIED ✓</span></p>
+      </div>
+      <div class="col-cell dark">
+        <span class="col-id">CLAIM-B · METFORMIN · 10.2337/dc20-1147</span>
+        <p class="col-tuple">· no effect on<br>hepatic glucose output</p>
+        <div class="col-stats mono"><span>500mg/day</span><span>p=0.31</span><span>n=36</span><span>−3%</span></div>
+        <p class="col-quote">"No significant change in hepatic glucose output was observed under low-dose metformin…"<span class="addr">[RESULTS 1922:2105] · VERIFIED ✓</span></p>
+      </div>
+    </div>
+    <div class="col-unsat">
+      <span>UNSAT{dir(A)=−1, dir(B)=0}</span><span>Δcond: dose 850≠500</span><span>→ PROPOSED: EXP-008 n=64 α=0.05</span><span>STATUS: PROPOSED — REVIEW REQUIRED</span>
+    </div>
+  </div>
+</section>
+
+<!-- GRAPH -->
+<section>
+  <span class="sec-tag">07 — GRAPH CONCEPT · THE COLLISION MAP</span>
+  <div class="graph-poster">
+    <svg width="760" height="360" viewBox="0 0 760 360">
+      <g stroke="#0d0d0d">
+        <!-- claims as split nodes: left half filled = direction −, right = + -->
+        <g>
+          <path d="M 80,150 a 40,40 0 0,1 0,80 z" fill="#0d0d0d"/>
+          <path d="M 80,150 a 40,40 0 0,0 0,80" fill="none" stroke-width="3"/>
+        </g>
+        <g>
+          <path d="M 640,60 a 40,40 0 0,1 0,80" fill="none" stroke-width="3"/>
+          <path d="M 640,60 a 40,40 0 0,0 0,80 z" fill="#0d0d0d"/>
+        </g>
+        <g>
+          <circle cx="380" cy="180" r="44" fill="none" stroke-width="3"/>
+          <line x1="348" y1="148" x2="412" y2="212" stroke-width="5"/>
+        </g>
+        <g>
+          <rect x="620" y="230" width="40" height="40" fill="none" stroke-width="3" stroke-dasharray="6 4"/>
+        </g>
+        <!-- edges: thick = direction conflict, thin support, dashed qualifies -->
+        <line x1="118" y1="172" x2="338" y2="175" stroke-width="1.5"/>
+        <line x1="122" y1="188" x2="338" y2="193" stroke-width="1.5"/>
+        <line x1="422" y1="160" x2="602" y2="95" stroke-width="7"/>
+        <line x1="480" y1="140" x2="495" y2="115" stroke-width="2.5"/>
+        <line x1="423" y1="195" x2="620" y2="245" stroke-width="1.5" stroke-dasharray="8 6"/>
+      </g>
+      <g font-family="IBM Plex Mono, monospace" font-size="9.5" fill="#0d0d0d" letter-spacing="1.2">
+        <text x="50" y="135">CLM-0077 ↓</text>
+        <text x="610" y="45">CLM-0103 ↑</text>
+        <text x="330" y="250">CONTRA-0027 UNSAT</text>
+        <text x="600" y="295">CLM-0117 ?</text>
+        <text x="200" y="160">REPLICATES ∥</text>
+        <text x="490" y="105">CONTRADICTS ▬</text>
+        <text x="480" y="235">QUALIFIES ┄</text>
+      </g>
+      <text x="40" y="340" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="rgba(13,13,13,.45)">node = effect direction (left-fill: decrease · right-fill: increase · split: contested · dashed: insufficient evidence)</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ARGUMENT -->
+<section>
+  <span class="sec-tag">08 — THE ARGUMENT</span>
+  <div class="argue">
+    <p><strong>Why this direction:</strong> Every scientific tool whispers; SciGraph's actual data — verified claims in open conflict — is inherently dramatic. Direction C makes <em>the contradiction</em> the hero: ruptured wordmarks, split panels, claims colliding in massive type. It is the only direction with genuine billboard power, and it is honest — the drama is the data, not decoration.</p>
+    <p><strong>Color trajectory (not finalized):</strong> poster-black + paper, with one alarm accent — candidates: signal yellow (warning-tape), hazard orange (distinct from OpsGraph's flag orange only in hue family — needs differentiation check), or acid red; decided at Gate B.</p>
+    <p><strong>OpsGraph relationship:</strong> shares honesty semantics and mono-data grammar; maximally differentiated — OpsGraph is quiet calibration, SciGraph-C is open dispute.</p>
+    <p><strong>Fit check:</strong> strongest marketing and GitHub/social presence; the product surface would need a "quiet mode" for extended research sessions (board includes it: the Collider stays typographic, drops the poster scale).</p>
+  </div>
+  <div class="proscons">
+    <div class="pc"><h4>STRENGTHS</h4><ul>
+      <li>Most distinctive — nothing in scientific software looks like this</li>
+      <li>The contradiction-as-display-type device is product-native, not decorative</li>
+      <li>Highest memorability / social and GitHub impact</li>
+      <li>Monochrome carries the whole identity — strongest answer to the monochrome-first mandate</li>
+    </ul></div>
+    <div class="pc"><h4>RISKS</h4><ul>
+      <li>May read aggressive/unserious to conservative pharma buyers — needs a credible quiet mode</li>
+      <li>Archivo Black at small sizes collapses — strict scale floor required</li>
+      <li>Bold style ages if not executed with restraint elsewhere</li>
+    </ul></div>
+  </div>
+</section>
+
+</body>
+</html>
