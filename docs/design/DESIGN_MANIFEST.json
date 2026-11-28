@@ -1,0 +1,32 @@
+{
+  "manifest": "AXIOM design manifest",
+  "version": "1.0",
+  "updated": "2026-11-28",
+  "paperFile": "https://app.paper.design/file/01M8HV4DQXQQ1TGMG8V6N6WW4A — 'SciGraph — AXIOM v1.0 Design System' (artboards: AXIOM — Identity Sheet, S06 — Contradiction Specimen)",
+  "surfaces": [
+    { "id": "S01", "screen": "Research Studio",      "mock": "screens/s01-research-studio.html",      "artboard": "paper:scigraph-axiom/S01-studio",       "status": "MOCK" },
+    { "id": "S03", "screen": "Evidence Inspector",   "mock": "screens/s03-evidence-inspector.html",   "artboard": "paper:scigraph-axiom/S03-inspector",    "status": "MOCK" },
+    { "id": "S04", "screen": "Verify Queue",          "mock": "screens/s03-evidence-inspector.html",   "artboard": "paper:scigraph-axiom/S04-verify",       "status": "MOCK (combined S03)" },
+    { "id": "S05", "screen": "Claim Graph",           "mock": "screens/s01-research-studio.html",      "artboard": "paper:scigraph-axiom/S05-graph",        "status": "MOCK (inside S01)" },
+    { "id": "S06", "screen": "Contradiction Specimen","mock": "screens/s06-contradiction-specimen.html","artboard": "paper:scigraph-axiom/S06-specimen",     "status": "MOCK" },
+    { "id": "S09", "screen": "Benchmark Dashboard",   "mock": "screens/s09-benchmarks.html",           "artboard": "paper:scigraph-axiom/S09-bench",        "status": "MOCK" },
+    { "id": "S13", "screen": "Marketing Home",        "mock": "screens/s13-marketing-home.html",       "artboard": "paper:scigraph-axiom/S13-marketing",    "status": "MOCK" }
+  ],
+  "specimens": [
+    { "id": "SP-01", "name": "AXIOM component specimen", "file": "axiom-specimen.html", "status": "LIVE-REFERENCE" },
+    { "id": "SP-02", "name": "Direction B board",        "file": "directions/02-computational-intelligence.html", "status": "ARCHIVE" },
+    { "id": "SP-03", "name": "Gate B identity board",    "file": "directions/05-gate-b-identity.html", "status": "ARCHIVE" }
+  ],
+  "docs": [
+    "SCIGRAPH_BRAND_STRATEGY.md","SCIGRAPH_BRAND_GUIDELINES.md","SCIGRAPH_DESIGN_SYSTEM.md",
+    "SCIGRAPH_COMPONENT_REGISTRY.md","SCIGRAPH_DESIGN_TOKENS.json","SCIGRAPH_GRAPHIC_LANGUAGE.md",
+    "SCIGRAPH_MOTION_SYSTEM.md","SCIGRAPH_SCIENTIFIC_SEMANTICS.md","SCIGRAPH_INFORMATION_ARCHITECTURE.md",
+    "SCIGRAPH_USER_JOURNEYS.md","SCIGRAPH_SCREEN_INVENTORY.md","SCIGRAPH_RESEARCH_STUDIO_UX.md",
+    "SCIGRAPH_PAPER_LIBRARY_UX.md","SCIGRAPH_EVIDENCE_INSPECTOR_UX.md","SCIGRAPH_CLAIM_GRAPH_UX.md",
+    "SCIGRAPH_ADVANCED_UX.md","SCIGRAPH_MARKETING_UX.md","SCIGRAPH_COMMERCIAL_STRATEGY.md",
+    "SCIGRAPH_ACCESSIBILITY.md","SCIGRAPH_EPISTEMIC_TRANSPARENCY.md","DESIGN_GOVERNANCE.md",
+    "SCIGRAPH_NAMING_RESEARCH.md","SCIGRAPH_CREATIVE_DIRECTIONS.md","SCIGRAPH_CREATIVE_RESEARCH.md",
+    "SCIGRAPH_COMPETITIVE_RESEARCH.md","SCIGRAPH_OPSGRAPH_COMPARISON.md","SCIGRAPH_REPOSITORY_DESIGN_AUDIT.md"
+  ],
+  "assets": "brand/"
+}
