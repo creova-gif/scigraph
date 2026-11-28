@@ -1,0 +1,91 @@
+{
+  "$schema": "scigraph-design-system/1.0",
+  "name": "AXIOM",
+  "version": "0.1.0-gate-b",
+  "note": "Phase 3 candidate tokens — Direction B + C-register + accession layer. Subject to Gate B approval.",
+  "primitive": {
+    "color": {
+      "ink":        { "value": "#0E0E0D" },
+      "ink-70":     { "value": "rgba(14,13,12,0.70)" },
+      "ink-45":     { "value": "rgba(14,13,12,0.45)" },
+      "ink-25":     { "value": "rgba(14,13,12,0.25)" },
+      "ink-10":     { "value": "rgba(14,13,12,0.10)" },
+      "paper":      { "value": "#FAFAF7" },
+      "well":       { "value": "#F2F2EE" },
+      "inkfield":   { "value": "#111110" },
+      "signal":     { "value": "#00E053", "role": "decorative only — never text" },
+      "signal-text":{ "value": "#0A7A3B", "role": "verified/pass text on light" },
+      "signal-dark":{ "value": "#3DFF8A", "role": "verified/pass text on inkfield" }
+    },
+    "space": { "unit": 8, "scale": [0, 4, 8, 12, 16, 24, 32, 48, 64, 96] },
+    "radius": { "none": 0, "sm": 2 },
+    "border": { "hairline": "1px", "rule": "1.5px", "frame": "2px" },
+    "font": {
+      "grotesk": "Space Grotesk, system-ui, sans-serif",
+      "mono": "IBM Plex Mono, ui-monospace, SF Mono, Menlo, monospace",
+      "poster": "Archivo Black, Arial Black, sans-serif"
+    },
+    "motion": {
+      "instant": "0ms",
+      "step": "120ms steps(1)",
+      "commit": "180ms cubic-bezier(.3,0,.9,1)",
+      "traverse": "240ms cubic-bezier(.2,.6,.2,1)",
+      "field": "400-800ms steps(4) per cell"
+    }
+  },
+  "semantic": {
+    "text": { "primary": "ink", "secondary": "ink-70", "tertiary": "ink-45", "disabled": "ink-45" },
+    "surface": { "page": "paper", "well": "well", "panel": "paper", "dark": "inkfield" },
+    "border": { "hairline": "ink-10", "default": "ink-25", "strong": "ink", "frame": "ink" },
+    "verification": {
+      "verified":  { "lozenge": "filled",  "tag": "VERIFIED",  "accent": "signal-text" },
+      "rejected":  { "lozenge": "outline", "tag": "REJECTED",  "treatment": "hatch-strike" },
+      "missing":   { "lozenge": "outline-dashed", "tag": "SOURCE-MISSING" },
+      "insufficient": { "lozenge": "dashed", "tag": "INSUFFICIENT" }
+    },
+    "relation": {
+      "supports":    { "line": "solid 1.5px",  "glyph": "—" },
+      "replicates":  { "line": "parallel double", "glyph": "∥" },
+      "contradicts": { "line": "solid + cross-cut", "glyph": "╳" },
+      "qualifies":   { "line": "dashed", "glyph": "┄" },
+      "unclassified":{ "line": "dotted", "glyph": "·" }
+    },
+    "node": {
+      "verified":   { "fill": "ink",     "shape": "square" },
+      "candidate":  { "fill": "none",    "shape": "square outline" },
+      "contested":  { "fill": "hatch",   "shape": "square" },
+      "insufficient": { "fill": "none",  "shape": "square dashed-outline" }
+    },
+    "experiment": {
+      "proposed": { "lozenge": "dashed", "banner": "PROPOSED — expert review required" },
+      "reviewed": { "lozenge": "filled", "tag": "REVIEWED" },
+      "rejected": { "treatment": "hatch-strike", "tag": "REJECTED-PROPOSAL" },
+      "imported": { "lozenge": "diamond-filled", "tag": "RESULT-IMPORTED" }
+    }
+  },
+  "typography": {
+    "display-xl": { "px": 88, "lineHeight": 0.92, "family": "grotesk", "weight": 500, "tracking": "-0.03em" },
+    "display-lg": { "px": 56, "lineHeight": 1.0,  "family": "grotesk", "weight": 500, "tracking": "-0.025em" },
+    "display-md": { "px": 36, "lineHeight": 1.05, "family": "grotesk", "weight": 500, "tracking": "-0.02em" },
+    "poster":     { "px": 64, "lineHeight": 0.85, "family": "poster",  "weight": 400, "transform": "uppercase", "register": "marketing-only" },
+    "h1":         { "px": 28, "lineHeight": 1.15, "family": "grotesk", "weight": 600 },
+    "h2":         { "px": 20, "lineHeight": 1.25, "family": "grotesk", "weight": 600 },
+    "body":       { "px": 15, "lineHeight": 1.6,  "family": "grotesk", "weight": 400 },
+    "small":      { "px": 13, "lineHeight": 1.5,  "family": "grotesk", "weight": 400 },
+    "mono-data":  { "px": 12.5, "lineHeight": 1.8, "family": "mono", "weight": 400 },
+    "mono-tag":   { "px": 10, "lineHeight": 1.4,  "family": "mono", "weight": 500, "tracking": "0.14em" },
+    "caption":    { "px": 11, "lineHeight": 1.4,  "family": "grotesk", "weight": 400 }
+  },
+  "accession": {
+    "prefixes": { "claim": "CLM", "paper": "PPR", "contradiction": "CONTRA", "experiment": "EXP", "span": "SPAN", "workspace": "WS" },
+    "format": "<PREFIX>-<serial> · <STATE>",
+    "serial_width": 4,
+    "lozenge_px": 9,
+    "rotation_deg": 45
+  },
+  "constraints": {
+    "banned": ["gradient", "glow", "glassmorphism", "network-clipart", "atom-mark", "dna-mark", "brain-mark", "sparkle", "magnifier-mark", "pill-cta", "colored-kicker", "color-coded-relation-edges"],
+    "accent_rule": "signal family may ONLY mark verification-pass + brand moments; never relation edges, never decoration",
+    "monochrome_first": "identity must function at zero color"
+  }
+}

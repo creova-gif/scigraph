@@ -1,0 +1,4 @@
+SCIGRAPH[I×C×O] — verified-claim engine
+verify → graph → solve → propose
+edge grammar: SUPPORTS — | REPLICATES ∥ | CONTRADICTS ╳ | QUALIFIES ┄
+verified source ≠ scientific truth — every claim carries its receipt
