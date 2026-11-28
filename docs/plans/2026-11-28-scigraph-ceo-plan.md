@@ -502,3 +502,19 @@ PLAN_REALITY: 7/7 rows verified (6 pass, 1 finding: pr-count); unverified=0; ben
 
 ### Unresolved Decisions
 None — all 12 decisions answered, TODO-1 deferred with disposition recorded.
+
+## GSTACK REVIEW REPORT
+
+| Review | Trigger | Why | Runs | Status | Findings |
+|--------|---------|-----|------|--------|----------|
+| CEO Review | `/plan-ceo-review` | Scope & strategy | 1 | CLEAR | 6 proposals, 6 accepted, 0 deferred |
+| Outside Review | codex exec (auto) → in-host fallback | Independent 2nd opinion | 1 | unavailable (external) | 11 findings; 11 resolved; 0 unresolved (native fallback) |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 0 | — | not run |
+| Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | not run |
+| DX Review | `/plan-devex-review` | Developer experience gaps | 0 | — | not run |
+
+- **OUTSIDE COVERAGE:** codex provider=gpt-6.2-astra, phase=plan-review, MODEL_UNUSABLE — no completed external review; native in-host fallback completed (does not establish outside coverage); 11 findings integrated, all resolved (D11/D12 decisions + spec amendments + tasks).
+- **CROSS-MODEL:** n/a — external reviewer did not complete; native fallback supplies no cross-model agreement.
+- **VERDICT:** CLEAN — SCOPE EXPANSION mode, 6/6 expansions accepted with required-behavior corrections, 12 decisions approved, 0 unresolved, 0 critical gaps. Outside coverage missing (provider failure) — recorded, non-blocking.
+
+NO UNRESOLVED DECISIONS
