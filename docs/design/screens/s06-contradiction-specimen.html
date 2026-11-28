@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S06 — Contradiction Specimen · SciGraph</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0E0E0D;--i70:rgba(14,13,12,.7);--i45:rgba(14,13,12,.45);--i25:rgba(14,13,12,.25);--i10:rgba(14,13,12,.10);--paper:#FAFAF7;--well:#F2F2EE;--sig:#00E053;--sigt:#0A7A3B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:"Space Grotesk",sans-serif;font-size:13px}
+.mono{font-family:"IBM Plex Mono",monospace}
+.hdr{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;padding:12px 24px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between}
+.wrap{max-width:1180px;margin:0 auto;padding:32px 24px}
+.meta{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+.acc{display:inline-flex;gap:10px;align-items:center;border:1.5px solid var(--ink);padding:8px 14px;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.1em}
+.lz{width:9px;height:9px;transform:rotate(45deg);background:repeating-linear-gradient(45deg,var(--ink) 0 2px,transparent 2px 4px);border:1px solid var(--ink)}
+.kind{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em;color:var(--i45)}
+.specimen{display:grid;grid-template-columns:1fr 3px 1fr;border:1.5px solid var(--ink);background:#fff}
+.seam{background:var(--sig)}
+.claim{padding:24px}
+.ch{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.12em;display:flex;justify-content:space-between;margin-bottom:14px}
+.ch .st{color:var(--sigt)}
+.dir{font-weight:600;font-size:22px;letter-spacing:-.01em;margin-bottom:12px}
+.stats{display:flex;gap:16px;font-family:"IBM Plex Mono",monospace;font-size:11.5px;margin-bottom:16px}
+.tuple{font-family:"IBM Plex Mono",monospace;font-size:11px;line-height:1.9;border:1px solid var(--i25);padding:12px}
+.tuple .k{color:var(--i45)}
+.tuple .diff{background:var(--ink);color:var(--paper);padding:0 4px}
+.quote{font-size:12.5px;line-height:1.65;color:var(--i70);border-left:2px solid var(--ink);padding:10px 12px;margin-top:16px}
+.quote mark{background:var(--ink);color:var(--paper);padding:0 3px}
+.quote .a{display:block;font-family:"IBM Plex Mono",monospace;font-size:8.5px;letter-spacing:.1em;color:var(--i45);margin-top:6px}
+.unsat{display:flex;align-items:center;justify-content:center;gap:14px;margin:24px 0;font-family:"IBM Plex Mono",monospace}
+.unsat .chip{border:1.5px dashed var(--i45);padding:8px 16px;font-size:11px;color:var(--i70)}
+.unsat .lab{font-size:9px;letter-spacing:.16em;color:var(--i45)}
+.matrix{width:100%;border-collapse:collapse;font-family:"IBM Plex Mono",monospace;font-size:11.5px;border:1.5px solid var(--ink)}
+.matrix th,.matrix td{border:1px solid var(--i25);padding:10px 14px;text-align:left}
+.matrix th{font-size:9px;letter-spacing:.14em;color:var(--i45);font-weight:500;background:var(--well)}
+.matrix .diff{border:1.5px solid var(--ink);font-weight:600}
+.matrix .miss{color:var(--i45)}
+.matrix .same{color:var(--i70)}
+.next{margin-top:24px;border:1.5px solid var(--ink);padding:18px 20px;display:flex;justify-content:space-between;align-items:center;background:var(--well)}
+.next .n{font-family:"IBM Plex Mono",monospace;font-size:11px;line-height:1.8}
+.next .n b{letter-spacing:.1em}
+.btn{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.1em;padding:10px 18px;border:1.5px solid var(--ink);background:var(--ink);color:var(--paper);cursor:pointer;text-decoration:none}
+.honesty{margin-top:24px;font-family:"IBM Plex Mono",monospace;font-size:9px;color:var(--i45);line-height:1.8;border-top:1px solid var(--i10);padding-top:14px}
+.honesty b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="hdr"><span>SCIGRAPH · <b>SG-WS-CARDIO-02</b> · REASONING / CONTRADICTIONS</span><span>S06</span></div>
+<div class="wrap">
+  <div class="meta">
+    <span class="acc"><span class="lz"></span>CONTRA-0027</span>
+    <span class="kind">TYPE: DIRECT_DIRECTION_CONFLICT · SOLVER: instant · CORE-003</span>
+  </div>
+  <div class="specimen">
+    <div class="claim">
+      <div class="ch"><span>CLM-0077 · PPR-014 · <span class="diff">850 MG/DAY</span></span><span class="st">■ VERIFIED</span></div>
+      <p class="dir">↓ decreases hepatic glucose output</p>
+      <div class="stats"><span>p&lt;0.01</span><span>n=48</span><span>−22%</span></div>
+      <div class="tuple"><span class="k">intervention:</span> metformin<br><span class="k">condition:</span>&nbsp;&nbsp;&nbsp;<span class="diff">850 mg/day</span> · 12 wk · adults T2D<br><span class="k">outcome:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;hepatic glucose output<br><span class="k">direction:</span>&nbsp;&nbsp;&nbsp;decreases</div>
+      <div class="quote">"Metformin treatment was associated with a <mark>22% reduction</mark> in hepatic glucose output (n=<mark>48</mark>, p&lt;<mark>0.01</mark>)."<span class="a">[RESULTS 2847:3012] · 10.1016/j.metabol.2019.154003</span></div>
+    </div>
+    <div class="seam"></div>
+    <div class="claim">
+      <div class="ch"><span>CLM-0103 · PPR-019 · <span class="diff">500 MG/DAY</span></span><span class="st">■ VERIFIED</span></div>
+      <p class="dir">· no effect on hepatic glucose output</p>
+      <div class="stats"><span>p=0.31</span><span>n=36</span><span>−3%</span></div>
+      <div class="tuple"><span class="k">intervention:</span> metformin<br><span class="k">condition:</span>&nbsp;&nbsp;&nbsp;<span class="diff">500 mg/day</span> · 24 wk · adults T2D<br><span class="k">outcome:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;hepatic glucose output<br><span class="k">direction:</span>&nbsp;&nbsp;&nbsp;no effect</div>
+      <div class="quote">"No significant change in hepatic glucose output was observed (n=<mark>36</mark>, p=<mark>0.31</mark>)."<span class="a">[RESULTS 1102:1290] · 10.2334/jcem.2021.0884</span></div>
+    </div>
+  </div>
+  <div class="unsat">
+    <span class="lab">SOLVER OUTPUT</span>
+    <span class="chip">UNSAT{ dir(CLM-0077)=−1, dir(CLM-0103)=0 } — conditions equal except dose</span>
+    <span class="lab">INSTANT · DETERMINISTIC</span>
+  </div>
+  <table class="matrix">
+    <tr><th>CONDITION</th><th>CLM-0077</th><th>CLM-0103</th><th>CLM-0090 (SUPPORTS)</th></tr>
+    <tr><td>dose</td><td class="diff">850 mg/day</td><td class="diff">500 mg/day</td><td class="miss">— not reported</td></tr>
+    <tr><td>population</td><td class="same">adults T2D</td><td class="same">adults T2D</td><td class="same">adults T2D</td></tr>
+    <tr><td>duration</td><td>12 wk</td><td class="diff">24 wk</td><td>12 wk</td></tr>
+    <tr><td>fasting state</td><td class="same">overnight</td><td class="same">overnight</td><td class="miss">— not reported</td></tr>
+  </table>
+  <div class="next">
+    <div class="n"><b>DISCRIMINATING CONDITION: DOSE</b><br>The conflict resolves if direction depends on dose. A dose-ranging study (500/850/1700 mg/day) would settle it — the product names the conflict; it does not pick a winner.</div>
+    <a class="btn" href="#">→ EXP-0008</a>
+  </div>
+  <p class="honesty"><b>BOTH SIDES VERIFIED — THAT'S THE POINT.</b> Verification means quotation + statistics confirmed verbatim against source. It does not adjudicate the science. CONTRA records are retained permanently; resolution requires new evidence, not UI.</p>
+</div>
+</body>
+</html>

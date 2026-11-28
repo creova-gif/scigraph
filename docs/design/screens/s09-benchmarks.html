@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S09 — Benchmark Dashboard · SciGraph</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0E0E0D;--i70:rgba(14,13,12,.7);--i45:rgba(14,13,12,.45);--i25:rgba(14,13,12,.25);--i10:rgba(14,13,12,.10);--paper:#FAFAF7;--well:#F2F2EE;--sigt:#0A7A3B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:"Space Grotesk",sans-serif;font-size:13px}
+.mono{font-family:"IBM Plex Mono",monospace}
+.hdr{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;padding:12px 24px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between}
+.wrap{max-width:1180px;margin:0 auto;padding:32px 24px}
+.acc{display:inline-flex;gap:10px;align-items:center;border:1.5px solid var(--ink);padding:8px 14px;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.1em}
+.lz{width:9px;height:9px;transform:rotate(45deg);background:var(--sigt)}
+.metrics{display:grid;grid-template-columns:repeat(5,1fr);border:1.5px solid var(--ink);margin:24px 0}
+.m{padding:20px;border-right:1px solid var(--i25)}
+.m:last-child{border-right:none}
+.m .v{font-family:"IBM Plex Mono",monospace;font-size:26px;font-weight:600;letter-spacing:-.02em}
+.m .v.g{color:var(--sigt)}
+.m .l{font-family:"IBM Plex Mono",monospace;font-size:8.5px;letter-spacing:.14em;color:var(--i45);margin-top:6px;line-height:1.6}
+.scope{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--i70);border-left:2px solid var(--ink);padding:10px 14px;margin-bottom:28px;line-height:1.8}
+h2{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.16em;font-weight:500;color:var(--i45);margin:28px 0 12px}
+.tbl{width:100%;border-collapse:collapse;font-family:"IBM Plex Mono",monospace;font-size:11px;border:1.5px solid var(--ink)}
+.tbl th{font-size:9px;letter-spacing:.14em;text-align:left;color:var(--i45);font-weight:500;padding:10px 14px;border-bottom:1.5px solid var(--ink);background:var(--well)}
+.tbl td{padding:10px 14px;border-bottom:1px solid var(--i10)}
+.tbl .g{color:var(--sigt);font-weight:600}
+.tbl .f{border-left:2px solid var(--ink)}
+.run{font-family:"IBM Plex Mono",monospace;font-size:11px;border:1.5px solid var(--ink);padding:16px 20px;background:var(--well);display:flex;justify-content:space-between;align-items:center;margin-top:24px}
+.btn{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.1em;padding:10px 18px;border:1.5px solid var(--ink);background:transparent;cursor:pointer}
+.honesty{margin-top:28px;font-family:"IBM Plex Mono",monospace;font-size:9px;color:var(--i45);line-height:1.8;border-top:1px solid var(--i10);padding-top:14px}
+.honesty b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="hdr"><span>SCIGRAPH · EVALUATION / BENCHMARKS</span><span>S09</span></div>
+<div class="wrap">
+  <span class="acc"><span class="lz"></span>BENCH-0012 · manifest 9c2d…4b · 2025-…</span>
+  <div class="metrics">
+    <div class="m"><div class="v">0.94</div><div class="l">PRECISION<br>claim extraction</div></div>
+    <div class="m"><div class="v">0.87</div><div class="l">RECALL<br>claim extraction</div></div>
+    <div class="m"><div class="v">0.90</div><div class="l">F1</div></div>
+    <div class="m"><div class="v g">150/150</div><div class="l">DECOY REJECTION<br>planted false stats</div></div>
+    <div class="m"><div class="v">2.3s</div><div class="l">MEDIAN / PAPER<br>extract + verify</div></div>
+  </div>
+  <p class="scope">ON BENCHMARK CORPUS — 30 PAPERS, 5 LAYOUT PROFILES (single-col, two-col, tables-heavy, mixed, scanned-meta).<br>These numbers describe this corpus. They are not accuracy claims about science, and not a promise about your papers.</p>
+  <h2>PER-LAYOUT BREAKDOWN</h2>
+  <table class="tbl">
+    <tr><th>LAYOUT</th><th>n</th><th>PRECISION</th><th>RECALL</th><th>DECOYS CAUGHT</th></tr>
+    <tr><td>single-col</td><td>8</td><td>0.97</td><td>0.91</td><td class="g">40/40</td></tr>
+    <tr><td>two-col</td><td>10</td><td>0.95</td><td>0.88</td><td class="g">50/50</td></tr>
+    <tr><td>tables-heavy</td><td>6</td><td>0.92</td><td>0.84</td><td class="g">30/30</td></tr>
+    <tr><td>mixed</td><td>4</td><td>0.90</td><td>0.83</td><td class="g">20/20</td></tr>
+    <tr class="f"><td>scanned-meta</td><td>2</td><td>0.78</td><td>0.61</td><td class="g">10/10</td></tr>
+  </table>
+  <h2>FAILURE CASES — RETAINED, NOT HIDDEN</h2>
+  <table class="tbl">
+    <tr><th>PPR</th><th>FAILURE</th><th>CAUSE</th></tr>
+    <tr><td>BENCH-19</td><td class="f">MISS: 2 claims</td><td>results embedded in figure captions — out of span scope</td></tr>
+    <tr><td>BENCH-27</td><td class="f">MISS: 4 claims</td><td>scanned PDF — OCR layer absent, source-missing</td></tr>
+    <tr><td>BENCH-11</td><td class="f">FALSE-MISS: 1</td><td>claim phrased across page break — span truncated</td></tr>
+  </table>
+  <div class="run"><span>REPRODUCE: <b>$ scigraph benchmark --corpus bench-0012</b> — corpus + manifest included in repo</span><button class="btn">CORPUS EXPLORER →</button></div>
+  <p class="honesty"><b>DECOYS WERE PLANTED, THEN REJECTED.</b> The 150 decoys are fabricated claims with doctored statistics inserted into the corpus; the gate rejected all of them. This measures the verification gate, not clinical accuracy.</p>
+</div>
+</body>
+</html>
