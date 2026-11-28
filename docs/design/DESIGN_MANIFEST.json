@@ -19,6 +19,7 @@
     { "id": "S14", "screen": "Developer Docs / CLI",  "mock": "screens/s14-developer-docs.html",        "artboard": null,                          "status": "MOCK" },
     { "id": "S15", "screen": "Sales One-Pager",       "mock": "screens/s15-sales-onepager.html",        "artboard": null,                          "status": "MOCK (collateral)" },
     { "id": "S16", "screen": "Email Signature",       "mock": "screens/s16-email-signature.html",       "artboard": null,                          "status": "MOCK (collateral)" },
+    { "id": "S17", "screen": "Pitch Deck Template",   "mock": "screens/s17-deck-template.html",         "artboard": null,                          "status": "MOCK (collateral)" },
     { "id": "ID",  "screen": "AXIOM Identity Sheet",  "mock": "axiom-specimen.html + directions/05",    "artboard": "AXIOM — Identity Sheet",      "status": "ARTBOARD" }
   ],
   "specimens": [
@@ -36,7 +37,8 @@
     "SCIGRAPH_ACCESSIBILITY.md","SCIGRAPH_EPISTEMIC_TRANSPARENCY.md","DESIGN_GOVERNANCE.md",
     "SCIGRAPH_NAMING_RESEARCH.md","SCIGRAPH_CREATIVE_DIRECTIONS.md","SCIGRAPH_CREATIVE_RESEARCH.md",
     "SCIGRAPH_COMPETITIVE_RESEARCH.md","SCIGRAPH_OPSGRAPH_COMPARISON.md","SCIGRAPH_REPOSITORY_DESIGN_AUDIT.md",
-    "SCIGRAPH_VOICE_TONE.md","SCIGRAPH_PROCUREMENT_FAQ.md","SCIGRAPH_ENTERPRISE_KIT.md"
+    "SCIGRAPH_VOICE_TONE.md","SCIGRAPH_PROCUREMENT_FAQ.md","SCIGRAPH_ENTERPRISE_KIT.md",
+    "SCIGRAPH_PRESS_KIT.md"
   ],
   "assets": "brand/"
 }

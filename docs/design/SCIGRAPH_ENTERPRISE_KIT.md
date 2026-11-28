@@ -36,7 +36,10 @@ Master index of every deliverable a team needs to adopt, deploy, sell, and maint
 |---|---|---|
 | Marketing home | `screens/s13-marketing-home.html` | C-register hero + honesty block |
 | Sales one-pager | `screens/s15-sales-onepager.html` | Print-ready leave-behind |
+| Pitch deck template | `screens/s17-deck-template.html` | 5-slide C-register deck (title / problem / qualified numbers / difference / close) |
 | Email signature | `screens/s16-email-signature.html` | HTML + plaintext, honesty line footer |
+| Press kit | `SCIGRAPH_PRESS_KIT.md` | Boilerplate (100w + 25w), approved descriptors, citable facts |
+| Social/app assets | `brand/og-card.svg`, `favicon.svg`, `app-icon.svg` | OG card 1200×630, favicon ×-Node, app icon Tuple Cell |
 | Commercial strategy | `SCIGRAPH_COMMERCIAL_STRATEGY.md` | Tiers, eval-license motion |
 | Competitive research | `SCIGRAPH_COMPETITIVE_RESEARCH.md` | Landscape + moat |
 | Product strategy | `SCIGRAPH_PRODUCT_STRATEGY.md` | Roadmap framing |
