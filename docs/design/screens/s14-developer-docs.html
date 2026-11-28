@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S14 — Developer Docs / CLI · SciGraph</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0E0E0D;--i70:rgba(14,13,12,.7);--i45:rgba(14,13,12,.45);--i25:rgba(14,13,12,.25);--i10:rgba(14,13,12,.10);--paper:#FAFAF7;--well:#F2F2EE;--inkfield:#111110;--sigt:#0A7A3B;--sigd:#3DFF8A}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:"Space Grotesk",sans-serif;font-size:13px}
+.mono{font-family:"IBM Plex Mono",monospace}
+.hdr{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;padding:12px 24px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between}
+.layout{display:grid;grid-template-columns:260px 1fr;min-height:calc(100vh - 43px)}
+.side{border-right:1px solid var(--i25);padding:24px;font-family:"IBM Plex Mono",monospace;font-size:11px;line-height:2.4}
+.side .h{font-size:9px;letter-spacing:.16em;color:var(--i45);margin:20px 0 6px}
+.side .h:first-child{margin-top:0}
+.side a{color:var(--ink);text-decoration:none;display:block}
+.side a.on{font-weight:600;border-left:2px solid var(--ink);padding-left:10px;margin-left:-12px}
+.main{padding:40px 48px;max-width:860px}
+h1{font-size:32px;font-weight:600;letter-spacing:-.02em;margin-bottom:8px}
+.lede{font-size:15px;color:var(--i70);line-height:1.7;max-width:560px;margin-bottom:32px}
+.term{background:var(--inkfield);color:var(--paper);font-family:"IBM Plex Mono",monospace;font-size:12.5px;line-height:1.95;padding:24px 28px;margin:24px 0;border:1.5px solid var(--ink)}
+.term .d{color:rgba(250,250,247,.45)}
+.term .g{color:var(--sigd)}
+.cmds{border:1.5px solid var(--ink)}
+.cmd{display:grid;grid-template-columns:220px 1fr 140px;border-bottom:1px solid var(--i10);font-family:"IBM Plex Mono",monospace;font-size:11.5px}
+.cmd:last-child{border-bottom:none}
+.cmd>span{padding:14px 16px}
+.cmd .n{font-weight:600;border-right:1px solid var(--i10)}
+.cmd .o{color:var(--i45);font-size:9.5px;letter-spacing:.1em;border-left:1px solid var(--i10)}
+h2{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.16em;font-weight:500;color:var(--i45);margin:36px 0 14px}
+.honesty{margin-top:40px;font-family:"IBM Plex Mono",monospace;font-size:9px;color:var(--i45);line-height:1.8;border-top:1px solid var(--i10);padding-top:14px}
+.honesty b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="hdr"><span>SCIGRAPH · DOCS</span><span>S14 · v1.0 · cli-first</span></div>
+<div class="layout">
+  <div class="side"><div class="h">GETTING STARTED</div><a class="on" href="#">install</a><a href="#">first corpus</a><a href="#">reading receipts</a>
+    <div class="h">COMMANDS</div><a href="#">ingest</a><a href="#">extract</a><a href="#">verify</a><a href="#">graph</a><a href="#">solve</a><a href="#">benchmark</a><a href="#">report</a>
+    <div class="h">CONCEPTS</div><a href="#">accessions</a><a href="#">the gate</a><a href="#">epistemic states</a><a href="#">UNSAT cores</a><a href="#">regimes</a>
+    <div class="h">REFERENCE</div><a href="#">exit codes</a><a href="#">manifest schema</a><a href="#">SARIF mapping</a></div>
+  <div class="main">
+    <h1>verify — the gate</h1>
+    <p class="lede">Runs the verification gate over extracted candidates. Every admission is one explicit gate pass — there is no bulk admit, by design. Rejections are retained with reasons.</p>
+    <div class="term"><span class="d">$ scigraph verify corpus/ --ws cardio-02</span><br><br>SG-WS-CARDIO-02 · rev 8 · manifest a41f…e7<br>210 candidates → gate<br><span class="g">■ 60 admitted</span> · 150 rejected[stat_mismatch 89 · doi_unresolved 34 · span_paraphrase 27]<br><span class="d">receipts → .scigraph/manifest.json · sha256 stamped</span></div>
+    <div class="cmds">
+      <div class="cmd"><span class="n">scigraph ingest</span><span>PDF → workspace accession + layout profile</span><span class="o">INGEST</span></div>
+      <div class="cmd"><span class="n">scigraph extract</span><span>text → candidate claims + span addresses</span><span class="o">EXTRACT</span></div>
+      <div class="cmd"><span class="n">scigraph verify</span><span>candidates → admitted / rejected[reason]</span><span class="o">VERIFY</span></div>
+      <div class="cmd"><span class="n">scigraph graph</span><span>claims → relation edges + UNSAT detection</span><span class="o">GRAPH</span></div>
+      <div class="cmd"><span class="n">scigraph solve</span><span>constraint sets → cores + regime bands</span><span class="o">SOLVE</span></div>
+      <div class="cmd"><span class="n">scigraph benchmark</span><span>self-measure on versioned corpus</span><span class="o">EVALUATE</span></div>
+      <div class="cmd"><span class="n">scigraph report</span><span>html · md · json · sarif · repro-bundle</span><span class="o">OUTPUT</span></div>
+    </div>
+    <h2>EXIT CODES — THE CLI IS HONEST TOO</h2>
+    <div class="term">0 &nbsp;clean &nbsp;·&nbsp; 1 &nbsp;rejections present (not an error) &nbsp;·&nbsp; 2 &nbsp;source-missing &nbsp;·&nbsp; 3 &nbsp;parse-failure<br><span class="d">a "successful" run can still exit 1 — rejections are signal, not failure</span></div>
+    <p class="honesty"><b>DOCS SHIP THE SAME RULES.</b> Every example output in these docs was generated by the real CLI against the benchmark corpus. The banner, honesty line, and receipts are part of the command surface.</p>
+  </div>
+</div>
+</body>
+</html>

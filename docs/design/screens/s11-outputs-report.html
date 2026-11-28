@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S11 — Outputs / Report Template · SciGraph</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0E0E0D;--i70:rgba(14,13,12,.7);--i45:rgba(14,13,12,.45);--i25:rgba(14,13,12,.25);--i10:rgba(14,13,12,.10);--paper:#FAFAF7;--well:#F2F2EE;--sigt:#0A7A3B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#E8E8E2;color:var(--ink);font-family:"Space Grotesk",sans-serif;font-size:13px}
+.mono{font-family:"IBM Plex Mono",monospace}
+.hdr{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;padding:12px 24px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between;background:var(--paper)}
+.shell{max-width:1180px;margin:0 auto;padding:32px 24px;display:grid;grid-template-columns:300px 1fr;gap:32px}
+.exps{font-family:"IBM Plex Mono",monospace;font-size:10.5px}
+.exps .h{font-size:9px;letter-spacing:.16em;color:var(--i45);margin-bottom:12px}
+.exps .e{border:1.5px solid var(--ink);padding:12px 14px;margin-bottom:10px;background:var(--paper);display:flex;justify-content:space-between;align-items:center;cursor:pointer}
+.exps .e:hover{background:var(--well)}
+.page{background:var(--paper);border:1.5px solid var(--ink);padding:0}
+.rhdr{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.12em;padding:14px 28px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between}
+.rbody{padding:28px}
+.rtitle{font-family:"Archivo Black",sans-serif;font-size:30px;text-transform:uppercase;letter-spacing:-.01em;line-height:1.05;margin-bottom:6px}
+.rsub{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--i45);letter-spacing:.1em;margin-bottom:24px}
+.sec{font-family:"IBM Plex Mono",monospace;font-size:9px;letter-spacing:.16em;color:var(--i45);border-top:1.5px solid var(--ink);padding-top:12px;margin:24px 0 14px}
+.claim{border:1.5px solid var(--ink);padding:16px;margin-bottom:12px}
+.claim .h{display:flex;justify-content:space-between;font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.1em;color:var(--i45);margin-bottom:10px}
+.claim .h .st{color:var(--sigt)}
+.claim .d{font-weight:600;font-size:16px;margin-bottom:8px}
+.claim .s{font-family:"IBM Plex Mono",monospace;font-size:10.5px;margin-bottom:10px}
+.claim .q{font-size:12px;line-height:1.6;color:var(--i70);border-left:2px solid var(--ink);padding:8px 10px}
+.claim .q mark{background:var(--ink);color:var(--paper);padding:0 3px}
+.spec{display:grid;grid-template-columns:1fr 3px 1fr;border:1.5px solid var(--ink)}
+.spec .c{padding:16px}
+.spec .seam{background:var(--sigt)}
+.spec .d{font-weight:600;font-size:15px}
+.spec .h{font-family:"IBM Plex Mono",monospace;font-size:9px;letter-spacing:.1em;color:var(--i45);margin-bottom:8px}
+.spec .h .st{color:var(--sigt)}
+.rfoot{font-family:"IBM Plex Mono",monospace;font-size:9px;color:var(--i45);line-height:1.9;border-top:1.5px solid var(--ink);padding:16px 28px;display:flex;justify-content:space-between}
+.rfoot b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="hdr"><span>SCIGRAPH · <b>SG-WS-CARDIO-02</b> · OUTPUTS</span><span>S11 — REPORT = PRODUCT SURFACE</span></div>
+<div class="shell">
+  <div class="exps"><div class="h">EXPORT — RECEIPTS INCLUDED</div>
+    <div class="e"><span>REPORT.HTML</span><span>→</span></div>
+    <div class="e"><span>REPORT.MD</span><span>→</span></div>
+    <div class="e"><span>CLAIMS.JSON</span><span>→</span></div>
+    <div class="e"><span>GRAPH.GRAPHML</span><span>→</span></div>
+    <div class="e"><span>GRAPH.DOT / .MMD</span><span>→</span></div>
+    <div class="e"><span>SARIF</span><span>→</span></div>
+    <div class="e"><span>REPRO-BUNDLE.TAR</span><span>→</span></div>
+    <p style="margin-top:16px;font-size:9px;color:var(--i45);line-height:1.9">EVERY EXPORT CARRIES: SG-# · workspace · revision · manifest sha256 · honesty line. An artifact that can't be traced back is a defect.</p></div>
+  <div class="page">
+    <div class="rhdr"><span>SG-0042 · SCIGRAPH REPORT</span><span>SG-WS-CARDIO-02 · rev 7 · a41f…e7</span></div>
+    <div class="rbody">
+      <div class="rtitle">Evidence Report —<br>Metformin / Hepatic<br>Glucose Output</div>
+      <p class="rsub">GENERATED 2025-… · CORPUS: 14 PAPERS · CLAIMS: 60 VERIFIED · CONTRADICTIONS: 11 · REJECTED: 150 RETAINED</p>
+      <div class="sec">KEY VERIFIED CLAIMS</div>
+      <div class="claim"><div class="h"><span>CLM-0077 · PPR-014</span><span class="st">■ VERIFIED</span></div><p class="d">↓ decreases hepatic glucose output</p><div class="s">p&lt;0.01 · n=48 · −22% · 850 mg/day</div><div class="q">"Metformin treatment was associated with a <mark>22% reduction</mark> in hepatic glucose output (n=<mark>48</mark>, p&lt;<mark>0.01</mark>)." — [RESULTS 2847:3012]</div></div>
+      <div class="sec">NAMED CONTRADICTION — CONTRA-0027</div>
+      <div class="spec"><div class="c"><div class="h"><span>CLM-0077 · 850 MG</span> <span class="st">■</span></div><p class="d">↓ decreases</p></div><div class="seam"></div><div class="c"><div class="h"><span>CLM-0103 · 500 MG</span> <span class="st">■</span></div><p class="d">· no effect</p></div></div>
+      <p class="rsub" style="margin-top:14px">UNSAT{dir=−1 ≠ dir=0 | dose} → discriminating condition: dose → EXP-0008 (PROPOSED)</p>
+      <div class="sec">WHAT DIDN'T SURVIVE</div>
+      <p class="s mono" style="font-size:11px;line-height:2">150 rejected — retained with reasons: stat_mismatch 89 · doi_unresolved 34 · span_paraphrase 27.<br>This report lists what the gate refused. That is the point of the gate.</p>
+    </div>
+    <div class="rfoot"><span><b>VERIFIED SOURCE ≠ SCIENTIFIC TRUTH.</b> Verification = verbatim confirmation, not adjudication.</span><span>sha256 9c2d…4b</span></div>
+  </div>
+</div>
+</body>
+</html>
