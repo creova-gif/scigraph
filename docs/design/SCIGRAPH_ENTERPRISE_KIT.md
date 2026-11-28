@@ -59,6 +59,22 @@ Master index of every deliverable a team needs to adopt, deploy, sell, and maint
 | Manifest | `DESIGN_MANIFEST.json` | Every surface → mock + artboard mapping |
 | ADRs | `../adr/008`+ | Recorded design decisions |
 
+## 7 · Site surfaces (competitor-benchmarked)
+| Artifact | File | Use |
+|---|---|---|
+| Site surface audit | `SCIGRAPH_SITE_SURFACE_AUDIT.md` | Gap analysis vs 9 competitor marketing stacks — what's covered, what's deliberately not adopted |
+| Research log | `screens/s18-blog-index.html` | Blog index — posts stamped ■ VERIFIED, RSS |
+| Changelog | `screens/s19-changelog.html` | Release register — SHIPPED vs PROPOSED |
+| Status page | `screens/s20-status.html` | Hosted surfaces only, probe-measured uptime |
+| Security page | `screens/s21-security.html` | Posture with do/don't-claim split |
+| Careers | `screens/s22-careers.html` | Roles + paid work-trial hiring |
+| Contact / eval request | `screens/s23-contact-demo.html` | Eval-license form, human reply |
+| Legal + cookie banner | `screens/s24-legal.html` | Terms / Privacy / DPA tabs |
+| 404 | `screens/s25-404.html` | Broken-edge error surface |
+| Auth | `screens/s26-auth.html` | Hosted workspace sign-in, ORCID/SSO |
+| Case study | `screens/s27-case-study.html` | Qualified customer numbers |
+| Onboarding email | `screens/s28-onboarding-email.html` | Eval-license welcome template |
+
 ## Kit health checklist (run at each release)
 - [ ] New surfaces registered in `DESIGN_MANIFEST.json`
 - [ ] New states labeled PROPOSED until governed (per `DESIGN_GOVERNANCE.md`)

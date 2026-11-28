@@ -427,9 +427,9 @@ Synthesized from this review's findings. Each task derives from a specific findi
   - Surfaced by: Outside voice F6 — positional IDs persist in PR #1 before EXP-A can re-key (migration burden)
   - Files: src/ingest/extractor.py, src/graph/, explorer, sarif emitter, tests/
   - Verify: re-extract same paper → identical claim IDs; existing tests updated
-- [ ] **T3 (P1, human: ~2h / CC: ~15min)** — docs — **ADR-008**: expansion architecture record — signature-keyed records (normalized content, never IDs), content-hash claim IDs, single canonical topic key, adjudication read-model, extras dependency policy (supersedes part of ADR-007).
+- [ ] **T3 (P1, human: ~2h / CC: ~15min)** — docs — **ADR-009**: expansion architecture record — signature-keyed records (normalized content, never IDs), content-hash claim IDs, single canonical topic key, adjudication read-model, extras dependency policy (supersedes part of ADR-007). (Renumbered from ADR-008 — allocated to brand direction.)
   - Surfaced by: S10 — invariant must be written down
-  - Files: docs/adr/008-*.md, docs/adr/007 (amendment note)
+  - Files: docs/adr/009-*.md, docs/adr/007 (amendment note)
   - Verify: ADR committed; ADR-007 amended for extras carve-out
 - [ ] **T4 (P2, human: ~1h / CC: ~10min)** — alerts/connectors — **VERIFY rescue paths**: webhook dispatch timeout/retry/target-URL net_guard validation; connector 429/malformed-feed behavior. Close the two VERIFY registry rows.
   - Surfaced by: S2/S3 — unverified rescue claims
@@ -503,7 +503,124 @@ PLAN_REALITY: 7/7 rows verified (6 pass, 1 finding: pr-count); unverified=0; ben
 ### Unresolved Decisions
 None — all 12 decisions answered, TODO-1 deferred with disposition recorded.
 
-## GSTACK REVIEW REPORT
+## Eng Review — Step 0: Scope Challenge
+
+Review target: this plan (CEO-approved Waves 3–7 scope + EXP-A–F sequence + PR-1 fixes). CEO plan consumed under explicit user chain to this review (resolved `from branch feat/waves-3-to-7-full-product`; worktree now on `design/brand-identity`).
+
+### Scope record
+- **Feature answers:** none proposed — all six expansions carry approved CEO decisions (D3–D8); binding, not re-litigated.
+- **Structure:** A — Original arrangement (D1 answer) — per-expansion modules (extractor provider, watch registry + consensus-diff, adjudication store/read-model, MCP adapter); shared changes (normalized-key columns, `_check_tuple_fields`) in place.
+- **Accepted scope:** plan as written — PR #1 fixes (D11 DOI provenance, T2 claim-ID re-key) + EXP-A–F sequenced follow-ups (spike → C → A → E → B → D → F).
+- **Pending remedies:** R1, R2, R3 below — recorded as spec amendments, no scope change.
+
+### Reality rows
+REALITY: premise-table pass Plan's 6 premise rows carry file:line receipts, all pass (unverified=0) docs/plans/2026-11-28-scigraph-ceo-plan.md:47-56
+REALITY: already-done pass git log origin/main shows only Waves 1-3 commits; no planned work already on base 11aa6f8
+REALITY: surface-check finding Plan references scigraph[mcp]/scigraph[llm] extras (D10) but only dev extra declared — extras groups must be added at EXP-F/EXP-A implementation pyproject.toml:26-31
+REALITY: binding-decisions pass CEO decisions D1-D12 logged in decisions.jsonl and ADRs 001-008 Accepted, none overruled docs/adr/007-enterprise-hardening-and-lifecycle.md:1
+REALITY: numbers pass F1=1.0000 [measured: .venv/bin/python -m scigraph.cli benchmark --json, 2026-11-28] README.md:180-187; effort figures labeled [estimated]
+REALITY: deferred-asks pass PR #1 has no linked issue; TASKS.md:17 external release is the only unchecked ask, now gated by TODO-1 TASKS.md:17
+REALITY: pr-count finding 7 PRs planned (PR #1 + 6 sequenced expansions) vs default 1/wave — resolved by D9; queue cost ≈1 review+CI cycle each docs/plans/2026-11-28-scigraph-ceo-plan.md:21
+
+PLAN_REALITY: 7/7 rows verified (5 pass, 2 findings: surface-check, pr-count); unverified=0
+
+### Scope Challenge findings
+| # | Finding | Severity | Confidence | Disposition |
+|---|---------|----------|------------|-------------|
+| 1 | `docs/adr/008-scigraph-brand-direction-gate-a.md:1` — ADR-008 already allocated to brand direction; T3's expansion record must renumber to ADR-009 | INFORMATIONAL | 9/10 | accepted — T3 text corrected |
+| 2 | `pyproject.toml:26-31` — `scigraph[mcp]`/`scigraph[llm]` extras (D10) not declared; groups must be added when EXP-A/EXP-F land | INFORMATIONAL | 9/10 | accepted — spec line added to EXP-A/EXP-F scope |
+| 3 | EXP-F transport — SSE superseded by Streamable HTTP (2025-03-26 rev); stdio carries no `Authorization` (trust boundary = launch env) | INFORMATIONAL | 8/10 | accepted — EXP-F threat-model note pinned: stdio-primary + Streamable HTTP `TokenVerifier`; SSE excluded |
+
+Scope Challenge result: **scope accepted as-is** (MODE: FULL_REVIEW).
+
+### Eng Review amendments (Scope Challenge C resolutions)
+- T3 renamed: expansion architecture record lands as **ADR-009** (ADR-008 taken by brand direction); ADR-007 amendment note unchanged.
+- `EXP-A`/`EXP-F` scope addition: declare `llm`/`mcp` extras in `pyproject.toml` `[project.optional-dependencies]` in each landing PR; absent extras raise ImportError naming the extra (already specified — now enforceable).
+- `EXP-F` scope addition: v1 transports = stdio (local agent launch; document env-inheritance trust boundary) + Streamable HTTP with `TokenVerifier`; SSE excluded (superseded 2025-03-26). Threat-model note (existing requirement) must state this pin.
+
+## Eng Review — Sections 1–4
+
+### Section 1 — Architecture review
+
+**Design-twice (EXP-B watch/diff pipeline — the keystone new boundary):**
+- **Shape A (chosen):** diff computed inside `ingest_papers`' `_workspace_lock` post-commit, notifications dispatched after lock release. Caller never knows watches exist — deep module: one small surface (`run_watch_diff(graph_before, graph_after, touched_topics)`) hides hysteresis, debounce, signature matching.
+- **Shape B (alternative):** ingest emits an `ingested` event to a persistent queue; separate watcher process diffs and notifies outside the lock. Rejected: splits ownership of "last-evaluated consensus" across two processes, adds queue+daemon lifecycle at v0.1 single-process deployment; benefit (lock not held during I/O) obtained inside A by dispatching post-release.
+- **Pick:** A, refined — state transition (save_graph + diff computation) inside lock; all network I/O (webhook) outside critical section. Spec line: `dispatch_webhook_alert` MUST NOT run inside `_workspace_lock`.
+
+**Eight red-flag screen:**
+1. `[WARNING] (confidence: 8/10) src/scigraph/diff.py:34-39` — Information leakage: `_contradiction_signature` owns "canonical pair" knowledge that the planned adjudication store also needs. Fix: adjudication store module owns the canonical signature function; `diff.py` imports it (signature = normalized tuple pair + kind, per PR-1 re-key).
+2. `[WARNING] (confidence: 9/10) src/graph/scoring.py:113-114, src/graph/claim_graph.py:103` — Two ways to do one task: topic identity computed three ways (`intervention_outcome_key()`, `strip().casefold()`, planned normalized-key columns via canonicalizer). Fix: canonicalizer is the single producer; `compute_topic_consensus` and `build_edges` consume stored normalized keys (spec amendment to EXP-C's normalized-key columns — extends column writes to scoring/grouping reads).
+3. `[WARNING] (confidence: 7/10) src/scigraph/workspace.py:25` — Hand-synced list: `WorkspaceAction` Literal must gain `watch_fire`, `watch_suppress`, `adjudicate`, `needs_review` literals in the same change as their emitters; AuditEvent gains `actor`/`idempotency_key` fields (additive; existing rows parse).
+4. `[INFORMATIONAL] (confidence: 7/10) EXP-F` — Importable internals: MCP adapter is a leaf — nothing in `workspace.py`/`server.py`/`store.py` imports from `scigraph/mcp_server/`; add an import-boundary note (convention or lint) in EXP-F.
+5. `[INFORMATIONAL] (confidence: 7/10) EXP-A` — Pass-through risk: `ClaimExtractor` protocol must own prompt construction + JSON parse + repair-retry, not just HTTP — else it is a pass-through seam exposing provider internals to `ingest_papers`.
+6. `[INFORMATIONAL] (confidence: 6/10) EXP-B` — Shallow-module risk: keep watch registry surface at register/unregister/list/evaluate; hysteresis and debounce state stay inside the module, not on the caller.
+7. Pass — no temporal decomposition violation: `ingest_papers` orchestrates but each stage owns its knowledge.
+8. Pass — split ownership avoided by spec: adjudication writes go only through adjudication store; explorer reads via read-model (already in CEO plan, restated).
+
+**Production-failure-per-path check:**
+- Watch registered mid-corpus: baseline = committed graph state at registration; no retroactive fire (spec line).
+- EXP-D adjudication write crash: store uses audit.jsonl-style atomic append+fsync; idempotency key makes retries safe (spec line: adjudication mutations accept caller idempotency key; replay = no-op).
+- EXP-F stdio server crash mid-call: tools are read-only queries (idempotent by nature); `adjudicate` tool documents idempotency-key parameter for safe retry.
+- graph.db SPOF (carried): backup/export line already required by CEO review.
+
+### Section 2 — Code quality review
+
+1. `[HIGH] (confidence: 9/10) src/scigraph/alerts.py:117-123` — CONFIRMED DEFECT (converts CEO VERIFY row): `dispatch_webhook_alert` rescues only `HTTPError`; `URLError`/`TimeoutError`/`OSError` propagate. Wired post-commit by EXP-B, an unreachable webhook raises after a successful commit → ingest "fails" with data committed. Required spec: wrap transport errors → return `(False, 0, reason)` + emit `dispatch_failed` audit event; never raise across the commit boundary.
+2. `[MEDIUM] (confidence: 9/10) src/graph/scoring.py:113-114` — casefold topic keying diverges from `_normalize_entity` (punctuation/whitespace differences split topics silently). Folded into red-flag 2 spec: single canonicalizer-produced key.
+3. `[MEDIUM] (confidence: 8/10) src/scigraph/workspace.py:228` — `replace_paper_claims` gates on `report.doi_verified`; D11 changes what that flag means (provenance-verified, not text-present). Spec line: PR-1 DOI fix must update gate semantics + name (e.g. `provenance_verified`) in the same change so the flag's meaning cannot split between readers.
+4. `[LOW] (confidence: 8/10) src/scigraph/workspace.py:350` — inline import is circular-dep documented; compliant with no-inline-imports rule. No action.
+5. `[LOW] (confidence: 7/10) src/scigraph/workspace.py:330` — `read_audit_log` reads whole file per call (see Section 4).
+
+**Shared-code rubric (proposed callers labeled):** consolidating topic-identity normalization onto `graph/canonicalizer.py` — verified callers `claim_graph.py:103` + `scoring.py:113-114` (2, qualifies); proposed callers: normalized-key column writer (EXP-C), signature function (EXP-D), watch grouping (EXP-B). No new extraction decision needed — already inside approved "normalized-key columns" scope; recorded as spec line naming canonicalizer the producer. `_check_tuple_fields` helper (verifier.py) — 1 existing + 1 proposed caller (LLM claim gate, EXP-A); below two-verified-caller bar as extraction, but justified as branch-budget refactor within same module — spec line, not shared-lib extraction.
+
+### Section 3 — Test review
+
+Framework: pytest + mypy --strict + ruff (AGENTS.md `gstack:verify`), 37 test files under `tests/`, naming `test_*.py`.
+
+```
+CODE PATHS                                                    USER FLOWS
+[+] src/scigraph/workspace.py::ingest_papers (modified)       [+] Ingest batch → watch fires (EXP-B)
+  ├── extract via provider seam [PLAN-EXP-A]                    ├── [→PLAN] registered topic flips →
+  │   ├── [GAP] provider timeout/429 → provider_error              alert dispatched, audit event
+  │   ├── [GAP] malformed JSON → retry → malformed_output       ├── [→PLAN] flip suppressed by hysteresis
+  │   └── [GAP] refusal → regex fallback                        └── [→PLAN] unregistered topic → no fire
+  ├── verify (PR-1 rework)                                    [+] Adjudicator resolves contradiction (EXP-D)
+  │   ├── [CRITICAL-GAP] fabricated direction tuple rejected      ├── [→PLAN] pending→commit updates read-model
+  │   ├── [CRITICAL-GAP] ambiguous span → needs_review.jsonl      ├── [→PLAN] RBAC deny → 403 + audit
+  │   └── [CRITICAL-GAP] connector-synthesized DOI not counted    └── [→PLAN] idempotent retry → single apply
+  ├── [lock] load → replace → build_edges → save              [+] Operator watches workspace (EXP-B)
+  │   ├── [CRITICAL-GAP] re-extraction → same claim IDs            └── [→PLAN] concurrent ingests → ordered
+  │   ├── [CRITICAL-GAP] contradiction signatures stable              diffs, no missed/duplicate flips
+  │   └── [GAP] diff runs inside lock, scoped to touched topics [+] MCP client calls tools (EXP-F)
+  └── post-lock: dispatch + record_event                          ├── [→PLAN] stdio query → role-scoped result
+      ├── [GAP] URLError/timeout → dispatch_failed event           └── [→PLAN] missing extra → ImportError
+      └── [GAP] never raises past commit boundary                      naming scigraph[mcp]
+LLM integration: [→EVAL] extraction prompt — pinned corpus precision/
+  recall eval + gate reject-rate baseline (EXP-A)
+```
+
+**Required test rows** (each carries a value card in the Test Plan Artifact):
+- **CRITICAL regression (claim-ID re-key):** re-extract same fixture → identical claim_ids; `diff_claim_graphs` pre/post re-ingest → zero spurious new/resolved contradictions; old positional-ID workspace migrates with signatures recomputed.
+- **CRITICAL regression (gate rework):** existing verified fixture claims still verify post-PR-1 (golden corpus), while fabricated `10.0000/*` provenance no longer marks verified; `corpus_loader` no-DOI papers no longer mass-rejected.
+- **CRITICAL (concurrency):** two threaded ingests → diffs serialize on committed snapshots.
+- Hostile span: verbatim-but-flipped-direction substring rejected by tuple-field check.
+- Trigger matrix + hysteresis/debounce with injected clock; bounded-memory ingest row extends `test_load_stress.py`; `needs_review.jsonl` write; webhook `URLError` → `(False, 0, ...)` + audit; MCP contract + RBAC matrix; adjudication state machine + idempotency replay; chaos mid-batch kill → cursor resume.
+- **[→EVAL] required:** EXP-A extraction prompt eval on pinned corpus — precision/recall vs golden + reject-rate-by-reason baseline recorded before LLM provider enabled.
+- Tests to retire: none (existing positional-ID-dependent diff tests updated in place by PR-1 re-key, not retired).
+
+No new test decisions needed — rows carry forward the approved regression contract from D11/T2 + CEO S6. Test Plan Artifact written to project state dir.
+
+### Section 4 — Performance review
+
+1. `[WARNING] (confidence: 8/10) src/graph/store.py:82-118` — `save_graph` DELETE-all + full INSERT per batch; at 100k-paper corpus every ingest rewrites whole tables (rows: ~N claims × payload_json incl. full_text). Accepted-scope mitigations (topic-scoped diff, bounded memory) land with EXP-C; added spec line: batch commits stay bounded; incremental upsert is a named follow-up if DELETE-all dominates a measured ingest profile.
+2. `[WARNING] (confidence: 8/10) src/graph/store.py:120-140` — `load_graph` hydrates every `payload_json` incl. `full_text` (~KBs × N → GBs at corpus scale). Spec line: diff path uses a claims-projection load (no full_text hydration); kept as EXP-C requirement.
+3. `[INFORMATIONAL] (confidence: 7/10) src/graph/scoring.py:75-104` — `score_claim_evidence` is O(claims) × `edges_for_claim` O(edges) → O(C×E) per `compute_topic_consensus` call; scoped per-topic under EXP-B/C accepted design — recorded so the scoped-diff implementation doesn't call the full-graph scorer.
+4. `[LOW] (confidence: 7/10) src/scigraph/workspace.py:330` — `read_audit_log` whole-file read grows unboundedly (1 line/event); tail-read or limit-first read as follow-up; not a blocker at audit scale.
+5. SQLite WAL + `synchronous=NORMAL` already set (`store.py:76-77`); `fcntl.flock` serialization verified (`workspace.py:48-56`).
+
+Sections 1–4 result: 0 new user decisions — all findings resolved as spec amendments under approved scope. Pending remedies R1 (diff-in-lock), R2 (claim-ID re-key), R3 (bound EXP-C) now fully specified: +dispatch-outside-lock, +canonicalizer-single-producer, +transport-rescue, +claims-projection-load, +baseline-at-registration, +idempotency keys.
+
+
 
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|

@@ -1,251 +1,321 @@
 {
-  "manifest": "AXIOM design manifest",
-  "version": "1.0",
-  "updated": "2026-11-28",
-  "paperFile": "https://app.paper.design/file/01M8HV4DQXQQ1TGMG8V6N6WW4A — 'SciGraph — AXIOM v1.0 Design System', 4 pages / 21 artboards: [p1 Brand&Collateral] Identity Sheet, ID Marks&Lockups, S01 Studio, S02 Library, S06 Specimen, S13 Marketing, S15 Flyer, KIT-01 Print&ID, KIT-02 Backdrops · [p2 Design System] DS-01 Tokens&Type, DS-02 Components&Icons, DS-03 Motion&Semantics · [p3 Product UI] S03 Inspector, S04 Verify Queue, S05 Graph, S07/S08/S10 Advanced, S09+S11 Benchmarks&Reports, S14 Dev/CLI · [p4 Marketing] S17 Pricing, S18 Methodology, KIT-03 Social",
-  "surfaces": [
-    {
-      "id": "S01",
-      "screen": "Research Studio",
-      "mock": "screens/s01-research-studio.html",
-      "artboard": "S01 — Research Studio",
-      "status": "MOCK + ARTBOARD"
-    },
-    {
-      "id": "S02",
-      "screen": "Paper Library + Import",
-      "mock": "screens/s02-paper-library.html",
-      "artboard": "S02 — Paper Library",
-      "status": "MOCK + ARTBOARD"
-    },
-    {
-      "id": "S03",
-      "screen": "Evidence Inspector",
-      "mock": "screens/s03-evidence-inspector.html",
-      "artboard": "S03 — Evidence Inspector (p3)",
-      "status": "MOCK + ARTBOARD"
-    },
-    {
-      "id": "S04",
-      "screen": "Verify Queue",
-      "mock": "screens/s03-evidence-inspector.html",
-      "artboard": "S04 — Verify Queue (p3)",
-      "status": "MOCK + ARTBOARD"
-    },
-    {
-      "id": "S05",
-      "screen": "Claim Graph",
-      "mock": "screens/s05-claim-graph.html",
-      "artboard": "S05 — Claim Graph (p3)",
-      "status": "MOCK + ARTBOARD"
-    },
-    {
-      "id": "S06",
-      "screen": "Contradiction Specimen",
-      "mock": "screens/s06-contradiction-specimen.html",
-      "artboard": "S06 — Contradiction Specimen",
-      "status": "MOCK + ARTBOARD"
-    },
-    {
-      "id": "S07",
-      "screen": "Reasoning Inspector",
-      "mock": "screens/s07-reasoning-inspector.html",
-      "artboard": "S07/S08/S10 — Advanced Views (p3)",
-      "status": "MOCK + ARTBOARD"
-    },
-    {
-      "id": "S08",
-      "screen": "Experiment Detail",
-      "mock": "screens/s08-experiment-detail.html",
-      "artboard": "S07/S08/S10 — Advanced Views (p3)",
-      "status": "MOCK + ARTBOARD"
-    },
-    {
-      "id": "S09",
-      "screen": "Benchmark Dashboard",
-      "mock": "screens/s09-benchmarks.html",
-      "artboard": "S09/S11 — Benchmarks & Reports (p3)",
-      "status": "MOCK + ARTBOARD"
-    },
-    {
-      "id": "S10",
-      "screen": "Research Gaps",
-      "mock": "screens/s07-reasoning-inspector.html",
-      "artboard": "S07/S08/S10 — Advanced Views (p3)",
-      "status": "MOCK + ARTBOARD"
-    },
-    {
-      "id": "S11",
-      "screen": "Outputs / Reports",
-      "mock": "screens/s11-outputs-report.html",
-      "artboard": "S09/S11 — Benchmarks & Reports (p3)",
-      "status": "MOCK + ARTBOARD"
-    },
-    {
-      "id": "S13",
-      "screen": "Marketing Home",
-      "mock": "screens/s13-marketing-home.html",
-      "artboard": "S13 — Marketing Home",
-      "status": "MOCK + ARTBOARD"
-    },
-    {
-      "id": "S14",
-      "screen": "Developer Docs / CLI",
-      "mock": "screens/s14-developer-docs.html",
-      "artboard": "S14 — Developer / CLI (p3)",
-      "status": "MOCK + ARTBOARD"
-    },
-    {
-      "id": "S15",
-      "screen": "Sales One-Pager",
-      "mock": "screens/s15-sales-onepager.html",
-      "artboard": null,
-      "status": "MOCK (collateral)"
-    },
-    {
-      "id": "S16",
-      "screen": "Email Signature",
-      "mock": "screens/s16-email-signature.html",
-      "artboard": null,
-      "status": "MOCK (collateral)"
-    },
-    {
-      "id": "S17",
-      "screen": "Pitch Deck Template",
-      "mock": "screens/s17-deck-template.html",
-      "artboard": null,
-      "status": "MOCK (collateral)"
-    },
-    {
-      "id": "ID",
-      "screen": "AXIOM Identity Sheet",
-      "mock": "axiom-specimen.html + directions/05",
-      "artboard": "AXIOM — Identity Sheet",
-      "status": "ARTBOARD"
-    },
-    {
-      "id": "K1",
-      "screen": "Print & ID Kit",
-      "mock": null,
-      "artboard": "KIT — Print & ID",
-      "status": "ARTBOARD (cards, badge, letterhead, label, decal)"
-    },
-    {
-      "id": "K2",
-      "screen": "Backdrop Drops",
-      "mock": null,
-      "artboard": "KIT — Backdrop Drops",
-      "status": "ARTBOARD (6 wallpaper/pattern drops)"
-    },
-    {
-      "id": "K3",
-      "screen": "Flyer / Poster",
-      "mock": "screens/s17-deck-template.html",
-      "artboard": "S15 — Flyer / Poster",
-      "status": "ARTBOARD (A3 poster, hand-bill, banner, spec card)"
-    },
-    {
-      "id": "S17",
-      "screen": "Pricing / Enterprise",
-      "mock": "screens/s17-deck-template.html",
-      "artboard": "S17 — Pricing / Enterprise (p4)",
-      "status": "MOCK + ARTBOARD"
-    },
-    {
-      "id": "DS1",
-      "screen": "Tokens & Type",
-      "mock": "SCIGRAPH_DESIGN_TOKENS.json",
-      "artboard": "DS — Tokens & Type (p2)",
-      "status": "ARTBOARD"
-    },
-    {
-      "id": "DS2",
-      "screen": "Components & Icons",
-      "mock": "SCIGRAPH_COMPONENT_REGISTRY.md",
-      "artboard": "DS — Components & Icons (p2)",
-      "status": "ARTBOARD"
-    },
-    {
-      "id": "K4",
-      "screen": "Social Kit",
-      "mock": "brand/og-card.svg",
-      "artboard": "KIT-03 — Social Kit (p4)",
-      "status": "ARTBOARD"
-    },
-    {
-      "id": "ID1",
-      "screen": "Marks & Lockups",
-      "mock": "brand/*.svg",
-      "artboard": "ID — Marks & Lockups (p1)",
-      "status": "ARTBOARD"
-    },
-    {
-      "id": "DS3",
-      "screen": "Motion & Semantics",
-      "mock": "SCIGRAPH_MOTION_SYSTEM.md",
-      "artboard": "DS-03 — Motion & Semantics (p2)",
-      "status": "ARTBOARD"
-    },
-    {
-      "id": "S18",
-      "screen": "Trust / Methodology",
-      "mock": "screens/s15-sales-onepager.html",
-      "artboard": "S18 — Trust / Methodology (p4)",
-      "status": "ARTBOARD"
-    }
-  ],
-  "specimens": [
-    {
-      "id": "SP-01",
-      "name": "AXIOM component specimen",
-      "file": "axiom-specimen.html",
-      "status": "LIVE-REFERENCE"
-    },
-    {
-      "id": "SP-02",
-      "name": "Direction B board",
-      "file": "directions/02-computational-intelligence.html",
-      "status": "ARCHIVE"
-    },
-    {
-      "id": "SP-03",
-      "name": "Gate B identity board",
-      "file": "directions/05-gate-b-identity.html",
-      "status": "ARCHIVE"
-    }
-  ],
-  "docs": [
-    "SCIGRAPH_BRAND_STRATEGY.md",
-    "SCIGRAPH_BRAND_GUIDELINES.md",
-    "SCIGRAPH_DESIGN_SYSTEM.md",
-    "SCIGRAPH_COMPONENT_REGISTRY.md",
-    "SCIGRAPH_DESIGN_TOKENS.json",
-    "SCIGRAPH_GRAPHIC_LANGUAGE.md",
-    "SCIGRAPH_MOTION_SYSTEM.md",
-    "SCIGRAPH_SCIENTIFIC_SEMANTICS.md",
-    "SCIGRAPH_INFORMATION_ARCHITECTURE.md",
-    "SCIGRAPH_USER_JOURNEYS.md",
-    "SCIGRAPH_SCREEN_INVENTORY.md",
-    "SCIGRAPH_RESEARCH_STUDIO_UX.md",
-    "SCIGRAPH_PAPER_LIBRARY_UX.md",
-    "SCIGRAPH_EVIDENCE_INSPECTOR_UX.md",
-    "SCIGRAPH_CLAIM_GRAPH_UX.md",
-    "SCIGRAPH_ADVANCED_UX.md",
-    "SCIGRAPH_MARKETING_UX.md",
-    "SCIGRAPH_COMMERCIAL_STRATEGY.md",
-    "SCIGRAPH_ACCESSIBILITY.md",
-    "SCIGRAPH_EPISTEMIC_TRANSPARENCY.md",
-    "DESIGN_GOVERNANCE.md",
-    "SCIGRAPH_NAMING_RESEARCH.md",
-    "SCIGRAPH_CREATIVE_DIRECTIONS.md",
-    "SCIGRAPH_CREATIVE_RESEARCH.md",
-    "SCIGRAPH_COMPETITIVE_RESEARCH.md",
-    "SCIGRAPH_OPSGRAPH_COMPARISON.md",
-    "SCIGRAPH_REPOSITORY_DESIGN_AUDIT.md",
-    "SCIGRAPH_VOICE_TONE.md",
-    "SCIGRAPH_PROCUREMENT_FAQ.md",
-    "SCIGRAPH_ENTERPRISE_KIT.md",
-    "SCIGRAPH_PRESS_KIT.md"
-  ],
-  "assets": "brand/"
+ "manifest": "AXIOM design manifest",
+ "version": "1.0",
+ "updated": "2026-11-28",
+ "paperFile": "https://app.paper.design/file/01M8HV4DQXQQ1TGMG8V6N6WW4A \u2014 'SciGraph \u2014 AXIOM v1.0 Design System', 4 pages / 23 artboards: [p1 Brand&Collateral] Identity Sheet, ID Marks&Lockups, S01 Studio, S02 Library, S06 Specimen, S13 Marketing, S15 Flyer, KIT-01 Print&ID, KIT-02 Backdrops \u00b7 [p2 Design System] DS-01 Tokens&Type, DS-02 Components&Icons, DS-03 Motion&Semantics \u00b7 [p3 Product UI] S03 Inspector, S04 Verify Queue, S05 Graph, S07/S08/S10 Advanced, S09+S11 Benchmarks&Reports, S14 Dev/CLI \u00b7 [p4 Marketing] S17 Pricing, S18 Methodology, KIT-03 Social, KIT-04 Comms Surfaces, KIT-05 Edge&Account",
+ "surfaces": [
+  {
+   "id": "S01",
+   "screen": "Research Studio",
+   "mock": "screens/s01-research-studio.html",
+   "artboard": "S01 \u2014 Research Studio",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S02",
+   "screen": "Paper Library + Import",
+   "mock": "screens/s02-paper-library.html",
+   "artboard": "S02 \u2014 Paper Library",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S03",
+   "screen": "Evidence Inspector",
+   "mock": "screens/s03-evidence-inspector.html",
+   "artboard": "S03 \u2014 Evidence Inspector (p3)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S04",
+   "screen": "Verify Queue",
+   "mock": "screens/s03-evidence-inspector.html",
+   "artboard": "S04 \u2014 Verify Queue (p3)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S05",
+   "screen": "Claim Graph",
+   "mock": "screens/s05-claim-graph.html",
+   "artboard": "S05 \u2014 Claim Graph (p3)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S06",
+   "screen": "Contradiction Specimen",
+   "mock": "screens/s06-contradiction-specimen.html",
+   "artboard": "S06 \u2014 Contradiction Specimen",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S07",
+   "screen": "Reasoning Inspector",
+   "mock": "screens/s07-reasoning-inspector.html",
+   "artboard": "S07/S08/S10 \u2014 Advanced Views (p3)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S08",
+   "screen": "Experiment Detail",
+   "mock": "screens/s08-experiment-detail.html",
+   "artboard": "S07/S08/S10 \u2014 Advanced Views (p3)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S09",
+   "screen": "Benchmark Dashboard",
+   "mock": "screens/s09-benchmarks.html",
+   "artboard": "S09/S11 \u2014 Benchmarks & Reports (p3)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S10",
+   "screen": "Research Gaps",
+   "mock": "screens/s07-reasoning-inspector.html",
+   "artboard": "S07/S08/S10 \u2014 Advanced Views (p3)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S11",
+   "screen": "Outputs / Reports",
+   "mock": "screens/s11-outputs-report.html",
+   "artboard": "S09/S11 \u2014 Benchmarks & Reports (p3)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S13",
+   "screen": "Marketing Home",
+   "mock": "screens/s13-marketing-home.html",
+   "artboard": "S13 \u2014 Marketing Home",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S14",
+   "screen": "Developer Docs / CLI",
+   "mock": "screens/s14-developer-docs.html",
+   "artboard": "S14 \u2014 Developer / CLI (p3)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S15",
+   "screen": "Sales One-Pager",
+   "mock": "screens/s15-sales-onepager.html",
+   "artboard": null,
+   "status": "MOCK (collateral)"
+  },
+  {
+   "id": "S16",
+   "screen": "Email Signature",
+   "mock": "screens/s16-email-signature.html",
+   "artboard": null,
+   "status": "MOCK (collateral)"
+  },
+  {
+   "id": "S17",
+   "screen": "Pitch Deck Template",
+   "mock": "screens/s17-deck-template.html",
+   "artboard": null,
+   "status": "MOCK (collateral)"
+  },
+  {
+   "id": "ID",
+   "screen": "AXIOM Identity Sheet",
+   "mock": "axiom-specimen.html + directions/05",
+   "artboard": "AXIOM \u2014 Identity Sheet",
+   "status": "ARTBOARD"
+  },
+  {
+   "id": "K1",
+   "screen": "Print & ID Kit",
+   "mock": null,
+   "artboard": "KIT \u2014 Print & ID",
+   "status": "ARTBOARD (cards, badge, letterhead, label, decal)"
+  },
+  {
+   "id": "K2",
+   "screen": "Backdrop Drops",
+   "mock": null,
+   "artboard": "KIT \u2014 Backdrop Drops",
+   "status": "ARTBOARD (6 wallpaper/pattern drops)"
+  },
+  {
+   "id": "K3",
+   "screen": "Flyer / Poster",
+   "mock": "screens/s17-deck-template.html",
+   "artboard": "S15 \u2014 Flyer / Poster",
+   "status": "ARTBOARD (A3 poster, hand-bill, banner, spec card)"
+  },
+  {
+   "id": "S17",
+   "screen": "Pricing / Enterprise",
+   "mock": "screens/s17-deck-template.html",
+   "artboard": "S17 \u2014 Pricing / Enterprise (p4)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "DS1",
+   "screen": "Tokens & Type",
+   "mock": "SCIGRAPH_DESIGN_TOKENS.json",
+   "artboard": "DS \u2014 Tokens & Type (p2)",
+   "status": "ARTBOARD"
+  },
+  {
+   "id": "DS2",
+   "screen": "Components & Icons",
+   "mock": "SCIGRAPH_COMPONENT_REGISTRY.md",
+   "artboard": "DS \u2014 Components & Icons (p2)",
+   "status": "ARTBOARD"
+  },
+  {
+   "id": "K4",
+   "screen": "Social Kit",
+   "mock": "brand/og-card.svg",
+   "artboard": "KIT-03 \u2014 Social Kit (p4)",
+   "status": "ARTBOARD"
+  },
+  {
+   "id": "ID1",
+   "screen": "Marks & Lockups",
+   "mock": "brand/*.svg",
+   "artboard": "ID \u2014 Marks & Lockups (p1)",
+   "status": "ARTBOARD"
+  },
+  {
+   "id": "DS3",
+   "screen": "Motion & Semantics",
+   "mock": "SCIGRAPH_MOTION_SYSTEM.md",
+   "artboard": "DS-03 \u2014 Motion & Semantics (p2)",
+   "status": "ARTBOARD"
+  },
+  {
+   "id": "S18",
+   "screen": "Trust / Methodology",
+   "mock": "screens/s15-sales-onepager.html",
+   "artboard": "S18 \u2014 Trust / Methodology (p4)",
+   "status": "ARTBOARD"
+  },
+  {
+   "id": "S19",
+   "screen": "Changelog / Release register",
+   "mock": "screens/s19-changelog.html",
+   "artboard": "KIT-04 \u2014 Comms Surfaces (p4)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S20",
+   "screen": "Status page",
+   "mock": "screens/s20-status.html",
+   "artboard": "KIT-04 \u2014 Comms Surfaces (p4)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S21",
+   "screen": "Security posture page",
+   "mock": "screens/s21-security.html",
+   "artboard": "KIT-04 \u2014 Comms Surfaces (p4)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S22",
+   "screen": "Careers",
+   "mock": "screens/s22-careers.html",
+   "artboard": "KIT-05 \u2014 Edge & Account Surfaces (p4)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S23",
+   "screen": "Contact / Eval-license request",
+   "mock": "screens/s23-contact-demo.html",
+   "artboard": "KIT-05 \u2014 Edge & Account Surfaces (p4)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S24",
+   "screen": "Legal \u2014 Terms / Privacy / DPA + cookie banner",
+   "mock": "screens/s24-legal.html",
+   "artboard": "KIT-05 \u2014 Edge & Account Surfaces (p4)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S25",
+   "screen": "404 / broken edge",
+   "mock": "screens/s25-404.html",
+   "artboard": "KIT-05 \u2014 Edge & Account Surfaces (p4)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S26",
+   "screen": "Auth \u2014 hosted workspace sign-in",
+   "mock": "screens/s26-auth.html",
+   "artboard": "KIT-05 \u2014 Edge & Account Surfaces (p4)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S27",
+   "screen": "Case study / customer proof",
+   "mock": "screens/s27-case-study.html",
+   "artboard": "KIT-05 \u2014 Edge & Account Surfaces (p4)",
+   "status": "MOCK + ARTBOARD"
+  },
+  {
+   "id": "S28",
+   "screen": "Onboarding email \u2014 eval license",
+   "mock": "screens/s28-onboarding-email.html",
+   "artboard": "\u2014",
+   "status": "MOCK"
+  }
+ ],
+ "specimens": [
+  {
+   "id": "SP-01",
+   "name": "AXIOM component specimen",
+   "file": "axiom-specimen.html",
+   "status": "LIVE-REFERENCE"
+  },
+  {
+   "id": "SP-02",
+   "name": "Direction B board",
+   "file": "directions/02-computational-intelligence.html",
+   "status": "ARCHIVE"
+  },
+  {
+   "id": "SP-03",
+   "name": "Gate B identity board",
+   "file": "directions/05-gate-b-identity.html",
+   "status": "ARCHIVE"
+  }
+ ],
+ "docs": [
+  "SCIGRAPH_BRAND_STRATEGY.md",
+  "SCIGRAPH_BRAND_GUIDELINES.md",
+  "SCIGRAPH_DESIGN_SYSTEM.md",
+  "SCIGRAPH_COMPONENT_REGISTRY.md",
+  "SCIGRAPH_DESIGN_TOKENS.json",
+  "SCIGRAPH_GRAPHIC_LANGUAGE.md",
+  "SCIGRAPH_MOTION_SYSTEM.md",
+  "SCIGRAPH_SCIENTIFIC_SEMANTICS.md",
+  "SCIGRAPH_INFORMATION_ARCHITECTURE.md",
+  "SCIGRAPH_USER_JOURNEYS.md",
+  "SCIGRAPH_SCREEN_INVENTORY.md",
+  "SCIGRAPH_RESEARCH_STUDIO_UX.md",
+  "SCIGRAPH_PAPER_LIBRARY_UX.md",
+  "SCIGRAPH_EVIDENCE_INSPECTOR_UX.md",
+  "SCIGRAPH_CLAIM_GRAPH_UX.md",
+  "SCIGRAPH_ADVANCED_UX.md",
+  "SCIGRAPH_MARKETING_UX.md",
+  "SCIGRAPH_COMMERCIAL_STRATEGY.md",
+  "SCIGRAPH_ACCESSIBILITY.md",
+  "SCIGRAPH_EPISTEMIC_TRANSPARENCY.md",
+  "DESIGN_GOVERNANCE.md",
+  "SCIGRAPH_NAMING_RESEARCH.md",
+  "SCIGRAPH_CREATIVE_DIRECTIONS.md",
+  "SCIGRAPH_CREATIVE_RESEARCH.md",
+  "SCIGRAPH_COMPETITIVE_RESEARCH.md",
+  "SCIGRAPH_OPSGRAPH_COMPARISON.md",
+  "SCIGRAPH_REPOSITORY_DESIGN_AUDIT.md",
+  "SCIGRAPH_VOICE_TONE.md",
+  "SCIGRAPH_PROCUREMENT_FAQ.md",
+  "SCIGRAPH_ENTERPRISE_KIT.md",
+  "SCIGRAPH_PRESS_KIT.md"
+ ],
+ "assets": "brand/"
 }

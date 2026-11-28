@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SciGraph — Changelog</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#FAFAF7;color:#0E0E0D;font-family:'Space Grotesk',sans-serif}
+  .mono{font-family:'IBM Plex Mono',monospace}
+  header{border-bottom:1.5px solid #0E0E0D;padding:18px 48px;display:flex;justify-content:space-between;align-items:baseline}
+  nav a{font-family:'IBM Plex Mono';font-size:11px;letter-spacing:.08em;color:#0E0E0D;text-decoration:none;margin-left:28px}
+  main{max-width:880px;margin:64px auto;padding:0 24px}
+  h1{font-size:36px;margin:0 0 8px}
+  .sub{font-family:'IBM Plex Mono';font-size:12px;color:#6B6B65;margin-bottom:48px}
+  .rel{display:grid;grid-template-columns:200px 1fr;gap:32px;border-top:1px solid #D9D9D4;padding:32px 0}
+  .rel .v{font-family:'IBM Plex Mono';font-size:12px;line-height:1.9}
+  .rel h2{font-size:22px;margin:0 0 12px}
+  .rel li{font-size:14px;line-height:1.7;margin-bottom:4px}
+  .st{font-family:'IBM Plex Mono';font-size:10px;letter-spacing:.06em}
+  .ship{color:#0E0E0D}.prop{color:#6B6B65}
+  .brk{border:1px dashed #0E0E0D;padding:2px 8px}
+  footer{border-top:1.5px solid #0E0E0D;margin-top:64px;padding:18px 48px;font-family:'IBM Plex Mono';font-size:10px;color:#6B6B65}
+</style>
+</head>
+<body>
+<header>
+  <span><b>scigraph</b> <span class="mono" style="font-size:12px">[I×C×O]</span></span>
+  <nav><a href="#">PRODUCT</a><a href="#">METHOD</a><a href="#">DOCS</a><a href="#">PRICING</a><a href="#">RSS</a></nav>
+</header>
+<main>
+  <h1>Changelog</h1>
+  <div class="sub">RELEASE REGISTER · shipped states are stamped; proposed items are labeled, never implied</div>
+  <div class="rel">
+    <div class="v">v0.9.2<br>2026-11-26<br><span class="st ship">■ SHIPPED</span></div>
+    <div><h2>Verify queue — split decision</h2>
+      <ul><li>Split a claim into two bound claims without losing the source span on either side</li>
+      <li>Reject drawer now exports <span class="mono">rejects.ndjson</span> alongside the manifest</li>
+      <li>Gate strip shows per-gate timings (p50/p95, corpus-qualified)</li></ul>
+    </div>
+  </div>
+  <div class="rel">
+    <div class="v">v0.9.1<br>2026-11-19<br><span class="st ship">■ SHIPPED</span> <span class="brk">BREAKING</span></div>
+    <div><h2>Manifest schema v2</h2>
+      <ul><li><span class="mono">claim.state</span> is now one of six lozenge states — <span class="mono">accepted</span> renamed <span class="mono">verified</span></li>
+      <li>Accessions are content-addressed: <span class="mono">CLM-####</span> mints from span sha256</li>
+      <li>Migration: <span class="mono">scigraph migrate --manifest v2</span></li></ul>
+    </div>
+  </div>
+  <div class="rel">
+    <div class="v">v0.9.0<br>2026-11-12<br><span class="st ship">■ SHIPPED</span></div>
+    <div><h2>Contradiction specimens</h2>
+      <ul><li>CONTRA-#### register with condition matrices and UNSAT core receipts</li>
+      <li>Edge grammar: ╳ contradicts / ┄ qualifies rendered everywhere</li></ul>
+    </div>
+  </div>
+  <div class="rel">
+    <div class="v">v1.0.0-rc.1<br>ROADMAP<br><span class="st prop">□ PROPOSED</span></div>
+    <div><h2>Workspace federation</h2>
+      <ul><li>Share accession registers across workspaces — proposed, not committed to a date</li></ul>
+    </div>
+  </div>
+</main>
+<footer>■ VERIFIED SOURCE ≠ SCIENTIFIC TRUTH</footer>
+</body>
+</html>
