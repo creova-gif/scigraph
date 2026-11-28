@@ -1,8 +1,8 @@
 {
   "$schema": "scigraph-design-system/1.0",
   "name": "AXIOM",
-  "version": "0.1.0-gate-b",
-  "note": "Phase 3 candidate tokens — Direction B + C-register + accession layer. Subject to Gate B approval.",
+  "version": "1.0.0",
+  "note": "Approved at Gate B — Direction B + C-register + accession layer.",
   "primitive": {
     "color": {
       "ink":        { "value": "#0E0E0D" },
