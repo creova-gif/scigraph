@@ -17,6 +17,8 @@
     { "id": "S11", "screen": "Outputs / Reports",     "mock": "screens/s11-outputs-report.html",        "artboard": null,                          "status": "MOCK" },
     { "id": "S13", "screen": "Marketing Home",        "mock": "screens/s13-marketing-home.html",        "artboard": "S13 — Marketing Home",        "status": "MOCK + ARTBOARD" },
     { "id": "S14", "screen": "Developer Docs / CLI",  "mock": "screens/s14-developer-docs.html",        "artboard": null,                          "status": "MOCK" },
+    { "id": "S15", "screen": "Sales One-Pager",       "mock": "screens/s15-sales-onepager.html",        "artboard": null,                          "status": "MOCK (collateral)" },
+    { "id": "S16", "screen": "Email Signature",       "mock": "screens/s16-email-signature.html",       "artboard": null,                          "status": "MOCK (collateral)" },
     { "id": "ID",  "screen": "AXIOM Identity Sheet",  "mock": "axiom-specimen.html + directions/05",    "artboard": "AXIOM — Identity Sheet",      "status": "ARTBOARD" }
   ],
   "specimens": [
@@ -33,7 +35,8 @@
     "SCIGRAPH_ADVANCED_UX.md","SCIGRAPH_MARKETING_UX.md","SCIGRAPH_COMMERCIAL_STRATEGY.md",
     "SCIGRAPH_ACCESSIBILITY.md","SCIGRAPH_EPISTEMIC_TRANSPARENCY.md","DESIGN_GOVERNANCE.md",
     "SCIGRAPH_NAMING_RESEARCH.md","SCIGRAPH_CREATIVE_DIRECTIONS.md","SCIGRAPH_CREATIVE_RESEARCH.md",
-    "SCIGRAPH_COMPETITIVE_RESEARCH.md","SCIGRAPH_OPSGRAPH_COMPARISON.md","SCIGRAPH_REPOSITORY_DESIGN_AUDIT.md"
+    "SCIGRAPH_COMPETITIVE_RESEARCH.md","SCIGRAPH_OPSGRAPH_COMPARISON.md","SCIGRAPH_REPOSITORY_DESIGN_AUDIT.md",
+    "SCIGRAPH_VOICE_TONE.md","SCIGRAPH_PROCUREMENT_FAQ.md","SCIGRAPH_ENTERPRISE_KIT.md"
   ],
   "assets": "brand/"
 }

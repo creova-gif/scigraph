@@ -1,0 +1,64 @@
+# SciGraph — Enterprise Kit (v1.0)
+
+Master index of every deliverable a team needs to adopt, deploy, sell, and maintain the AXIOM system. Files live in `docs/design/` unless noted.
+
+## 1 · Brand foundation
+| Artifact | File | Use |
+|---|---|---|
+| Brand guidelines | `SCIGRAPH_BRAND_GUIDELINES.md` | Canonical identity rules |
+| Brand strategy | `SCIGRAPH_BRAND_STRATEGY.md` | Positioning, audiences |
+| Brand architecture | `SCIGRAPH_BRAND_ARCHITECTURE.md` | Naming system, sub-brands |
+| Voice & tone | `SCIGRAPH_VOICE_TONE.md` | Copy register, lexicon, honesty-line forms |
+| Creative directions | `SCIGRAPH_CREATIVE_DIRECTIONS.md` | Recorded exploration (why AXIOM won) |
+| Graphic language | `SCIGRAPH_GRAPHIC_LANGUAGE.md` | Edge grammar, lozenges, glyphs |
+| Naming research | `SCIGRAPH_NAMING_RESEARCH.md` | SciGraph collision analysis |
+| Logo assets | `brand/*.svg` | Wordmark, Tuple Cell, ×-Node |
+| Icon set | `brand/icon-sprite.svg` | 13 semantic icons (state = shape) |
+
+## 2 · Design system
+| Artifact | File | Use |
+|---|---|---|
+| Tokens v1.0 | `SCIGRAPH_DESIGN_TOKENS.json` | Palette, type, spacing — machine-readable |
+| System spec | `SCIGRAPH_DESIGN_SYSTEM.md` | How tokens compose |
+| Component registry | `SCIGRAPH_COMPONENT_REGISTRY.md` | Named components + states |
+| Specimen page | `axiom-specimen.html` | Living reference — open in browser |
+| Editable file | Paper `01M8HV4DQXQQ1TGMG8V6N6WW4A` | 4 artboards: Identity, Studio, Specimen, Marketing |
+
+## 3 · Product UX (all screens mocked)
+| Artifact | File |
+|---|---|
+| IA + journeys + inventory | `SCIGRAPH_IA.md`, `SCIGRAPH_USER_JOURNEYS.md`, `SCIGRAPH_SCREEN_INVENTORY.md` |
+| UX specs | `SCIGRAPH_RESEARCH_STUDIO_UX.md`, `SCIGRAPH_PAPER_LIBRARY_UX.md`, `SCIGRAPH_EVIDENCE_INSPECTOR_UX.md`, `SCIGRAPH_CLAIM_GRAPH_UX.md`, `SCIGRAPH_ADVANCED_UX.md`, `SCIGRAPH_MARKETING_UX.md` |
+| Screen mocks | `screens/s01`–`s14` (every inventory item) |
+
+## 4 · Sales & marketing collateral
+| Artifact | File | Use |
+|---|---|---|
+| Marketing home | `screens/s13-marketing-home.html` | C-register hero + honesty block |
+| Sales one-pager | `screens/s15-sales-onepager.html` | Print-ready leave-behind |
+| Email signature | `screens/s16-email-signature.html` | HTML + plaintext, honesty line footer |
+| Commercial strategy | `SCIGRAPH_COMMERCIAL_STRATEGY.md` | Tiers, eval-license motion |
+| Competitive research | `SCIGRAPH_COMPETITIVE_RESEARCH.md` | Landscape + moat |
+| Product strategy | `SCIGRAPH_PRODUCT_STRATEGY.md` | Roadmap framing |
+
+## 5 · Procurement & compliance
+| Artifact | File | Use |
+|---|---|---|
+| Procurement FAQ | `SCIGRAPH_PROCUREMENT_FAQ.md` | Security-review answers, local-first, auditability, honest limitations |
+| Accessibility standard | `SCIGRAPH_ACCESSIBILITY.md` | WCAG 2.2 AA, measured contrast pairs |
+| Epistemic transparency | `SCIGRAPH_EPISTEMIC_TRANSPARENCY.md` | The honesty constitution |
+
+## 6 · Governance & handoff
+| Artifact | File | Use |
+|---|---|---|
+| Design governance | `DESIGN_GOVERNANCE.md` | Protected files, PROPOSED-state policy, 6-gate QA |
+| Engineering handoff | `SCIGRAPH_ENGINEERING_HANDOFF.md` | Drop-in CSS tokens, component names, hard rules |
+| Manifest | `DESIGN_MANIFEST.json` | Every surface → mock + artboard mapping |
+| ADRs | `../adr/008`+ | Recorded design decisions |
+
+## Kit health checklist (run at each release)
+- [ ] New surfaces registered in `DESIGN_MANIFEST.json`
+- [ ] New states labeled PROPOSED until governed (per `DESIGN_GOVERNANCE.md`)
+- [ ] Voice check: lexicon table respected in all new copy
+- [ ] Honesty line present in verbatim form on any claim-bearing surface
+- [ ] Contrast pairs measured if new color pairings introduced
