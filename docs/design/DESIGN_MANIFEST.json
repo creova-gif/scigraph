@@ -4,13 +4,20 @@
   "updated": "2026-11-28",
   "paperFile": "https://app.paper.design/file/01M8HV4DQXQQ1TGMG8V6N6WW4A — 'SciGraph — AXIOM v1.0 Design System' (artboards: AXIOM — Identity Sheet, S06 — Contradiction Specimen)",
   "surfaces": [
-    { "id": "S01", "screen": "Research Studio",      "mock": "screens/s01-research-studio.html",      "artboard": "paper:scigraph-axiom/S01-studio",       "status": "MOCK" },
-    { "id": "S03", "screen": "Evidence Inspector",   "mock": "screens/s03-evidence-inspector.html",   "artboard": "paper:scigraph-axiom/S03-inspector",    "status": "MOCK" },
-    { "id": "S04", "screen": "Verify Queue",          "mock": "screens/s03-evidence-inspector.html",   "artboard": "paper:scigraph-axiom/S04-verify",       "status": "MOCK (combined S03)" },
-    { "id": "S05", "screen": "Claim Graph",           "mock": "screens/s01-research-studio.html",      "artboard": "paper:scigraph-axiom/S05-graph",        "status": "MOCK (inside S01)" },
-    { "id": "S06", "screen": "Contradiction Specimen","mock": "screens/s06-contradiction-specimen.html","artboard": "paper:scigraph-axiom/S06-specimen",     "status": "MOCK" },
-    { "id": "S09", "screen": "Benchmark Dashboard",   "mock": "screens/s09-benchmarks.html",           "artboard": "paper:scigraph-axiom/S09-bench",        "status": "MOCK" },
-    { "id": "S13", "screen": "Marketing Home",        "mock": "screens/s13-marketing-home.html",       "artboard": "paper:scigraph-axiom/S13-marketing",    "status": "MOCK" }
+    { "id": "S01", "screen": "Research Studio",      "mock": "screens/s01-research-studio.html",       "artboard": "S01 — Research Studio",       "status": "MOCK + ARTBOARD" },
+    { "id": "S02", "screen": "Paper Library + Import","mock": "screens/s02-paper-library.html",        "artboard": null,                          "status": "MOCK" },
+    { "id": "S03", "screen": "Evidence Inspector",   "mock": "screens/s03-evidence-inspector.html",    "artboard": "inside S01 (inspector pane)", "status": "MOCK + ARTBOARD" },
+    { "id": "S04", "screen": "Verify Queue",          "mock": "screens/s03-evidence-inspector.html",    "artboard": null,                          "status": "MOCK" },
+    { "id": "S05", "screen": "Claim Graph",           "mock": "screens/s05-claim-graph.html",           "artboard": "inside S01 (graph pane)",     "status": "MOCK + ARTBOARD" },
+    { "id": "S06", "screen": "Contradiction Specimen","mock": "screens/s06-contradiction-specimen.html", "artboard": "S06 — Contradiction Specimen","status": "MOCK + ARTBOARD" },
+    { "id": "S07", "screen": "Reasoning Inspector",   "mock": "screens/s07-reasoning-inspector.html",   "artboard": null,                          "status": "MOCK" },
+    { "id": "S08", "screen": "Experiment Detail",     "mock": "screens/s08-experiment-detail.html",     "artboard": null,                          "status": "MOCK" },
+    { "id": "S09", "screen": "Benchmark Dashboard",   "mock": "screens/s09-benchmarks.html",            "artboard": null,                          "status": "MOCK" },
+    { "id": "S10", "screen": "Research Gaps",         "mock": "screens/s07-reasoning-inspector.html",   "artboard": null,                          "status": "MOCK (combined S07)" },
+    { "id": "S11", "screen": "Outputs / Reports",     "mock": "screens/s11-outputs-report.html",        "artboard": null,                          "status": "MOCK" },
+    { "id": "S13", "screen": "Marketing Home",        "mock": "screens/s13-marketing-home.html",        "artboard": "S13 — Marketing Home",        "status": "MOCK + ARTBOARD" },
+    { "id": "S14", "screen": "Developer Docs / CLI",  "mock": "screens/s14-developer-docs.html",        "artboard": null,                          "status": "MOCK" },
+    { "id": "ID",  "screen": "AXIOM Identity Sheet",  "mock": "axiom-specimen.html + directions/05",    "artboard": "AXIOM — Identity Sheet",      "status": "ARTBOARD" }
   ],
   "specimens": [
     { "id": "SP-01", "name": "AXIOM component specimen", "file": "axiom-specimen.html", "status": "LIVE-REFERENCE" },
