@@ -75,6 +75,19 @@ Master index of every deliverable a team needs to adopt, deploy, sell, and maint
 | Case study | `screens/s27-case-study.html` | Qualified customer numbers |
 | Onboarding email | `screens/s28-onboarding-email.html` | Eval-license welcome template |
 
+## Visual QA pass — 2026-11-28 (all 23 artboards screenshot-verified)
+
+| Board | Result | Fix applied |
+|---|---|---|
+| S15 Flyer/Poster | FIXED | Headline "EVIDENCE," orphan-comma overflow at 92px → resized |
+| S03 Evidence Inspector | FIXED | `CLM-0311` accession label fused with headline → split via inline-styled spans |
+| S04 Verify Queue | ENHANCED | Dead space → second queue row (CLM-0316, CLM-0317) added |
+| S09+S11 Benchmarks | FIXED | Dead zone → PER-GATE TIMINGS table + RUN-OVER-RUN drift panel |
+| S07/S08/S10 Advanced | FIXED | Empty lower half → solver trace (S07), protocol block (S08), gap detail (S10); S08 card → `height: fit-content` |
+| All others (18 boards) | PASS | Identity Sheet, ID-01 Marks, S01, S02, S05, S06, S13, S14, S17, S18 Methodology, KIT-01–KIT-05, DS-01–DS-03 |
+
+Known limitation (Paper renderer): icon/glyph boards show text glyphs, not the real SVG marks — actual artwork lives in `brand/*.svg`.
+
 ## Kit health checklist (run at each release)
 - [ ] New surfaces registered in `DESIGN_MANIFEST.json`
 - [ ] New states labeled PROPOSED until governed (per `DESIGN_GOVERNANCE.md`)

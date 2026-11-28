@@ -545,7 +545,7 @@ Scope Challenge result: **scope accepted as-is** (MODE: FULL_REVIEW).
 **Design-twice (EXP-B watch/diff pipeline — the keystone new boundary):**
 - **Shape A (chosen):** diff computed inside `ingest_papers`' `_workspace_lock` post-commit, notifications dispatched after lock release. Caller never knows watches exist — deep module: one small surface (`run_watch_diff(graph_before, graph_after, touched_topics)`) hides hysteresis, debounce, signature matching.
 - **Shape B (alternative):** ingest emits an `ingested` event to a persistent queue; separate watcher process diffs and notifies outside the lock. Rejected: splits ownership of "last-evaluated consensus" across two processes, adds queue+daemon lifecycle at v0.1 single-process deployment; benefit (lock not held during I/O) obtained inside A by dispatching post-release.
-- **Pick:** A, refined — state transition (save_graph + diff computation) inside lock; all network I/O (webhook) outside critical section. Spec line: `dispatch_webhook_alert` MUST NOT run inside `_workspace_lock`.
+- **Pick:** A, refined — state transition (save_graph + diff computation + ingest audit event) inside lock; only webhook dispatch + `dispatch_failed` event outside. Spec line: `dispatch_webhook_alert` MUST NOT run inside `_workspace_lock`; the ingest `record_event` STAYS in-lock (moving it out creates a committed-but-unaudited crash window and unsynchronized audit.jsonl appends that can interleave bytes — one corrupt line fails strict-parse reads for the whole file).
 
 **Eight red-flag screen:**
 1. `[WARNING] (confidence: 8/10) src/scigraph/diff.py:34-39` — Information leakage: `_contradiction_signature` owns "canonical pair" knowledge that the planned adjudication store also needs. Fix: adjudication store module owns the canonical signature function; `diff.py` imports it (signature = normalized tuple pair + kind, per PR-1 re-key).
@@ -591,10 +591,11 @@ CODE PATHS                                                    USER FLOWS
   ├── [lock] load → replace → build_edges → save              [+] Operator watches workspace (EXP-B)
   │   ├── [CRITICAL-GAP] re-extraction → same claim IDs            └── [→PLAN] concurrent ingests → ordered
   │   ├── [CRITICAL-GAP] contradiction signatures stable              diffs, no missed/duplicate flips
-  │   └── [GAP] diff runs inside lock, scoped to touched topics [+] MCP client calls tools (EXP-F)
-  └── post-lock: dispatch + record_event                          ├── [→PLAN] stdio query → role-scoped result
-      ├── [GAP] URLError/timeout → dispatch_failed event           └── [→PLAN] missing extra → ImportError
-      └── [GAP] never raises past commit boundary                      naming scigraph[mcp]
+  │   └── [GAP] diff in-lock on pre-mutation snapshot,           [+] MCP client calls tools (EXP-F)
+  │         scoped to touched ∪ removed-topic claims             ├── [→PLAN] stdio query → role-scoped result
+  └── in-lock: ingest record_event; post-lock: dispatch only     └── [→PLAN] missing extra → ImportError
+      ├── [GAP] URLError/ValueError/HTTPException → dispatch_failed    naming scigraph[mcp]
+      └── [GAP] never raises past commit boundary
 LLM integration: [→EVAL] extraction prompt — pinned corpus precision/
   recall eval + gate reject-rate baseline (EXP-A)
 ```
@@ -618,7 +619,27 @@ No new test decisions needed — rows carry forward the approved regression cont
 4. `[LOW] (confidence: 7/10) src/scigraph/workspace.py:330` — `read_audit_log` whole-file read grows unboundedly (1 line/event); tail-read or limit-first read as follow-up; not a blocker at audit scale.
 5. SQLite WAL + `synchronous=NORMAL` already set (`store.py:76-77`); `fcntl.flock` serialization verified (`workspace.py:48-56`).
 
-Sections 1–4 result: 0 new user decisions — all findings resolved as spec amendments under approved scope. Pending remedies R1 (diff-in-lock), R2 (claim-ID re-key), R3 (bound EXP-C) now fully specified: +dispatch-outside-lock, +canonicalizer-single-producer, +transport-rescue, +claims-projection-load, +baseline-at-registration, +idempotency keys.
+### Outside Voice — independent challenge (in-host fallback)
+
+Codex unusable (`MODEL_UNUSABLE gpt-6.2-astra`, same as CEO review) → bounded in-host reviewer. VERDICT: FINDINGS — 13 items, all verified against code, all accepted:
+
+| # | Sev | Finding | Disposition |
+|---|-----|---------|-------------|
+| OV1 | HIGH | Rescue set incomplete: `ValueError` from `net_guard.py:28` redirect check + `alerts.py:108` DNS assert also propagate | accepted — spec: rescue `(ValueError, OSError, http.client.HTTPException)` matching `cli_handlers.py:848-853` precedent; validate URL/DNS at watch-registration, not dispatch time |
+| OV2 | HIGH | "post-lock dispatch + record_event" wrong — ingest audit must stay in-lock (commit-without-audit window + interleaved audit.jsonl bytes fail strict parse) | accepted — Section 1 spec corrected above |
+| OV3 | HIGH | Canonicalizer unification is semantic regression: `canonicalize_text` ≠ `_normalize_entity` output; alias-merging collapses today's cross-topic SUPPORTS/QUALIFIES edges into CONTRADICTS, changing consensus/benchmark numbers. 4th variant exists: `_normalize_lookup_key` (canonicalizer.py:14-16) | accepted — spec: stored key = `_normalize_entity(canonicalize_text(text))`; alias-merging declared DELIBERATE (single canonical topic identity) + regression row: benchmark + consensus numbers may shift on re-key, re-baseline recorded |
+| OV4 | HIGH | `touched_topics` misses removals — `replace_paper_claims`/`remove_paper` can flip a topic with zero incoming claims | accepted — spec: `touched = topics(incoming) ∪ topics(replaced/removed)`; requires pre-mutation snapshot (OV5) |
+| OV5 | MED | Baseline unspecified — `load_graph` mutates in place; two loads double memory | accepted — spec: baseline = in-lock pre-mutation snapshot (claims-dict ref copy O(N) refs, or per-touched-topic signature set) |
+| OV6 | MED | Claims-projection: the GBs are in `papers.payload_json` (full_text), not claims; `ClaimGraph.from_dict` rejects claims w/ unknown papers — needs dedicated loader or stub papers. Also `_SCHEMA_SQL` is CREATE-IF-NOT-EXISTS only — normalized-key columns need `PRAGMA user_version` migration scheme | accepted — spec lines: papers-projection loader; `user_version` schema-version constant + additive-migration rule in EXP-C |
+| OV7 | MED | `ingest_papers` returns full ClaimGraph (workspace.py:205,249) → forces O(corpus) hydration, defeats bounded-ingest | accepted — spec: signature changes to reports+summary; server.py:855/cli_handlers callers migrate to summary (EXP-C) |
+| OV8 | LOW | `fcntl.flock` has no timeout — slow in-lock work stalls all callers | accepted — documented in EXP-B spec; in-lock work bounded to state transition only |
+| OV9 | LOW | Audit forward-compat: new fields need defaults (`extra="forbid"`); new-literal events unreadable by old binaries | accepted — spec: `actor`/`idempotency_key` optional with defaults; old-binary note in ADR-009 |
+| OV10 | LOW | `fcntl` is POSIX-only | accepted — POSIX-only support recorded explicitly in ADR-009 + README |
+| OV11 | LOW | DNS TOCTOU in SSRF guard (`alerts.py:108` then re-resolve at :118) — pre-existing rebinding window | accepted — added to EXP-B threat-model note as known residual |
+| OV12 | LOW | `edge-NNNN` (claim_graph.py:147) + `contra-NNNN` (symbolic.py:171) also positional; tuple-pair signature collapses distinct claim pairs sharing normalized tuples | accepted — spec: adjudication/diff never key on `edge_id`/`contra_id`; tuple-pair collapse declared intended (supersession) |
+| OV13 | LOW | Re-key invalidates prior exports: `claim_hashes`/`graph_sha256` keyed on claim_id (provenance.py:74-78,108); ~133 `claim_id` refs in tests | accepted — export-compat note (pre-v0.1 exports non-verifiable post-re-key); test-update effort noted in T2 |
+
+Sections 1–4 + Outside Voice result: 0 new user decisions — all findings resolved as spec amendments under approved scope (OV3's alias-merging is declared deliberate within the approved "canonical topic identity" intent; the re-baseline is recorded, not a scope change). Pending remedies R1 (diff-in-lock), R2 (claim-ID re-key), R3 (bound EXP-C) now fully specified: +dispatch-outside-lock, +transport-rescue-set, +canonical-key pipeline `_normalize_entity∘canonicalize_text`, +touched∪removed scoping, +pre-mutation snapshot baseline, +papers-projection load, +user_version migration, +reports-summary return, +baseline-at-registration, +idempotency keys, +POSIX-only note.
 
 
 
