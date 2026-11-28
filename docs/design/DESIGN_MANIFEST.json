@@ -2,7 +2,7 @@
   "manifest": "AXIOM design manifest",
   "version": "1.0",
   "updated": "2026-11-28",
-  "paperFile": "https://app.paper.design/file/01M8HV4DQXQQ1TGMG8V6N6WW4A — 'SciGraph — AXIOM v1.0 Design System' (artboards: Identity Sheet, S01 Studio, S02 Library, S06 Specimen, S13 Marketing, S15 Flyer, KIT-01 Print&ID, KIT-02 Backdrops)",
+  "paperFile": "https://app.paper.design/file/01M8HV4DQXQQ1TGMG8V6N6WW4A — 'SciGraph — AXIOM v1.0 Design System', 4 pages / 17 artboards: [p1] Identity Sheet, S01 Studio, S02 Library, S06 Specimen, S13 Marketing, S15 Flyer, KIT-01 Print&ID, KIT-02 Backdrops · [p2 Design System] DS-01 Tokens&Type, DS-02 Components&Icons · [p3 Product UI] S03 Inspector, S05 Graph, S09+S11 Benchmarks&Reports, S07/S08/S10 Advanced, S14 Dev/CLI · [p4 Marketing] S17 Pricing, KIT-03 Social",
   "surfaces": [
     {
       "id": "S01",
@@ -22,7 +22,7 @@
       "id": "S03",
       "screen": "Evidence Inspector",
       "mock": "screens/s03-evidence-inspector.html",
-      "artboard": "inside S01 (inspector pane)",
+      "artboard": "S03 — Evidence Inspector (p3)",
       "status": "MOCK + ARTBOARD"
     },
     {
@@ -36,7 +36,7 @@
       "id": "S05",
       "screen": "Claim Graph",
       "mock": "screens/s05-claim-graph.html",
-      "artboard": "inside S01 (graph pane)",
+      "artboard": "S05 — Claim Graph (p3)",
       "status": "MOCK + ARTBOARD"
     },
     {
@@ -50,36 +50,36 @@
       "id": "S07",
       "screen": "Reasoning Inspector",
       "mock": "screens/s07-reasoning-inspector.html",
-      "artboard": null,
-      "status": "MOCK"
+      "artboard": "S07/S08/S10 — Advanced Views (p3)",
+      "status": "MOCK + ARTBOARD"
     },
     {
       "id": "S08",
       "screen": "Experiment Detail",
       "mock": "screens/s08-experiment-detail.html",
-      "artboard": null,
-      "status": "MOCK"
+      "artboard": "S07/S08/S10 — Advanced Views (p3)",
+      "status": "MOCK + ARTBOARD"
     },
     {
       "id": "S09",
       "screen": "Benchmark Dashboard",
       "mock": "screens/s09-benchmarks.html",
-      "artboard": null,
-      "status": "MOCK"
+      "artboard": "S09/S11 — Benchmarks & Reports (p3)",
+      "status": "MOCK + ARTBOARD"
     },
     {
       "id": "S10",
       "screen": "Research Gaps",
       "mock": "screens/s07-reasoning-inspector.html",
-      "artboard": null,
-      "status": "MOCK (combined S07)"
+      "artboard": "S07/S08/S10 — Advanced Views (p3)",
+      "status": "MOCK + ARTBOARD"
     },
     {
       "id": "S11",
       "screen": "Outputs / Reports",
       "mock": "screens/s11-outputs-report.html",
-      "artboard": null,
-      "status": "MOCK"
+      "artboard": "S09/S11 — Benchmarks & Reports (p3)",
+      "status": "MOCK + ARTBOARD"
     },
     {
       "id": "S13",
@@ -92,8 +92,8 @@
       "id": "S14",
       "screen": "Developer Docs / CLI",
       "mock": "screens/s14-developer-docs.html",
-      "artboard": null,
-      "status": "MOCK"
+      "artboard": "S14 — Developer / CLI (p3)",
+      "status": "MOCK + ARTBOARD"
     },
     {
       "id": "S15",
@@ -143,6 +143,34 @@
       "mock": "screens/s17-deck-template.html",
       "artboard": "S15 — Flyer / Poster",
       "status": "ARTBOARD (A3 poster, hand-bill, banner, spec card)"
+    },
+    {
+      "id": "S17",
+      "screen": "Pricing / Enterprise",
+      "mock": "screens/s17-deck-template.html",
+      "artboard": "S17 — Pricing / Enterprise (p4)",
+      "status": "MOCK + ARTBOARD"
+    },
+    {
+      "id": "DS1",
+      "screen": "Tokens & Type",
+      "mock": "SCIGRAPH_DESIGN_TOKENS.json",
+      "artboard": "DS — Tokens & Type (p2)",
+      "status": "ARTBOARD"
+    },
+    {
+      "id": "DS2",
+      "screen": "Components & Icons",
+      "mock": "SCIGRAPH_COMPONENT_REGISTRY.md",
+      "artboard": "DS — Components & Icons (p2)",
+      "status": "ARTBOARD"
+    },
+    {
+      "id": "K4",
+      "screen": "Social Kit",
+      "mock": "brand/og-card.svg",
+      "artboard": "KIT-03 — Social Kit (p4)",
+      "status": "ARTBOARD"
     }
   ],
   "specimens": [
