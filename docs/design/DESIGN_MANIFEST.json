@@ -2,7 +2,7 @@
   "manifest": "AXIOM design manifest",
   "version": "1.0",
   "updated": "2026-11-28",
-  "paperFile": "https://app.paper.design/file/01M8HV4DQXQQ1TGMG8V6N6WW4A — 'SciGraph — AXIOM v1.0 Design System', 4 pages / 17 artboards: [p1] Identity Sheet, S01 Studio, S02 Library, S06 Specimen, S13 Marketing, S15 Flyer, KIT-01 Print&ID, KIT-02 Backdrops · [p2 Design System] DS-01 Tokens&Type, DS-02 Components&Icons · [p3 Product UI] S03 Inspector, S05 Graph, S09+S11 Benchmarks&Reports, S07/S08/S10 Advanced, S14 Dev/CLI · [p4 Marketing] S17 Pricing, KIT-03 Social",
+  "paperFile": "https://app.paper.design/file/01M8HV4DQXQQ1TGMG8V6N6WW4A — 'SciGraph — AXIOM v1.0 Design System', 4 pages / 21 artboards: [p1 Brand&Collateral] Identity Sheet, ID Marks&Lockups, S01 Studio, S02 Library, S06 Specimen, S13 Marketing, S15 Flyer, KIT-01 Print&ID, KIT-02 Backdrops · [p2 Design System] DS-01 Tokens&Type, DS-02 Components&Icons, DS-03 Motion&Semantics · [p3 Product UI] S03 Inspector, S04 Verify Queue, S05 Graph, S07/S08/S10 Advanced, S09+S11 Benchmarks&Reports, S14 Dev/CLI · [p4 Marketing] S17 Pricing, S18 Methodology, KIT-03 Social",
   "surfaces": [
     {
       "id": "S01",
@@ -29,8 +29,8 @@
       "id": "S04",
       "screen": "Verify Queue",
       "mock": "screens/s03-evidence-inspector.html",
-      "artboard": null,
-      "status": "MOCK"
+      "artboard": "S04 — Verify Queue (p3)",
+      "status": "MOCK + ARTBOARD"
     },
     {
       "id": "S05",
@@ -170,6 +170,27 @@
       "screen": "Social Kit",
       "mock": "brand/og-card.svg",
       "artboard": "KIT-03 — Social Kit (p4)",
+      "status": "ARTBOARD"
+    },
+    {
+      "id": "ID1",
+      "screen": "Marks & Lockups",
+      "mock": "brand/*.svg",
+      "artboard": "ID — Marks & Lockups (p1)",
+      "status": "ARTBOARD"
+    },
+    {
+      "id": "DS3",
+      "screen": "Motion & Semantics",
+      "mock": "SCIGRAPH_MOTION_SYSTEM.md",
+      "artboard": "DS-03 — Motion & Semantics (p2)",
+      "status": "ARTBOARD"
+    },
+    {
+      "id": "S18",
+      "screen": "Trust / Methodology",
+      "mock": "screens/s15-sales-onepager.html",
+      "artboard": "S18 — Trust / Methodology (p4)",
       "status": "ARTBOARD"
     }
   ],

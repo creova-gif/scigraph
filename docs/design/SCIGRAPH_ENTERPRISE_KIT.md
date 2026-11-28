@@ -22,7 +22,7 @@ Master index of every deliverable a team needs to adopt, deploy, sell, and maint
 | System spec | `SCIGRAPH_DESIGN_SYSTEM.md` | How tokens compose |
 | Component registry | `SCIGRAPH_COMPONENT_REGISTRY.md` | Named components + states |
 | Specimen page | `axiom-specimen.html` | Living reference — open in browser |
-| Editable file | Paper `01M8HV4DQXQQ1TGMG8V6N6WW4A` | 4 pages / 17 artboards — **p1**: Identity, Studio, Library, Specimen, Marketing, Flyer, Print&ID, Backdrops · **p2**: Tokens&Type, Components&Icons · **p3**: Inspector, Graph, Benchmarks&Reports, Advanced Views, Dev/CLI · **p4**: Pricing, Social Kit |
+| Editable file | Paper `01M8HV4DQXQQ1TGMG8V6N6WW4A` | 4 pages / 21 artboards — **p1 Brand & Collateral**: Identity, Marks&Lockups, Studio, Library, Specimen, Marketing, Flyer, Print&ID, Backdrops · **p2 Design System**: Tokens&Type, Components&Icons, Motion&Semantics · **p3 Product UI**: Inspector, Verify Queue, Graph, Advanced, Benchmarks&Reports, Dev/CLI · **p4 Marketing**: Pricing, Methodology, Social Kit |
 
 ## 3 · Product UX (all screens mocked)
 | Artifact | File |
