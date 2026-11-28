@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S03/S04 — Evidence Inspector + Verify Queue · SciGraph</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0E0E0D;--i70:rgba(14,13,12,.7);--i45:rgba(14,13,12,.45);--i25:rgba(14,13,12,.25);--i10:rgba(14,13,12,.10);--paper:#FAFAF7;--well:#F2F2EE;--sigt:#0A7A3B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:"Space Grotesk",sans-serif;font-size:13px}
+.mono{font-family:"IBM Plex Mono",monospace}
+.hdr{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;padding:12px 24px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between}
+.wrap{max-width:1240px;margin:0 auto;padding:32px 24px}
+h1{font-size:12px;font-family:"IBM Plex Mono",monospace;letter-spacing:.16em;font-weight:500;color:var(--i45);margin-bottom:24px}
+.split{display:grid;grid-template-columns:1fr 2px 1fr;border:1.5px solid var(--ink);background:#fff}
+.split .seam{background:var(--sigt)}
+.pane{padding:22px}
+.pane .ph{font-family:"IBM Plex Mono",monospace;font-size:9px;letter-spacing:.14em;color:var(--i45);margin-bottom:16px;display:flex;justify-content:space-between}
+.acc{font-family:"IBM Plex Mono",monospace;font-size:10.5px;letter-spacing:.1em;display:flex;justify-content:space-between;margin-bottom:14px}
+.acc .st{color:var(--sigt);font-weight:600}
+.dir{font-weight:600;font-size:19px;letter-spacing:-.01em;margin-bottom:10px}
+.stats{display:flex;gap:14px;font-family:"IBM Plex Mono",monospace;font-size:11.5px;margin-bottom:16px}
+.stats span{cursor:default;border-bottom:1.5px solid var(--ink)}
+.tuple{font-family:"IBM Plex Mono",monospace;font-size:11.5px;line-height:1.95;border:1px solid var(--i25);padding:14px;margin-bottom:16px}
+.tuple .k{color:var(--i45)}
+.chk{font-family:"IBM Plex Mono",monospace;font-size:10.5px;line-height:2.05}
+.chk .p::before{content:"[PASS] ";color:var(--sigt);font-weight:600}
+.chk .f::before{content:"[FAIL] ";font-weight:600}
+.quote{font-size:15px;line-height:1.75;color:var(--i70);border-left:2px solid var(--ink);padding:14px 16px}
+.quote mark{background:var(--ink);color:var(--paper);padding:1px 4px}
+.quote .dim{opacity:.55}
+.addr{display:block;font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.1em;color:var(--i45);margin-top:12px}
+.chip{display:inline-block;font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.1em;border:1.5px solid var(--ink);padding:4px 10px;margin:4px 6px 0 0}
+.honesty{margin-top:28px;font-family:"IBM Plex Mono",monospace;font-size:9px;color:var(--i45);line-height:1.8;border-top:1px solid var(--i10);padding-top:14px}
+.honesty b{color:var(--ink)}
+.q3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border:1.5px solid var(--ink);margin-top:48px}
+.qcol{border-right:1px solid var(--i25);min-height:300px}
+.qcol:last-child{border-right:none}
+.qh{font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.14em;padding:10px 14px;border-bottom:1.5px solid var(--ink);display:flex;justify-content:space-between}
+.qh.rej{color:var(--i70)}
+.qitem{margin:10px;font-family:"IBM Plex Mono",monospace;font-size:10.5px;border:1px solid var(--i25);padding:12px}
+.qitem .id{display:flex;justify-content:space-between;margin-bottom:8px}
+.qitem .bars{font-size:9px;color:var(--i45);line-height:1.8}
+.qitem.adm{border-color:var(--ink)}
+.qitem.adm .st{color:var(--sigt);font-weight:600}
+.qitem.rej{border-style:dashed;background:repeating-linear-gradient(45deg,transparent 0 6px,rgba(14,13,12,.02) 6px 8px)}
+.qitem .rsn{display:inline-block;margin-top:8px;border:1px solid var(--i45);padding:3px 8px;font-size:9px}
+.bar{display:flex;gap:2px;margin-top:8px}
+.bar i{flex:1;height:6px;background:var(--i10)}
+.bar i.p{background:var(--sigt)}
+.bar i.f{background:var(--ink)}
+</style>
+</head>
+<body>
+<div class="hdr"><span>SCIGRAPH · <b>SG-WS-CARDIO-02</b> · EVIDENCE / VERIFY</span><span>S03 + S04</span></div>
+<div class="wrap">
+<h1>S03 — EVIDENCE INSPECTOR · CLAIM ⇄ VERBATIM SOURCE</h1>
+<div class="split">
+  <div class="pane">
+    <div class="ph"><span>CLAIM — EXTRACTED</span><span>TUPLE</span></div>
+    <div class="acc"><span>CLM-0077 · PPR-014</span><span class="st">■ VERIFIED</span></div>
+    <p class="dir">↓ decreases hepatic glucose output</p>
+    <div class="stats"><span title="hover → mark in source">p&lt;0.01</span><span>n=48</span><span>−22%</span></div>
+    <div class="tuple"><span class="k">intervention:</span> metformin<br><span class="k">condition:</span>&nbsp;&nbsp;&nbsp;850 mg/day<br><span class="k">outcome:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;hepatic glucose output<br><span class="k">direction:</span>&nbsp;&nbsp;&nbsp;decreases</div>
+    <div class="chk"><div class="p">doi&nbsp;&nbsp;&nbsp;10.1016/j.metabol.2019.154003</div><div class="p">span&nbsp;&nbsp;[RESULTS 2847:3012] verbatim</div><div class="p">p&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"&lt;0.01" ∈ source</div><div class="p">n&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"48" ∈ source</div></div>
+  </div>
+  <div class="seam"></div>
+  <div class="pane">
+    <div class="ph"><span>SOURCE — VERBATIM SPAN</span><span>PPR-014 · RESULTS</span></div>
+    <div class="quote"><span class="dim">"…In the treatment group, </span>Metformin treatment was associated with a <mark>22% reduction</mark> in hepatic glucose output (n=<mark>48</mark>, p&lt;<mark>0.01</mark>)<span class="dim">, consistent with prior observations of AMPK-mediated suppression…"</span></div>
+    <span class="addr">[RESULTS 2847:3012] — CHAR SPAN · TWO-COL LAYOUT · 165 CHARS</span>
+    <div><span class="chip">DOI 10.1016/j.metabol.2019.154003</span><span class="chip">VERIFIED-SOURCE</span><span class="chip" style="border-color:var(--i45);color:var(--i70)">LAYOUT: TWO-COL</span></div>
+    <p style="margin-top:16px;font-family:'IBM Plex Mono',monospace;font-size:9.5px;color:var(--i45);line-height:1.8">HOVER A STAT → ITS MARKER FLASHES IN THE QUOTE.<br>THE CITATION IS THE ADDRESS — [SECTION SPAN], NOT "PAGE 7".</p>
+  </div>
+</div>
+<p class="honesty"><b>VERIFIED SOURCE ≠ SCIENTIFIC TRUTH.</b> Quotation, DOI, and statistics confirmed verbatim — not study quality or correctness.</p>
+
+<h1 style="margin-top:56px">S04 — VERIFY QUEUE · GATE-PASS, NEVER BULK</h1>
+<div class="q3">
+  <div class="qcol"><div class="qh"><span>CANDIDATE □</span><span>8</span></div>
+    <div class="qitem"><div class="id"><span>CLM-0211</span><span>↑ PPR-019</span></div><div class="bars">AWAITING GATE · extracted 2h ago<br>tuple complete · span located</div><div class="bar"><i class="p"></i><i class="p"></i><i></i><i></i></div></div>
+    <div class="qitem"><div class="id"><span>CLM-0261</span><span>↓ PPR-022</span></div><div class="bars">AWAITING GATE · p present, n absent<br>→ likely REJECTED[stat_missing]</div><div class="bar"><i class="p"></i><i class="p"></i><i class="p"></i><i></i></div></div>
+  </div>
+  <div class="qcol"><div class="qh"><span>ADMITTED ■</span><span>60</span></div>
+    <div class="qitem adm"><div class="id"><span>CLM-0077</span><span class="st">■ VERIFIED</span></div><div class="bars">4/4 checks · [RESULTS 2847:3012]</div><div class="bar"><i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i></div></div>
+    <div class="qitem adm"><div class="id"><span>CLM-0103</span><span class="st">■ VERIFIED</span></div><div class="bars">4/4 checks · [RESULTS 1102:1290]</div><div class="bar"><i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i></div></div>
+  </div>
+  <div class="qcol"><div class="qh rej"><span>REJECTED ▨ — RETAINED</span><span>150</span></div>
+    <div class="qitem rej"><div class="id"><span>CAND-0192</span><span>4,800?!</span></div><div class="bars">claim n="4,800" · source n="48"<br>extraction inflated sample</div><span class="rsn">REJECTED[stat_mismatch]</span></div>
+    <div class="qitem rej"><div class="id"><span>CAND-0204</span><span>—</span></div><div class="bars">DOI not resolvable · span located<br>retained for re-link</div><span class="rsn">REJECTED[doi_unresolved]</span></div>
+    <div class="qitem rej"><div class="id"><span>CAND-0231</span><span>—</span></div><div class="bars">quote not verbatim · paraphrase</div><span class="rsn">REJECTED[span_paraphrase]</span></div>
+  </div>
+</div>
+<p class="honesty" style="margin-top:16px"><b>REJECTIONS ARE RECORDS, NOT DELETIONS.</b> Every rejection retains its failing check, the evidence it failed on, and its timestamp. Bulk admit is forbidden by design.</p>
+</div>
+</body>
+</html>
