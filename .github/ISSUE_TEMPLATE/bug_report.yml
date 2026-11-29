@@ -37,6 +37,6 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Logs or screenshots
-      description: Paste relevant output. It will be formatted as code.
+      label: Logs
+      description: Paste relevant output; it will be formatted as code. Attach screenshots in "What happened?" above.
       render: shell
