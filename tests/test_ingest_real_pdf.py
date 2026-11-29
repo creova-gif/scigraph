@@ -11,6 +11,7 @@ from ingest import (
     load_papers_from_path,
 )
 from ingest.extractor import MAX_DECOMPRESSED_BYTES, MAX_PDF_BYTES
+from scigraph.models import DoiProvenance
 
 
 def _build_flate_pdf(content_stream: bytes) -> bytes:
@@ -176,6 +177,17 @@ def test_load_papers_from_pdf_with_and_without_doi(tmp_path: Path) -> None:
     assert papers_no_doi[0].paper_id == "study_beta"
     assert papers_no_doi[0].doi == "10.0000/local.study_beta"
     assert "Study Beta Results" in papers_no_doi[0].full_text
+
+
+def test_load_papers_from_pdf_empty_cleaned_doi_falls_back(tmp_path: Path) -> None:
+    pdf = tmp_path / "study_empty.pdf"
+    pdf.write_bytes(
+        _build_flate_pdf(b"BT /F1 12 Tf (Study Empty) Tj (DOI: 10.1234/.) Tj ET")
+    )
+    papers = load_papers_from_path(pdf)
+    assert len(papers) == 1
+    assert papers[0].doi == "10.0000/local.study_empty"
+    assert papers[0].doi_provenance is DoiProvenance.FABRICATED
 
 
 def test_load_papers_from_directory_and_errors(tmp_path: Path) -> None:
