@@ -58,8 +58,9 @@ _EFFECT_TOKEN_PATTERN = re.compile(
 # needs a word boundary (``v8 engines``/``v1.2`` versions attest); and
 # ``over`` alone is not a marker (``over 5 sites`` legit) though
 # ``or over`` blocks via the comparative arm. The ambiguous conjunction
-# ``and`` requires
-# whitespace/dash only (``p < 0.05, and 95% CI`` stays attested); word
+# ``and`` needs a whitespace/dash/colon/quote/bracket introducer —
+# not ``,``/``;`` — so ``p < 0.05, and 95% CI`` and ``n = 10; and 15``
+# stay attested while ``n = 10(and 15)``/``n = 10:and 15`` block; word
 # continuations that rescale or approximate the value — ``folds?``/
 # ``times``, percent word forms (``n = 10 percent``, ``percentile``,
 # ``percentage``, ``n = 10 per cent``, ``per-cent`` hyphenated,
@@ -75,19 +76,23 @@ _EFFECT_TOKEN_PATTERN = re.compile(
 # ``⁒`` — with optional interposed spacing (``n = 10%``, ``n = 10 %``,
 # ``n = 10‰``). Comma+space into
 # 1-2 digits stays allowed (``n = 40, 20 males``; ``p = 0.01, 95% CI``).
-# The evaluated tail is normalized first: NFKC folds compatibility
-# forms (ligatures, fullwidth; canonical composites like ``ó`` stay
-# precomposed but render a visibly distinct glyph so ``tó 15``
-# attesting is accepted), non-printing chars (Cf/Cc/Cn/Co/Cs categories
-# plus \x1c-\x1f isspace separators, combining marks Mn/Mc/Me — Mc
-# still fails closed when it directly abuts the raw — and braille
-# blank mapped to space) are then removed, whitespace runs collapse, spaces
-# between puncts drop, punct runs collapse to their strongest char, and
-# homoglyph marker words (``tο``, ``ⲧⲟ``, ``ₜₒ``, ``ᴛᴏ``…) fold to ASCII,
-# separator-shaped letter chars fold to their ASCII punct lookalikes
-# (``ꞏ``→``.``, ``ʻ``→``'``, ``ː``→``:``), blank-rendering letters
-# (Hangul fillers, braille blank) fold to space, and subscript digits
-# fold to ASCII digits —
+# The evaluated tail is normalized first: the homoglyph table
+# translates separator-shaped letter chars to their ASCII punct
+# lookalikes (``ꞏ``→``.``, ``ʻ``→``'``, ``ː``→``:``), blank-rendering
+# letters (Hangul fillers, braille blank) to space, subscript
+# digits/letters and marker-word lookalikes (``tο``, ``ⲧⲟ``, ``ₜₒ``,
+# ``ᴛᴏ``…) to ASCII — *before* NFKC, so separator-letters land as real
+# punct before the punct-run collapse and spacing-clone accents keep
+# their punct lookalike instead of decomposing to ``<space>+mark``.
+# NFKC then folds compatibility forms (ligatures, fullwidth; canonical
+# composites like ``ó`` stay precomposed but render a visibly distinct
+# glyph so ``tó 15`` attesting is accepted), non-printing chars
+# (Cf/Cc/Cn/Co/Cs categories plus \x1c-\x1f isspace separators,
+# combining marks Mn/Mc/Me — Mc still fails closed when it directly
+# abuts the raw) are stripped, a second translate catches lookalikes
+# NFKC produces (``ㅤ``/``ﾠ`` fold to ``ᅠ``, itself a
+# table entry), whitespace runs collapse, spaces between puncts drop, and
+# punct runs collapse to their strongest char —
 # so ``n = 10 t​o 15`` still fails,
 # ``n = 10 (3 replicates)`` still attests, and padding cannot push a
 # continuation digit past the window (``n = 10<60 spaces>to 15``,
@@ -100,7 +105,9 @@ _NUMWORD = (
     r"(?i:one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
     r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
     r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
-    r"ninety|hundred)\b"
+    r"ninety|hundred|thousand|million|billion|trillion|lakh|crore|"
+    r"dozen|score|gross|few|several|couple|handful|lot|half|quarter|"
+    r"third|fourth|fifth|thereabouts)\b"
 )
 _NUM = r"(?:\d|" + _NUMWORD + r")"
 # Marker->digit bridge: whitespace, connectors, comparison and
@@ -114,13 +121,31 @@ _BRIDGE = (
 # Same bridge without ``=`` — the ``or``-marker arm uses it so ``or =
 # 1.5`` (odds-ratio prose, a pinned legit) still attests.
 _BRIDGE_NO_EQ = _BRIDGE.replace("=", "")
+# Optional qualifier midwords between a marker and the numeral —
+# articles, approximators and quantifier-idiom parts. Chained, they
+# cover compound idioms without bespoke alternations: ``to about 15``,
+# ``to a hundred``, ``to at least 15``, ``or as many as 15``,
+# ``or no more than 15``, ``in excess of 15``, ``on the order of 15``,
+# ``a total of 15``, ``well over 15``, ``an estimated 15`` all read as
+# the same rescaled value their numeral states.
+_MIDWORD = (
+    r"(?i:a|an|the|some|just|only|even|maybe|possibly|probably|"
+    r"about|around|roughly|nearly|almost|estimated|full|mere|"
+    r"to|or|and|up|down|over|under|of|at|by|in|on|all|out|"
+    r"close|least|most|total|couple|excess|north|order|well|"
+    r"exceeding|no|as|not|more|less|fewer|better|worse|higher|"
+    r"lower|many|give|take|than|upwards|downwards|thereabouts|"
+    r"plus|minus|approx|approximately|circa|est|ca|cir)\b"
+)
+_MID = r"(?:" + _BRIDGE + _MIDWORD + r")*"
 _RAW_RIGHT_CONTINUATION = re.compile(
     r"(?:\w|[^\w\s]*" + _NUM + r"|[\s,]*\d{3,}\b|"
     + r"\s*(?:[^\w\s,;(){}\[\]]\s*)+" + _NUM
     + r"|[^\w]+(?:(?i:versus|vs\.?|v\b|"
-    + r"v[\s]*[-./·\u2010-\u2015-][\s]*s|to|x|and[\s]*/[\s]*or|"
-    + r"plus(?:[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+minus)?|"
-    + r"minus(?:[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+plus)?|"
+    + r"v[\s]*[-./·\u2010-\u2015-][\s]*s|to|x|"
+    + r"and[\s\u2010-\u2015/-]+or|or[\s\u2010-\u2015/-]+and|"
+    + r"plus(?:[\s\u2010-\u2015/-]+(?:or|and|minus))?|"
+    + r"minus(?:[\s\u2010-\u2015/-]+(?:or|and|plus))?|"
     + r"give[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+take|through|thru|"
     + r"until|till|til|upto|up[\s\u2010-\u2015-]+to|"
     + r"down[\s\u2010-\u2015-]+to|equal[\s\u2010-\u2015-]+to|"
@@ -129,10 +154,16 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + r"and[\s\u2010-\u2015-]+up|or[\s\u2010-\u2015-]+up[\s\u2010-\u2015-]+to|"
     + r"at[\s\u2010-\u2015-]+least|at[\s\u2010-\u2015-]+most|"
     + r"minimum|maximum|approx(?:imate(?:ly)?)?|about|around|"
-    + r"roughly|nearly))" + _BRIDGE + _NUM
+    + r"roughly|nearly|circa|cir\.|ca\.|c\.|est\.?|almost|"
+    + r"close|estimated|upwards?|downwards?|well|exceeding|"
+    + r"no[\s\u2010-\u2015-]+(?:more|less|fewer)[\s\u2010-\u2015-]+than|"
+    + r"not|as|north|south|on|a|an|the|all|by|"
+    + r"some|just|only|even|maybe|possibly|probably|full|mere|"
+    + r"more|less|fewer|better|worse|higher|lower|half|quarter))"
+    + _MID + _BRIDGE + _NUM
     # ``or`` gets an ``=``-free bridge so ``or = 1.5`` (odds-ratio
     # prose) still attests while ``to =15`` blocks.
-    + r"|[^\w]+(?:or|Or|oR)" + _BRIDGE_NO_EQ + _NUM
+    + r"|[^\w]+(?:or|Or|oR)" + _MID + _BRIDGE_NO_EQ + _NUM
     # ``of``/``out of``/``per``/``in``/``from``/``among``/``within``
     # get a bracket-excluding introducer: ``n = 10 of 15`` is a
     # fraction idiom but ``n = 10 (of 15 screened)``/``(out of 15
@@ -140,24 +171,41 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     # annotations. ``down to``/``equal to`` keep the inclusive
     # introducer — they assert a different number even in parens.
     + r"|[^\w(){}\[\]]+(?i:of|out[\s\u2010-\u2015-]+of|per|in|from|among|within)"
-    + _BRIDGE + _NUM
-    + r"|[\s\u2010-\u2015\u2212\-:\"'()\[\]{}]+(?i:and)"
-    + _BRIDGE + _NUM
-    + r"|[^\w]+(?i:folds?|times|percent(?:ages?|ile|s)?|"
+    + _MID + _BRIDGE + _NUM
+    + r"|[\s\u2010-\u2015\u2212\-:\"'()\[\]{}]+(?i:and|et)"
+    + _MID + _BRIDGE + _NUM
+    + r"|[^\w]+(?i:[\w\u2010-\u2015-]*folds?|times|"
+    + r"percent(?:ages?|ile|s)?|"
     + r"per[\s\u2010-\u2015-]+cent(?:ile)?|per[\s\u2010-\u2015-]+mille|"
     + r"per[\s\u2010-\u2015-]+(?:thousand|million|billion|trillion|lakh|crore)|"
     + r"parts?[\s\u2010-\u2015-]+per[\s\u2010-\u2015-]+"
     + r"(?:thousand|million|billion|trillion)|pct|pp[mtb]|"
     + r"thousand|million|billion|trillion|hundred|lakh|crore|dozen|"
-    + r"squared|cubed|doubled|tripled|quadrupled|halved)\b"
+    + r"score|gross|grand|squared|cubed|doubled|tripled|quadrupled|"
+    + r"halved)\b"
     + r"|[^\w]+(?:(?:or|Or|oR|&|\u204a|\+|et)[\s,;\u2010-\u2015-]+"
+    + _MID + _BRIDGE
     + r"(?i:more|greater|fewer|less|higher|lower|so|over|under|below|"
     + r"beyond|up|larger|smaller|above|earlier|later|longer|bigger|"
-    + r"older|nearer)|(?i:and)[\s,;\u2010-\u2015-]+"
+    + r"older|nearer|better|worse|odd|even|thereabouts)|(?i:and|et)"
+    + r"[\s,;\u2010-\u2015-]+" + _MID + _BRIDGE
     + r"(?i:more|greater|fewer|less|higher|lower|over|under|below|"
     + r"beyond|up|larger|smaller|above|earlier|later|longer|bigger|"
-    + r"older|nearer))\b"
+    + r"older|nearer|better|worse|odd|even|thereabouts))\b"
     + r"|[^\w]+(?:e[+\-\u2010-\u2015\u2212]?\d|E[+\-\u2010-\u2015\u2212]\d)"
+    # Standalone rescale/comparison idioms — no numeral required:
+    # ``10 or thereabouts``/``10 give or take``/``10 and change``/
+    # ``10 and counting``/``10 and then some``/``10 and some``/
+    # ``10 plus``/``10 more``/``10 fewer``/``10 better`` all
+    # describe a value other than the raw's.
+    + r"|[^\w]+(?i:thereabouts|"
+    + r"give[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+take|"
+    + r"and[\s\u2010-\u2015-]+change|and[\s\u2010-\u2015-]+counting|"
+    + r"and[\s\u2010-\u2015-]+then[\s\u2010-\u2015-]+some|"
+    + r"and[\s\u2010-\u2015-]+some|plus|more|less|fewer|better|"
+    + r"worse)\b"
+    # Hyphenated approximators — ``10-odd``/``10-ish``/``10-something``.
+    + r"|[^\w]*[-\u2010-\u2015](?:odd|ish|something)\b"
     + r"|[^\w]*[%\u2030\u2031\u066a\u2052\u00b0])"
 )
 _BOUNDARY_WINDOW = 64
@@ -261,6 +309,33 @@ _HOMOGLYPH_TABLE = str.maketrans(
         # Blank-rendering letters -> space (the post-NFKC pass also
         # catches \u3164/\uffa0 via their \u1160 fold)
         "\u3164": " ", "\uffa0": " ",
+        # IPA / Latin-Extended atomic lookalikes — no NFKC
+        # decomposition, each renders nearly identically to its
+        # ASCII twin inside marker words (``ɑnd``/``ʈo``/``vȿ``/
+        # ``wɩthɩn``/``mɩnɩmum``/``oʊt``/``ꭓ``).
+        "\u0251": "a", "\u0269": "i", "\u028a": "u", "\u0288": "t",
+        "\u023f": "s", "\u021b": "t", "\u0219": "s", "\u0240": "z",
+        "\u0273": "n", "\u0272": "n", "\u027d": "r", "\u027c": "r",
+        "\u024d": "r", "\u0257": "d", "\u0256": "d", "\u025b": "e",
+        "\u0258": "e", "\u0268": "i", "\u026b": "l", "\u026c": "l",
+        "\u026d": "l", "\u2c61": "l", "\u0289": "u", "\u0263": "y",
+        "\u2c65": "a", "\u023c": "c", "\u0236": "t", "\u2c66": "t",
+        "\u1d75": "t", "\u0195": "h", "\u1d0e": "n", "\u1d10": "o",
+        "\u2c78": "e", "\u2c79": "r", "\u2c7a": "o", "\u03f3": "j",
+        "\u025f": "f", "\u0284": "j", "\u0286": "s", "\u0267": "h",
+        "\ua7d3": "p", "\ua7d5": "w", "\ua7b5": "b", "\ua7b7": "w",
+        "\uab3d": "o", "\uab3e": "o",
+        # Chi/x-family letterforms (renders exactly ``x``)
+        "\uab53": "x", "\uab54": "x", "\uab55": "x", "\uab56": "x",
+        "\uab57": "x", "\uab58": "x", "\uab59": "x",
+        # Cherokee uppercase Latin lookalikes — marker arms are
+        # case-insensitive so folding to ASCII caps still closes the
+        # hole (Cherokee smalls \uab70+ deferred — see TODOS).
+        "\u13a0": "D", "\u13a1": "E", "\u13a2": "T", "\u13a4": "U",
+        "\u13b3": "L", "\u13bb": "M", "\u13c1": "N", "\u13d0": "S",
+        "\u13d4": "W", "\u13da": "V", "\u13df": "L", "\u13de": "L",
+        "\u13e2": "C", "\u13e3": "C", "\u13e6": "G", "\u13e9": "W",
+        "\u13f0": "Y",
     }
 )
 
@@ -303,10 +378,9 @@ def _raw_token_in_span(
         # Collect up to _BOUNDARY_WINDOW normalized chars — the boundary
         # metric is post-normalization distance, not raw distance, so
         # Cf/mark spam, whitespace runs, and punct chains all collapse
-        # before the window applies. NFKC runs first: compatibility
-        # decompositions can themselves produce marks (``tȯ`` → ``tȯ``)
-        # that the strip then removes. The raw scan is capped; when the
-        # cap truncates the tail *and* the normalized window stays short,
+        # before the window applies (full order documented at the
+        # constants above). The raw scan is capped; when the cap
+        # truncates the tail *and* the normalized window stays short,
         # the boundary cannot be proven — fail closed.
         raw_tail = full_text[match.end() : match.end() + _BOUNDARY_RAW_SCAN]
         complete = match.end() + _BOUNDARY_RAW_SCAN >= len(full_text)

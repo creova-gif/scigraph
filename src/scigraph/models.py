@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from enum import StrEnum
 from typing import Self
 
@@ -74,12 +75,24 @@ def doi_is_verbatim(doi: str, text: str) -> bool:
             # Punct-shaped glue (``․``/``…``/``–`` …) is only a
             # continuation when a word-like char follows it — at end or
             # before whitespace it is trailing prose punctuation, same
-            # as the attested ``10.1234/x.``/``10.1234/x…`` forms.
-            ch = stripped[pos]
-            if is_punct_glue(ch):
+            # as the attested ``10.1234/x.``/``10.1234/x…`` forms. The
+            # whole prose-punct run is consumed (``x․.``/``x․․``/
+            # ``x．`` attest like ``x.``); a word/glue char behind the
+            # run still means the rendered token continues.
+            def _prose_punct(ch: str) -> bool:
+                return is_punct_glue(ch) or unicodedata.normalize(
+                    "NFKC", ch
+                ) in ".,"
+
+            if _prose_punct(stripped[pos]):
                 nxt = pos + 1
-                while nxt < len(stripped) and is_format_or_mark(stripped[nxt]):
-                    nxt += 1
+                while nxt < len(stripped):
+                    while nxt < len(stripped) and is_format_or_mark(stripped[nxt]):
+                        nxt += 1
+                    if nxt < len(stripped) and _prose_punct(stripped[nxt]):
+                        nxt += 1
+                    else:
+                        break
                 if nxt < len(stripped) and is_word_glue(stripped[nxt]):
                     continue
             else:

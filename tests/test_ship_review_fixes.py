@@ -2230,3 +2230,121 @@ def test_p_value_numeric_compare_is_exact() -> None:
     res = verify_claim_verbatim(paper, claim)
     assert not res.verified
     assert VerificationFailureReason.P_VALUE_NUMERIC_MISMATCH in res.failures
+
+
+def test_boundary_midword_insertions_continue_raw() -> None:
+    # protects=boundary semantics: insertable words (articles, approximators,
+    # quantifiers) between a marker and the numeral must not reopen the raw
+    # boundary — ``to about 15`` attests the unclaimed 15 the same as
+    # ``to 15``.
+    for text in (
+        "n = 10 to about 15, p < 0.051.",
+        "n = 10 to roughly 15, p < 0.051.",
+        "n = 10 to approximately 15, p < 0.051.",
+        "n = 10 to at least 15, p < 0.051.",
+        "n = 10 to at most 15, p < 0.051.",
+        "n = 10 to a hundred, p < 0.051.",
+        "n = 10 to an estimated 15, p < 0.051.",
+        "n = 10 or about 15, p < 0.051.",
+        "n = 10 or even 15, p < 0.051.",
+        "n = 10 or a dozen, p < 0.051.",
+        "n = 10 or as many as 15, p < 0.051.",
+        "n = 10 or no more than 15, p < 0.051.",
+        "n = 10 and possibly more, p < 0.051.",
+        "n = 10 up to about 15, p < 0.051.",
+        "n = 10 out of a hundred, p < 0.051.",
+        "n = 10 of a hundred, p < 0.051.",
+        "n = 10 to some 15, p < 0.051.",
+        "n = 10 to upwards of 15, p < 0.051.",
+        "n = 10 through a hundred, p < 0.051.",
+    ):
+        _boundary_fail(text, "midword")
+    # legit prose keeps attesting
+    for text in (
+        "DOI: 10.5555/x.001 n = 10, some people, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 (out of 15 screened), p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, a value, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, the same 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, No. 5, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to affect 15, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+        assert verify_claim_verbatim(paper, claim).verified, text
+
+
+def test_boundary_approx_quantifier_markers() -> None:
+    # protects=marker vocabulary: approximation/quantifier idioms introduce
+    # a second statistic — they continue the raw boundary.
+    for text in (
+        "n = 10, ca. 15, p < 0.051.",
+        "n = 10, circa 15, p < 0.051.",
+        "n = 10, est. 15, p < 0.051.",
+        "n = 10 almost 15, p < 0.051.",
+        "n = 10 close to 15, p < 0.051.",
+        "n = 10, some 15, p < 0.051.",
+        "n = 10, a few, p < 0.051.",
+        "n = 10, estimated 15, p < 0.051.",
+        "n = 10, just 15, p < 0.051.",
+        "n = 10, upwards of 15, p < 0.051.",
+        "n = 10, no more than 15, p < 0.051.",
+        "n = 10, as many as 15, p < 0.051.",
+        "n = 10, in excess of 15, p < 0.051.",
+        "n = 10, north of 15, p < 0.051.",
+        "n = 10, a total of 15, p < 0.051.",
+        "n = 10, a full 15, p < 0.051.",
+        "n = 10, well over 15, p < 0.051.",
+        "n = 10, exceeding 15, p < 0.051.",
+        "n = 10 more than 15, p < 0.051.",
+        "n = 10 fewer than 15, p < 0.051.",
+        "n = 10 and a half, p < 0.051.",
+        "n = 10 plus-minus 2, p < 0.051.",
+        "n = 10 give or take, p < 0.051.",
+        "n = 10, thereabouts, p < 0.051.",
+        "n = 10-odd, p < 0.051.",
+        "n = 10 and change, p < 0.051.",
+        "n = 10 grand, p < 0.051.",
+        "n = 10 hundredfold, p < 0.051.",
+        "n = 10 by 15, p < 0.051.",
+        "n = 10 et 15, p < 0.051.",
+        "n = 10 and-or 15, p < 0.051.",
+    ):
+        _boundary_fail(text, "approx-marker")
+    # legit controls keep attesting
+    for text in (
+        "DOI: 10.5555/x.001 n = 10 odd cases, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, 20 males, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, and 15, p < 0.051.",  # documented
+        "DOI: 10.5555/x.001 n = 10 (of 15 screened), p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+        assert verify_claim_verbatim(paper, claim).verified, text
+
+
+def test_boundary_atomic_homoglyph_letters() -> None:
+    # protects=homoglyph folding: atomic IPA / Latin-Ext / Cherokee
+    # lookalikes that NFKC leaves unchanged must not smuggle marker words.
+    for text in (
+        "n = 10 ꭓ 15, p < 0.051.",          # ꭓ looks like x
+        "n = 10 ɑnd 15, p < 0.051.",        # ɑ -> a
+        "n = 10 țo 15, p < 0.051.",         # ț -> t
+        "n = 10 vȿ 15, p < 0.051.",         # ȿ -> s
+        "n = 10 wɩthɩn 15, p < 0.051.",     # ɩ -> i
+        "n = 10 oʊt of 15, p < 0.051.",     # ʊ -> u
+        "n = 10 ʈo 15, p < 0.051.",         # ʈ -> t
+        "n = 10 Ꭲo 15, p < 0.051.",         # Cherokee Ꭲ -> T
+    ):
+        _boundary_fail(text, "atomic-homoglyph")
+
+
+def test_doi_punct_glue_run_is_boundary() -> None:
+    # protects=DOI attestation: a *run* of punct-glue after the token is
+    # still prose punctuation — ``x․.`` attests like ``x.`` while a word
+    # char after the run keeps the token going (``x․.y`` rejects).
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x․.")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x․․")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x．")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x․ y")
+    assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/x․.y")
+    assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/x(y)")
