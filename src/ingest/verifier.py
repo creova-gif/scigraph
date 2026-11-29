@@ -89,35 +89,76 @@ _EFFECT_TOKEN_PATTERN = re.compile(
 # (Hangul fillers, braille blank) fold to space, and subscript digits
 # fold to ASCII digits —
 # so ``n = 10 t​o 15`` still fails,
-# ``n = 10​(3 replicates)`` still attests, and padding cannot push a
+# ``n = 10 (3 replicates)`` still attests, and padding cannot push a
 # continuation digit past the window (``n = 10<60 spaces>to 15``,
 # ``n = 10 - - - … 5``, ``n = 10,,,,,000`` all still fail).
+# Spelled-out numerals count as digit continuations — ``n = 10 to
+# fifteen`` reads as the same range ``n = 10 to 15`` does. The marker
+# vocabulary is English-only by documented scope: non-English
+# conjunctions (``und``, ``bis``, ``y``, ``och``, ``à`` …) attest.
+_NUMWORD = (
+    r"(?i:one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
+    r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
+    r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
+    r"ninety|hundred)\b"
+)
+_NUM = r"(?:\d|" + _NUMWORD + r")"
+# Marker->digit bridge: whitespace, connectors, comparison and
+# grouping glyphs — ``n = 10 to =15``/``or >= 5``/``to "15"``/
+# ``to (15)`` all continue the raw.
+_BRIDGE = (
+    r"[\s\-+\u00b1\u2213~.,;:/<>\u00d7\u00f7\u2010-\u2015\u2044\u2212"
+    r"\u2248\u2264\u2265\u2260=\"'()\[\]{}\u223c\u2053\u301c\u3030"
+    r"\u2215\ufe58\u2796\u2e3a\u2e3b]*"
+)
+# Same bridge without ``=`` — the ``or``-marker arm uses it so ``or =
+# 1.5`` (odds-ratio prose, a pinned legit) still attests.
+_BRIDGE_NO_EQ = _BRIDGE.replace("=", "")
 _RAW_RIGHT_CONTINUATION = re.compile(
-    r"(?:\w|[^\w\s]*\d|[\s,]*\d{3,}\b|\s*(?:[^\w\s,;(){}\[\]]\s*)+\d"
-    r"|[^\w]+(?:(?i:versus|vs\.?|v\b|v[\s]*/[\s]*s|to|x|and[\s]*/[\s]*or|"
-    r"plus(?:[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+minus)?|"
-    r"minus(?:[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+plus)?|"
-    r"give[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+take|through|thru|until|"
-    r"till|'?til|upto|per|up[\s\u2010-\u2015-]+to|"
-    r"out[\s\u2010-\u2015-]+of|down[\s\u2010-\u2015-]+to|"
-    r"equal[\s\u2010-\u2015-]+to|and[\s\u2010-\u2015-]+up|"
-    r"or[\s\u2010-\u2015-]+up[\s\u2010-\u2015-]+to)|or)"
-    r"[\s\-+\u00b1\u2213~.,;:/<>\u00d7\u00f7\u2010-\u2015\u2044\u2212\u2248]*\d"
-    # ``of`` gets a bracket-excluding introducer: ``n = 10 of 15`` is a
-    # fraction idiom but ``n = 10 (of 15 screened)`` is an annotation.
-    r"|[^\w(){}\[\]]+of"
-    r"[\s\-+\u00b1\u2213~.,;:/<>\u00d7\u00f7\u2010-\u2015\u2044\u2212\u2248]*\d"
-    r"|[\s\u2010-\u2015\u2212\-]+(?i:and)"
-    r"[\s\-+\u00b1\u2213~.,;:/<>\u00d7\u00f7\u2010-\u2015\u2044\u2212\u2248]*\d"
-    r"|[^\w]+(?i:folds?|times|percent(?:age|ile|s)?|"
-    r"per[\s\u2010-\u2015-]+cent(?:ile)?|per[\s\u2010-\u2015-]+mille|"
-    r"per[\s\u2010-\u2015-]+thousand|pct|pp[mtb])\b"
-    r"|[^\w]+(?:or[\s\u2010-\u2015-]+(?:more|greater|fewer|less|higher|"
-    r"lower|so|over|under|below|beyond|up)|"
-    r"(?i:and)[\s\u2010-\u2015-]+(?:more|greater|fewer|less|higher|"
-    r"lower|up))\b"
-    r"|[^\w]+(?:e[+\-\u2010-\u2015\u2212]?\d|E[+\-\u2010-\u2015\u2212]\d)"
-    r"|[^\w]*[%‰‱٪⁒])"
+    r"(?:\w|[^\w\s]*" + _NUM + r"|[\s,]*\d{3,}\b|"
+    + r"\s*(?:[^\w\s,;(){}\[\]]\s*)+" + _NUM
+    + r"|[^\w]+(?:(?i:versus|vs\.?|v\b|"
+    + r"v[\s]*[-./·\u2010-\u2015-][\s]*s|to|x|and[\s]*/[\s]*or|"
+    + r"plus(?:[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+minus)?|"
+    + r"minus(?:[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+plus)?|"
+    + r"give[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+take|through|thru|"
+    + r"until|till|til|upto|up[\s\u2010-\u2015-]+to|"
+    + r"down[\s\u2010-\u2015-]+to|equal[\s\u2010-\u2015-]+to|"
+    + r"raised[\s\u2010-\u2015-]+to|"
+    + r"to[\s\u2010-\u2015-]+the[\s\u2010-\u2015-]+power[\s\u2010-\u2015-]+of|"
+    + r"and[\s\u2010-\u2015-]+up|or[\s\u2010-\u2015-]+up[\s\u2010-\u2015-]+to|"
+    + r"at[\s\u2010-\u2015-]+least|at[\s\u2010-\u2015-]+most|"
+    + r"minimum|maximum|approx(?:imate(?:ly)?)?|about|around|"
+    + r"roughly|nearly))" + _BRIDGE + _NUM
+    # ``or`` gets an ``=``-free bridge so ``or = 1.5`` (odds-ratio
+    # prose) still attests while ``to =15`` blocks.
+    + r"|[^\w]+(?:or|Or|oR)" + _BRIDGE_NO_EQ + _NUM
+    # ``of``/``out of``/``per``/``in``/``from``/``among``/``within``
+    # get a bracket-excluding introducer: ``n = 10 of 15`` is a
+    # fraction idiom but ``n = 10 (of 15 screened)``/``(out of 15
+    # screened)``/``(per 100 screened)``/``(in 15 screened)`` are
+    # annotations. ``down to``/``equal to`` keep the inclusive
+    # introducer — they assert a different number even in parens.
+    + r"|[^\w(){}\[\]]+(?i:of|out[\s\u2010-\u2015-]+of|per|in|from|among|within)"
+    + _BRIDGE + _NUM
+    + r"|[\s\u2010-\u2015\u2212\-:\"'()\[\]{}]+(?i:and)"
+    + _BRIDGE + _NUM
+    + r"|[^\w]+(?i:folds?|times|percent(?:ages?|ile|s)?|"
+    + r"per[\s\u2010-\u2015-]+cent(?:ile)?|per[\s\u2010-\u2015-]+mille|"
+    + r"per[\s\u2010-\u2015-]+(?:thousand|million|billion|trillion|lakh|crore)|"
+    + r"parts?[\s\u2010-\u2015-]+per[\s\u2010-\u2015-]+"
+    + r"(?:thousand|million|billion|trillion)|pct|pp[mtb]|"
+    + r"thousand|million|billion|trillion|hundred|lakh|crore|dozen|"
+    + r"squared|cubed|doubled|tripled|quadrupled|halved)\b"
+    + r"|[^\w]+(?:(?:or|Or|oR|&|\u204a|\+|et)[\s,;\u2010-\u2015-]+"
+    + r"(?i:more|greater|fewer|less|higher|lower|so|over|under|below|"
+    + r"beyond|up|larger|smaller|above|earlier|later|longer|bigger|"
+    + r"older|nearer)|(?i:and)[\s,;\u2010-\u2015-]+"
+    + r"(?i:more|greater|fewer|less|higher|lower|over|under|below|"
+    + r"beyond|up|larger|smaller|above|earlier|later|longer|bigger|"
+    + r"older|nearer))\b"
+    + r"|[^\w]+(?:e[+\-\u2010-\u2015\u2212]?\d|E[+\-\u2010-\u2015\u2212]\d)"
+    + r"|[^\w]*[%\u2030\u2031\u066a\u2052\u00b0])"
 )
 _BOUNDARY_WINDOW = 64
 # How much raw text feeds the tail normalization before the window is
@@ -170,7 +211,7 @@ _HOMOGLYPH_TABLE = str.maketrans(
         "ʜ": "h", "ɪ": "i", "ᴊ": "j", "ᴋ": "k", "ʟ": "l", "ᴍ": "m",
         "ɴ": "n", "ᴏ": "o", "ᴘ": "p", "ʀ": "r", "ꜱ": "s", "ᴛ": "t",
         "ᴜ": "u", "ᴠ": "v", "ᴡ": "w", "ʏ": "y", "ᴢ": "z",
-        # Subscripts (no NFKC decomposition)
+        # Subscript letters (NFKC folds these too — belt-and-suspenders)
         "ₐ": "a", "ₑ": "e", "ₒ": "o", "ₕ": "h", "ₖ": "k", "ₗ": "l",
         "ₘ": "m", "ₙ": "n", "ₚ": "p", "ₛ": "s", "ₜ": "t", "ₓ": "x",
         # Lisu lookalikes (no NFKC decomposition)
@@ -194,12 +235,32 @@ _HOMOGLYPH_TABLE = str.maketrans(
         "ʺ": '"', "ː": ":", "ˑ": ":", "ˈ": "'", "ˌ": "'",
         "ˍ": "-", "ˉ": "-", "ˋ": "'", "˗": "-", "′": "'",
         "″": '"', "‵": "'", "‶": '"',
-        # Subscript digits have no NFKC decomposition — ``e₅`` renders
-        # ``e5`` (exponent notation)
+        # Subscript digits — NFKC folds them too; the rows are
+        # belt-and-suspenders so ``e₅`` renders ``e5`` (exponent notation)
         "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4",
         "₅": "5", "₆": "6", "₇": "7", "₈": "8", "₉": "9",
         # Cyrillic ze renders as digit 3
         "з": "3", "З": "3",
+        # More marker-letter lookalikes (no NFKC decomposition):
+        # komi DE, palochka, barred/dotted Latin, won/logical-OR
+        # symbols that read as ``v``/``w``.
+        "\u0501": "d", "\u04c0": "l", "\u04cf": "l", "\u0406": "I",
+        "\u0261": "g", "\u0271": "m", "\u04bb": "h", "\u0131": "i",
+        "\u027e": "r", "\u014b": "n", "\u019a": "l", "\u00f8": "o",
+        "\u04e9": "o", "\u0275": "o", "\u01c0": "l", "\u2228": "v",
+        "\u22c1": "v", "\u20a9": "w",
+        # Quote-shaped modifier letters that defeat grouping arms
+        "\u02bd": "'", "\u02be": "'", "\u02bf": "'",
+        "\u02ee": "\"", "\ua78c": "'", "\u1ffe": "'", "\u1fbf": "'",
+        "\u1ffd": "'", "\u00b4": "'",
+        # Spacing-clone accents — pre-NFKC translate keeps their
+        # punct lookalike instead of ``<space>+mark`` -> blank
+        "\u02c6": "^", "\u02c7": "v", "\u02d8": "~", "\u02d9": ".",
+        "\u02da": "\u00b0", "\u02db": ",", "\u02dc": "~",
+        "\u02dd": "\"", "\u02f3": ".", "\u00a8": "\"", "\u00b8": ",",
+        # Blank-rendering letters -> space (the post-NFKC pass also
+        # catches \u3164/\uffa0 via their \u1160 fold)
+        "\u3164": " ", "\uffa0": " ",
     }
 )
 
@@ -218,7 +279,6 @@ def _collapse_punct_run(match: "re.Match[str]") -> str:
         if ch in _OPEN_BRACKETS or ch not in _PUNCT_SHIELDS:
             return ch
     return run[0]
-
 
 
 def _raw_token_in_span(
@@ -250,11 +310,19 @@ def _raw_token_in_span(
         # the boundary cannot be proven — fail closed.
         raw_tail = full_text[match.end() : match.end() + _BOUNDARY_RAW_SCAN]
         complete = match.end() + _BOUNDARY_RAW_SCAN >= len(full_text)
-        tail = strip_format_chars(unicodedata.normalize("NFKC", raw_tail))
+        # Homoglyph translate runs *before* NFKC so separator-letters
+        # become real punct before the punct-run collapse and
+        # spacing-clone accents keep their punct lookalike instead
+        # of decomposing into ``<space>+mark`` -> invisible blank.
+        tail = raw_tail.translate(_HOMOGLYPH_TABLE)
+        tail = strip_format_chars(unicodedata.normalize("NFKC", tail))
+        # Second pass catches lookalikes NFKC produces (\u3164/
+        # \uffa0 fold to \u1160).
+        tail = tail.translate(_HOMOGLYPH_TABLE)
         tail = _WHITESPACE_RUN.sub(" ", tail)
         tail = _PUNCT_SPACE_PUNCT.sub("", tail)
         tail = _PUNCT_RUN.sub(_collapse_punct_run, tail)
-        tail = tail.translate(_HOMOGLYPH_TABLE)[:_BOUNDARY_WINDOW]
+        tail = tail[:_BOUNDARY_WINDOW]
         if not complete and len(tail) < _BOUNDARY_WINDOW:
             continue
         if tail and unicodedata.category(tail[0]) == "Mc":
@@ -311,7 +379,7 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
             op_raw, val_raw = p_match.group(1), p_match.group(2)
             expected_op = _parse_operator(op_raw)
             parsed_val = float(val_raw)
-            if expected_op != stats.p_operator or abs(parsed_val - stats.p_value) > 1e-9:
+            if expected_op != stats.p_operator or parsed_val != stats.p_value:
                 failures.append(VerificationFailureReason.P_VALUE_NUMERIC_MISMATCH)
 
     if not _raw_token_in_span(

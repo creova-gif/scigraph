@@ -70,6 +70,16 @@ def is_word_glue(ch: str) -> bool:
     return folded in "._+-" or folded in _GLUE_EXTRA
 
 
+def is_punct_glue(ch: str) -> bool:
+    """``_GLUE_EXTRA`` membership only — the punct-shaped glue chars
+    (dot/dash/tilde/ellipsis/slash variants) that render like prose
+    punctuation. Unlike ``is_word_glue`` this excludes word chars and
+    the Pc tie class, so a trailing punct-glue can still delimit."""
+    if ch in _GLUE_EXTRA:
+        return True
+    return unicodedata.normalize("NFKC", ch) in _GLUE_EXTRA
+
+
 def strip_format_chars(text: str) -> str:
     """Remove invisible chars (Cf/Mn/Me/non-printing C*) from ``text``.
 

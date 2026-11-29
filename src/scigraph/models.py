@@ -14,6 +14,7 @@ from pydantic import (
 from scigraph.io_utils import (
     is_boundary_invisible,
     is_format_or_mark,
+    is_punct_glue,
     is_word_glue,
     strip_format_chars,
 )
@@ -70,7 +71,19 @@ def doi_is_verbatim(doi: str, text: str) -> bool:
         if pos > match.end():
             continue
         if pos < len(stripped) and is_word_glue(stripped[pos]):
-            continue
+            # Punct-shaped glue (``․``/``…``/``–`` …) is only a
+            # continuation when a word-like char follows it — at end or
+            # before whitespace it is trailing prose punctuation, same
+            # as the attested ``10.1234/x.``/``10.1234/x…`` forms.
+            ch = stripped[pos]
+            if is_punct_glue(ch):
+                nxt = pos + 1
+                while nxt < len(stripped) and is_format_or_mark(stripped[nxt]):
+                    nxt += 1
+                if nxt < len(stripped) and is_word_glue(stripped[nxt]):
+                    continue
+            else:
+                continue
         if match.group(0).rstrip(_DOI_TRAILING_PROSE) == doi:
             return True
     return False

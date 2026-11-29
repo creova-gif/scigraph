@@ -2041,3 +2041,192 @@ def test_doi_glue_parity_pc_ties_and_dots() -> None:
     assert not doi_is_verbatim("10.1234/x", "10.1234/x·y")
     # CJK sentence-ender still delimits (no NFKC fold, no glue)
     assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x。")
+
+
+def test_boundary_bracket_exempt_fraction_markers() -> None:
+    # protects=attestation recall: parenthesized ``(of|out of|per N
+    # screened)`` annotations attest; the same markers unbracketed, plus
+    # paren'd comparatives that assert a different number, still block.
+    for text in (
+        "DOI: 10.5555/x.001 n = 10 (of 15 screened), p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 (out of 15 screened), p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 (per 100 screened), p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051, n_raw="n = 10", n=10
+        )
+        assert verify_claim_verbatim(paper, claim).verified, text
+    for text in (
+        "n = 10 of 15, p < 0.051.",
+        "n = 10 OF 15, p < 0.051.",
+        "n = 10 out of 15, p < 0.051.",
+        "n = 10 OUT OF 15, p < 0.051.",
+        "n = 10 per 15, p < 0.051.",
+        "n = 10 PER 15, p < 0.051.",
+        "n = 10 (equal to 15), p < 0.051.",
+        "n = 10 (down to 15), p < 0.051.",
+    ):
+        _boundary_fail(text, "fraction-marker")
+
+
+def test_boundary_extended_marker_and_word_forms() -> None:
+    # protects=boundary coverage: middle-dot v·s, plural ``percentages``,
+    # and the ``and`` comparative tail all continue the raw.
+    for text in (
+        "n = 10 v·s 15, p < 0.051.",
+        "n = 10 v/s 15, p < 0.051.",
+        "n = 10 percentages, p < 0.051.",
+        "n = 10 and over, p < 0.051.",
+        "n = 10 and under 15, p < 0.051.",
+        "n = 10 and beyond 5, p < 0.051.",
+    ):
+        _boundary_fail(text, "extended-marker")
+
+
+def test_boundary_magnitude_and_rescale_words() -> None:
+    # protects=boundary semantics: magnitude/rescale words continue the
+    # raw — ``n = 10 million`` is n = 10,000,000, ``n = 10 squared`` is
+    # 100, ``n = 10 per million`` is 10 ppm.
+    for text in (
+        "n = 10 million enrolled, p < 0.051.",
+        "n = 10 thousand, p < 0.051.",
+        "n = 10 hundred, p < 0.051.",
+        "n = 10 dozen, p < 0.051.",
+        "n = 10 per million, p < 0.051.",
+        "n = 10 parts per million, p < 0.051.",
+        "n = 10 squared, p < 0.051.",
+        "n = 10 doubled, p < 0.051.",
+        "n = 10 halved, p < 0.051.",
+        "n = 10 lakh, p < 0.051.",
+    ):
+        _boundary_fail(text, "magnitude")
+
+
+def test_boundary_homoglyph_marker_letters() -> None:
+    # protects=marker coverage: homoglyph letters with no NFKC fold must
+    # not evade marker/comparative words (all \\uXXXX escapes so the file
+    # write cannot mangle them).
+    for text in (
+        "n = 10 anԁ 15, p < 0.051.",  # komi DE
+        "n = 10 foӀd, p < 0.051.",  # palochka
+        "n = 10 or ɡreater, p < 0.051.",  # script g
+        "n = 10 or møre, p < 0.051.",  # slashed o
+        "n = 10 or beƚow, p < 0.051.",  # barred l
+        "n = 10 ∨s 15, p < 0.051.",  # logical-or
+        "n = 10 do₩n to 5, p < 0.051.",  # won sign
+    ):
+        _boundary_fail(text, "homoglyph-marker")
+
+
+def test_boundary_quote_and_clone_glyphs() -> None:
+    # protects=boundary normalization: quote-shaped modifier letters and
+    # spacing-clone accents fold to their punct lookalikes *before* the
+    # punct-run collapse, so ``n = 10 ,ꞏ15`` collapses like ``,.``.
+    for text in (
+        "n = 10 ʽ000, p < 0.051.",  # reversed comma
+        "n = 10 ꞌ000, p < 0.051.",  # saltillo
+        "n = 10 ˮ000, p < 0.051.",  # double apostrophe
+        "n = 10˙5, p < 0.051.",  # dot above
+        "n = 10 ˙5, p < 0.051.",
+        "n = 10 ˜5, p < 0.051.",  # small tilde
+        "n = 10 ,ꞏ15, p < 0.051.",  # fold-order race
+        "n = 10 )ˍ15, p < 0.051.",
+        "n = 10 ,ʻ000, p < 0.051.",
+        "n = 10 ´000, p < 0.051.",  # acute accent
+    ):
+        _boundary_fail(text, "quote-clone")
+
+
+def test_boundary_case_and_bridge_extensions() -> None:
+    # protects=marker coverage: mixed-case ``or`` (only all-caps OR is
+    # odds-ratio), case-insensitive comparative targets, widened bridge
+    # (``=``, ``≥``, quotes, brackets, non-ASCII tildes/dashes), and
+    # extended comparative vocabulary.
+    for text in (
+        "n = 10 Or 15, p < 0.051.",
+        "n = 10 oR 15, p < 0.051.",
+        "n = 10 or More, p < 0.051.",
+        "n = 10 and MORE, p < 0.051.",
+        "n = 10 to =15, p < 0.051.",
+        "n = 10 or ≥5, p < 0.051.",
+        'n = 10 to "15", p < 0.051.',
+        "n = 10 to (15), p < 0.051.",
+        "n = 10 to∼15, p < 0.051.",
+        "n = 10 to∕15, p < 0.051.",
+        "n = 10 to➖15, p < 0.051.",
+        "n = 10 v-s 15, p < 0.051.",
+        "n = 10 v–s 15, p < 0.051.",
+        "n = 10 v.s 15, p < 0.051.",
+        "n = 10 or larger, p < 0.051.",
+        "n = 10 or above, p < 0.051.",
+        "n = 10 or later, p < 0.051.",
+        "n = 10 at least 5, p < 0.051.",
+        "n = 10 minimum 5, p < 0.051.",
+        "n = 10 approx 15, p < 0.051.",
+    ):
+        _boundary_fail(text, "bridge-ext")
+    # ``or =`` keeps its odds-ratio exemption
+    _boundary_fail("n = 10 or 15, p < 0.051.", "or-disjunction")
+
+
+def test_boundary_spelled_numerals_and_heads() -> None:
+    # protects=boundary semantics: spelled-out numerals and non-``or``/
+    # ``and`` comparative heads (``&``, ``+``, ``et``) continue the raw.
+    for text in (
+        "n = 10 to fifteen, p < 0.051.",
+        "n = 10 - five, p < 0.051.",
+        "n = 10 to one, p < 0.051.",
+        "n = 10 of five, p < 0.051.",
+        "n = 10 & more, p < 0.051.",
+        "n = 10 + more, p < 0.051.",
+        "n = 10 et more, p < 0.051.",
+        "n = 10 or, so, p < 0.051.",
+        "n = 10(and 15), p < 0.051.",
+        "n = 10:and 15, p < 0.051.",
+        "n = 10 in 15, p < 0.051.",
+        "n = 10 from 15, p < 0.051.",
+        "n = 10 among 15, p < 0.051.",
+    ):
+        _boundary_fail(text, "spelled-heads")
+    # legit enumerations still attest
+    for text in (
+        "DOI: 10.5555/x.001 n = 40, two males, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, one site, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 et al, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 (in 15 screened), p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10; and 15, p < 0.051.",  # documented
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051,
+            n_raw="n = 40" if "n = 40" in text else "n = 10",
+            n=40 if "n = 40" in text else 10,
+        )
+        assert verify_claim_verbatim(paper, claim).verified, text
+
+
+def test_doi_trailing_punct_glue_is_boundary() -> None:
+    # protects=DOI attestation: punct-shaped glue at token end is prose
+    # punctuation (``x․``/``x…`` attest like ``x.``); a word char after
+    # it keeps the token going (``x․y`` rejects).
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x․")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x…")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x–")
+    assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/x․y")
+    assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/x…y")
+    assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/x‿")
+
+
+def test_p_value_numeric_compare_is_exact() -> None:
+    # protects=numeric fidelity: a raw whose parsed value differs from
+    # the claimed p_value by < 1e-9 must not attest.
+    paper = _text_paper(
+        "p1", "DOI: 10.5555/x.001 n = 10, p < 0.0500000001."
+    )
+    claim = _claim_for_text(
+        paper, "c1", p_raw="p < 0.0500000001", p_value=0.05, n_raw="n = 10", n=10
+    )
+    res = verify_claim_verbatim(paper, claim)
+    assert not res.verified
+    assert VerificationFailureReason.P_VALUE_NUMERIC_MISMATCH in res.failures
