@@ -3,6 +3,7 @@ import re
 import zlib
 from collections.abc import Sequence
 
+from scigraph.io_utils import strip_format_chars
 from scigraph.models import (
     ClaimTuple,
     ComparisonOperator,
@@ -165,7 +166,10 @@ def extract_paper_from_layout(
     normalized_texts = [normalize_pdf_text(b.text) for b in ordered_blocks]
     full_text = "\n\n".join(normalized_texts)
 
-    doi_match = re.search(r"DOI:\s*(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", full_text)
+    doi_match = re.search(
+        r"DOI:\s*(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)",
+        strip_format_chars(full_text),
+    )
     if doi_match is None:
         raise ValueError(f"Missing verbatim DOI header in paper {paper_id}")
     doi = clean_doi_token(doi_match.group(1))

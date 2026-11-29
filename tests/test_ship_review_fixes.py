@@ -1568,3 +1568,102 @@ def test_boundary_or_wide_introducer_and_comma_accepted() -> None:
         ok, "c1", p_raw="p < 0.051", p_value=0.051
     )
     assert verify_claim_verbatim(ok, claim_ok).verified
+
+
+def test_boundary_window_survives_format_char_flood() -> None:
+    # protects=attestation integrity: the window is measured on normalized
+    # text — any volume of invisible Cf filler cannot push a continuation
+    # digit out of the evaluated tail.
+    zwsp = "​"
+    for text in (
+        f"n = 10{zwsp * 2100}5 per arm, p < 0.051.",
+        f"n = 10{zwsp * 5000} to 15 per arm, p < 0.051.",
+        f"n = 10{(' ' + zwsp) * 2000}to 15 per arm, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        result = verify_claim_verbatim(paper, claim)
+        assert not result.verified, f"prefix raw attested inside: {text[:40]!r}…"
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            in result.failures
+        )
+
+
+def test_boundary_punct_run_collapse_keeps_strong_char() -> None:
+    # protects=attestation integrity: a list-separator lead char in a
+    # punct run cannot shield a connector or percent sign — the run
+    # collapses to its strongest char.
+    for text in (
+        "n = 10 ,% of cohort, p < 0.051.",
+        "n = 10 - % attrition, p < 0.051.",
+        "n = 10 , -15 per arm, p < 0.051.",
+        "n = 10 ; -500 enrolled, p < 0.051.",
+        "n = 10 ;, -, 15 per arm, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        result = verify_claim_verbatim(paper, claim)
+        assert not result.verified, f"shielded continuation attested: {text!r}"
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            in result.failures
+        )
+
+
+def test_boundary_blocks_marker_homoglyphs() -> None:
+    # protects=attestation integrity: Cyrillic/Greek lookalike letters in
+    # range markers render identically — the normalized tail maps them to
+    # Latin before marker matching.
+    for text in (
+        "n = 10 tο 15 per arm, p < 0.051.",  # Cyrillic o
+        "n = 10 аnd 15 per arm, p < 0.051.",  # Cyrillic a
+        "n = 10 οr 15 per arm, p < 0.051.",  # Greek omicron
+        "n = 10 νs 15 per arm, p < 0.051.",  # Greek nu
+        "n = 10 ｔｏ 15 per arm, p < 0.051.",  # fullwidth to
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        result = verify_claim_verbatim(paper, claim)
+        assert not result.verified, f"homoglyph marker attested: {text!r}"
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            in result.failures
+        )
+
+
+def test_boundary_left_glue_counts_past_combining_marks() -> None:
+    # protects=attestation integrity: a combining mark between a word char
+    # and the raw does not fabricate a boundary — it renders on the
+    # neighbor (``x̀n = 10`` is glued).
+    for text in (
+        "x̀n = 10 per arm, p < 0.051.",  # combining grave
+        "xःn = 10 per arm, p < 0.051.",  # Devanagari visarga (Mc)
+        "7̀n = 10 per arm, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        result = verify_claim_verbatim(paper, claim)
+        assert not result.verified, f"mark-glued raw attested: {text!r}"
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            in result.failures
+        )
+
+
+def test_doi_verbatim_ignores_combining_marks() -> None:
+    # protects=attestation primitive: a combining mark cannot fabricate a
+    # DOI token boundary (renders ``x̀10.1234/x`` — glued) nor truncate a
+    # longer real token (``10.1234/x̀y`` renders ``10.1234/x̀y`` ≠ x).
+    cg = "̀"  # COMBINING GRAVE (Mn)
+    assert not doi_is_verbatim("10.1234/x", f"x{cg}10.1234/x")
+    assert not doi_is_verbatim("10.1234/x", f"10.1234/x{cg}y")
+    assert doi_is_verbatim("10.1234/x", f"doi: 10.1234/x{cg}")

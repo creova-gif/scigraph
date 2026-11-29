@@ -3,6 +3,7 @@ import time
 import unicodedata
 from collections.abc import Sequence
 
+from scigraph.io_utils import is_format_or_mark, strip_format_chars
 from scigraph.models import (
     DOI_PATTERN,
     ClaimVerificationResult,
@@ -15,7 +16,7 @@ from scigraph.models import (
     doi_is_verbatim,
 )
 
-_P_TOKEN_PATTERN = re.compile(r"^p\s*(<=|>=|<|=)\s*(0?\.\d+)$")
+_P_TOKEN_PATTERN = re.compile(r"^[pP]\s*(<=|>=|<|=)\s*(0?\.\d+)$")
 _N_TOKEN_PATTERN = re.compile(r"^[nN]\s*=\s*(\d{1,12})$")
 # An effect-size raw must look like a metric token (``d = 0.50``,
 # ``fade = 0.028%/cycle``, ``mean diff -1.4 mmol/L``, ``1.8-fold``): a
@@ -24,8 +25,8 @@ _N_TOKEN_PATTERN = re.compile(r"^[nN]\s*=\s*(\d{1,12})$")
 # <number>`` substrings (``week 12``, ``table 1``, ``95%`` carved from a CI)
 # must not attest.
 _EFFECT_TOKEN_PATTERN = re.compile(
-    r"(?:\b(?![np]\b)[a-z][\w.%/-]*\s*[=:]\s*[+\-±]?\d"
-    r"|\b(?![np]\b)[a-z][\w.%/-]*\s+[+\-±]\d"
+    r"(?:\b(?![np]\b)[a-z][\w.%/-]*\s*[=:]\s*[+\-±−]?\d"
+    r"|\b(?![np]\b)[a-z][\w.%/-]*\s+[+\-±−]\d"
     r"|\b\d(?:\.\d+)?\s*-?\s*(?:fold|x)\b)",
     re.IGNORECASE,
 )
@@ -65,18 +66,51 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     r"|[^\w]*[%‰‱])"
 )
 _BOUNDARY_WINDOW = 64
-# Raw chars scanned past the raw while assembling the normalized window —
-# enough headroom for heavy Cf/whitespace/punct filler to collapse well
-# inside _BOUNDARY_WINDOW normalized chars; longer pure-filler padding is a
-# documented residual (it needs >2k chars of visible junk).
-_BOUNDARY_RAW_SCAN = 2048
-# Tail normalization for the boundary window: collapse whitespace runs,
-# drop spaces wedged between two puncts, and collapse runs of punct to
-# their first char. ``n = 10 - - - 5`` and ``n = 10,,,,,000`` then
-# normalize to the same continuations they would be without the filler.
+# Tail normalization for the boundary window: strip format chars and
+# combining marks (shared io_utils predicate), fold compatibility forms
+# (NFKC — fullwidth/ligatures), collapse whitespace runs, drop spaces
+# wedged between two puncts, collapse punct runs to their strongest char,
+# and map Cyrillic/Greek homoglyphs to Latin (marker words like ``to``
+# render identically under them). ``n = 10 - - - 5`` / ``n = 10,,,,,000``
+# / ``n = 10 tο 15`` then normalize to the continuations they visibly are.
 _WHITESPACE_RUN = re.compile(r"\s+")
 _PUNCT_SPACE_PUNCT = re.compile(r"(?<=[^\w\s]) (?=[^\w\s])")
-_PUNCT_RUN = re.compile(r"([^\w\s])[^\w\s]+")
+_PUNCT_RUN = re.compile(r"[^\w\s]{2,}")
+# List separators are exempt from the connector class, but an exempt lead
+# char must not shield a following connector or percent sign inside a
+# punct run (``n = 10 , -15`` / ``n = 10 ,% of cohort``): collapse
+# prefers ``%``/``‰``/``‱``, then the first non-separator char, else the
+# run's first char — brackets keep their annotation exemption.
+_PUNCT_SHIELDS = frozenset(",;")
+_PER_MILLE = frozenset("%‰‱")
+_HOMOGLYPH_TABLE = str.maketrans(
+    {
+        # Cyrillic lookalikes
+        "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x",
+        "у": "y", "і": "i", "ј": "j", "ѕ": "s", "м": "m", "н": "h",
+        "т": "t", "г": "r", "в": "b", "к": "k", "п": "n", "ь": "b",
+        "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H",
+        "О": "O", "Р": "P", "С": "C", "Т": "T", "Х": "X", "У": "Y",
+        # Greek lookalikes
+        "α": "a", "ε": "e", "η": "n", "ι": "i", "κ": "k", "μ": "u",
+        "ν": "v", "ο": "o", "ρ": "p", "ς": "c", "σ": "o", "τ": "t",
+        "υ": "u", "χ": "x", "ω": "w", "γ": "y", "ζ": "z",
+        "Α": "A", "Β": "B", "Ε": "E", "Ζ": "Z", "Η": "H", "Ι": "I",
+        "Κ": "K", "Μ": "M", "Ν": "N", "Ο": "O", "Ρ": "P", "Τ": "T",
+        "Υ": "Y", "Χ": "X",
+    }
+)
+
+
+def _collapse_punct_run(match: "re.Match[str]") -> str:
+    run = match.group(0)
+    for ch in run:
+        if ch in _PER_MILLE:
+            return ch
+    for ch in run:
+        if ch not in _PUNCT_SHIELDS:
+            return ch
+    return run[0]
 
 
 def _is_word_glue(ch: str) -> bool:
@@ -103,21 +137,21 @@ def _raw_token_in_span(
     for match in pattern.finditer(full_text):
         if not (span_start <= match.start() and match.end() <= span_end):
             continue
-        # Collect up to _BOUNDARY_WINDOW normalized chars — raw-char
-        # counting would let filler (Cf spam, whitespace runs, punct
-        # chains) push the continuation digit out of the window.
-        tail = "".join(
-            ch
-            for ch in full_text[match.end() : match.end() + _BOUNDARY_RAW_SCAN]
-            if unicodedata.category(ch) != "Cf"
-        )
+        # Collect up to _BOUNDARY_WINDOW normalized chars — the scan is
+        # unbounded because normalization, not raw distance, is the
+        # boundary metric: Cf/mark spam, whitespace runs, and punct
+        # chains all collapse before the window applies.
+        tail = strip_format_chars(full_text[match.end() :])
+        tail = unicodedata.normalize("NFKC", tail)
         tail = _WHITESPACE_RUN.sub(" ", tail)
         tail = _PUNCT_SPACE_PUNCT.sub("", tail)
-        tail = _PUNCT_RUN.sub(r"\1", tail)[:_BOUNDARY_WINDOW]
-        # Left boundary: invisible Cf between a word char and the raw
-        # still counts as glued (``xn = 10`` renders ``xn = 10``).
+        tail = _PUNCT_RUN.sub(_collapse_punct_run, tail)
+        tail = tail.translate(_HOMOGLYPH_TABLE)[:_BOUNDARY_WINDOW]
+        # Left boundary: an invisible format char or combining mark
+        # between a word char and the raw still counts as glued
+        # (``xn = 10`` renders ``xn = 10``).
         left = match.start() - 1
-        while left >= 0 and unicodedata.category(full_text[left]) == "Cf":
+        while left >= 0 and is_format_or_mark(full_text[left]):
             left -= 1
         if left >= 0 and _is_word_glue(full_text[left]):
             continue

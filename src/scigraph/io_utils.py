@@ -9,13 +9,23 @@ import unicodedata
 import warnings
 from pathlib import Path
 
+_FORMAT_CATEGORIES = frozenset({"Cf", "Mn", "Mc", "Me"})
+
+
+def is_format_or_mark(ch: str) -> bool:
+    """True for chars that contribute no standalone token character:
+    Unicode format controls (Cf — ZWSP, word joiner, BOM) and combining
+    marks (Mn/Mc/Me — accents/signs rendered on a neighbor)."""
+    return unicodedata.category(ch) in _FORMAT_CATEGORIES
+
 
 def strip_format_chars(text: str) -> str:
-    """Remove Unicode format chars (category Cf — ZWSP, word joiner, …).
+    """Remove format chars and combining marks from ``text``.
 
-    Cf chars are invisible render hints: stripped text is what a reader
-    actually sees, so identity/boundary checks must run against it."""
-    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    These chars are invisible render hints or ornaments on a neighbor —
+    stripped text is what a reader actually sees, so identity/boundary
+    checks must run against it."""
+    return "".join(ch for ch in text if not is_format_or_mark(ch))
 
 
 def safe_warn(message: str, stacklevel: int = 3) -> None:
