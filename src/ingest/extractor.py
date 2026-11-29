@@ -1,3 +1,4 @@
+import hashlib
 import re
 import zlib
 from collections.abc import Sequence
@@ -398,9 +399,26 @@ def extract_paper_from_pdf_bytes(
     return extract_paper_from_layout(paper_id=paper_id, blocks=blocks, page_width=page_width)
 
 
+def _claim_content_id(paper_id: str, claim_tuple: ClaimTuple, ordinal: int) -> str:
+    """Deterministic content-hash claim ID: same paper + same normalized tuple +
+    same duplicate ordinal always yields the same ID, so re-extraction and
+    re-ingest never retarget signature-keyed records."""
+    signature = "|".join(
+        (
+            paper_id,
+            *claim_tuple.normalized_key(),
+            claim_tuple.direction.value,
+            claim_tuple.comparator.strip().casefold(),
+            str(ordinal),
+        )
+    )
+    digest = hashlib.sha256(signature.encode("utf-8")).hexdigest()[:16]
+    return f"claim-{digest}"
+
+
 def extract_claims_from_paper(paper: Paper) -> tuple[ScientificClaim, ...]:
     claims: list[ScientificClaim] = []
-    claim_index = 1
+    tuple_ordinals: dict[tuple[str, ...], int] = {}
 
     for match in _PROSE_CLAIM_PATTERN.finditer(paper.full_text):
         start_char = match.start()
@@ -416,22 +434,32 @@ def extract_claims_from_paper(paper: Paper) -> tuple[ScientificClaim, ...]:
             p_operator = ComparisonOperator.EQ
         elif p_op_str == "<":
             p_operator = ComparisonOperator.LT
+        elif p_op_str == ">=":
+            p_operator = ComparisonOperator.GE
         else:
             p_operator = ComparisonOperator.LE
 
         effect_raw = match.group("effect")
+        claim_tuple = ClaimTuple(
+            intervention=match.group("intervention").strip(),
+            condition=match.group("condition").strip(),
+            outcome=match.group("outcome").strip(),
+            direction=direction,
+            comparator=match.group("comparator").strip(),
+        )
+        signature = (
+            *claim_tuple.normalized_key(),
+            claim_tuple.direction.value,
+            claim_tuple.comparator.strip().casefold(),
+        )
+        ordinal = tuple_ordinals.get(signature, 0)
+        tuple_ordinals[signature] = ordinal + 1
         claims.append(
             ScientificClaim(
-                claim_id=f"{paper.paper_id}-c{claim_index}",
+                claim_id=_claim_content_id(paper.paper_id, claim_tuple, ordinal),
                 paper_id=paper.paper_id,
                 doi=paper.doi,
-                claim_tuple=ClaimTuple(
-                    intervention=match.group("intervention").strip(),
-                    condition=match.group("condition").strip(),
-                    outcome=match.group("outcome").strip(),
-                    direction=direction,
-                    comparator=match.group("comparator").strip(),
-                ),
+                claim_tuple=claim_tuple,
                 statistics=StatisticalEvidence(
                     p_operator=p_operator,
                     p_value=float(match.group("p_val")),
@@ -448,7 +476,6 @@ def extract_claims_from_paper(paper: Paper) -> tuple[ScientificClaim, ...]:
                 ),
             )
         )
-        claim_index += 1
 
     return tuple(claims)
 

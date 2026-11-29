@@ -11,3 +11,10 @@ __pycache__
 *.sqlite3
 uv.lock
 .gstack
+.env
+.env.*
+!.env.example
+.workspaces/
+.audit/
+decisions.tsv
+scigraph.toml

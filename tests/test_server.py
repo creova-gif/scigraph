@@ -200,7 +200,7 @@ def test_app_verify_valid_invalid_and_oversized() -> None:
     assert ctype == "application/json"
     parsed = json.loads(body)
     assert len(parsed["reports"]) == 1
-    assert parsed["reports"][0]["doi_verified"] is True
+    assert parsed["reports"][0]["provenance_verified"] is True
     assert len(parsed["reports"][0]["verified_claims"]) == 1
 
     bad_json_status, _, _ = app.handle_request("POST", "/api/v1/verify", b"{not-json")

@@ -96,7 +96,7 @@ def _build_500_claim_fixture() -> tuple[
             PaperVerificationReport(
                 paper_id=paper_id,
                 doi=doi,
-                doi_verified=True,
+                provenance_verified=True,
                 claim_results=(res,),
                 verified_claims=(claim,),
                 rejected_claim_ids=(),
@@ -109,7 +109,7 @@ def _build_500_claim_fixture() -> tuple[
         PaperVerificationReport(
             paper_id="paper-fail",
             doi="10.48550/arXiv.2401.99999",
-            doi_verified=False,
+            provenance_verified=False,
             claim_results=(
                 ClaimVerificationResult(
                     claim_id="claim-fail",

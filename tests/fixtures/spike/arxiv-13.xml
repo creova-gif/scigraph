@@ -1,0 +1,147 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/tIXYZDJlbNfGu909C3kSZz+yTf4</id>
+  <title>arXiv Query: search_query=all:single OR all:cell OR all:RNA&amp;id_list=&amp;start=0&amp;max_results=5</title>
+  <updated>2026-11-28T23:26:05Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=all:single+OR+(all:cell+OR+all:RNA)&amp;start=0&amp;max_results=5&amp;id_list=" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>5</opensearch:itemsPerPage>
+  <opensearch:totalResults>350890</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/1502.05667v1</id>
+    <title>Towards de novo RNA 3D structure prediction</title>
+    <updated>2015-02-19T18:42:46Z</updated>
+    <link href="https://arxiv.org/abs/1502.05667v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/1502.05667v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>RNA is a fundamental class of biomolecules that mediate a large variety of molecular processes within the cell. Computational algorithms can be of great help in the understanding of RNA structure-function relationship. One of the main challenges in this field is the development of structure-prediction algorithms, which aim at the prediction of the three-dimensional (3D) native fold from the sole knowledge of the sequence. In a recent paper, we have introduced a scoring function for RNA structure prediction. Here, we analyze in detail the performance of the method, we underline strengths and shortcomings, and we discuss the results with respect to state-of-the-art techniques. These observations provide a starting point for improving current methodologies, thus paving the way to the advances of more accurate approaches for RNA 3D structure prediction.</summary>
+    <category term="q-bio.BM" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="physics.bio-ph" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="physics.chem-ph" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="physics.comp-ph" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2015-02-19T18:42:46Z</published>
+    <arxiv:comment>Accepted for publication on RNA &amp; Disease</arxiv:comment>
+    <arxiv:primary_category term="q-bio.BM"/>
+    <arxiv:journal_ref>RNA &amp; Disease 2, e544 (2015)</arxiv:journal_ref>
+    <author>
+      <name>Sandro Bottaro</name>
+    </author>
+    <author>
+      <name>Francesco Di Palma</name>
+    </author>
+    <author>
+      <name>Giovanni Bussi</name>
+    </author>
+    <arxiv:doi>10.14800/rd.544</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.14800/rd.544" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2406.05258v1</id>
+    <title>Advances in Machine Learning, Statistical Methods, and AI for Single-Cell RNA Annotation Using Raw Count Matrices in scRNA-seq Data</title>
+    <updated>2024-06-07T21:05:56Z</updated>
+    <link href="https://arxiv.org/abs/2406.05258v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2406.05258v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Single-cell RNA sequencing (scRNA-seq) has revolutionized our ability to analyze gene expression at the resolution of individual cells, providing unprecedented insights into cellular heterogeneity and complex biological systems. This paper reviews various advanced computational and machine learning techniques tailored for the analysis of scRNA-seq data, emphasizing their roles in different stages of the data processing pipeline.</summary>
+    <category term="q-bio.OT" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="stat.OT" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2024-06-07T21:05:56Z</published>
+    <arxiv:comment>A survey of best practices for using machine learning, statistical methods, and AI for Single-Cell RNA annotation using raw count matrices in scRNA-seq data</arxiv:comment>
+    <arxiv:primary_category term="q-bio.OT"/>
+    <author>
+      <name>Megha Patel</name>
+    </author>
+    <author>
+      <name>Nimish Magre</name>
+    </author>
+    <author>
+      <name>Himanshi Motwani</name>
+    </author>
+    <author>
+      <name>Nik Bear Brown</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2511.02622v2</id>
+    <title>Machine Learning for RNA Secondary Structure Prediction: a review of current methods and challenges</title>
+    <updated>2026-05-18T20:22:37Z</updated>
+    <link href="https://arxiv.org/abs/2511.02622v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2511.02622v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Predicting the secondary structure of RNA is a core challenge in computational biology, essential for understanding molecular function and designing novel therapeutics. The field has evolved from foundational but accuracy-limited thermodynamic approaches to a new data-driven paradigm dominated by machine learning and deep learning. These models learn folding patterns directly from data, leading to significant performance gains. This review surveys the modern landscape of these methods, covering single-sequence, evolutionary-based, and hybrid models that blend machine learning with biophysics. A central theme is the field's "generalization crisis," where powerful models were found to fail on new RNA families, prompting a community-wide shift to stricter, homology-aware benchmarking. In response to the underlying challenge of data scarcity, RNA foundation models have emerged, learning from massive, unlabeled sequence corpora to improve generalization. Finally, we look ahead to the next set of major hurdles-including the accurate prediction of complex motifs like pseudoknots, scaling to kilobase-length transcripts, incorporating the chemical diversity of modified nucleotides, and shifting the prediction target from static structures to the dynamic ensembles that better capture biological function. We also highlight the need for a standardized, prospective benchmarking system to ensure unbiased validation and accelerate progress.</summary>
+    <category term="q-bio.BM" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="physics.bio-ph" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="physics.comp-ph" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2025-11-04T14:52:11Z</published>
+    <arxiv:comment>22 pages, 3 figures. Updated version of the article published in RNA 32(4):443-456 (2026); the Foundation Models section has been revised to reflect developments since publication. The remainder of the manuscript is unchanged apart from formatting</arxiv:comment>
+    <arxiv:primary_category term="q-bio.BM"/>
+    <arxiv:journal_ref>RNA 32(4): 443-456 (2026)</arxiv:journal_ref>
+    <author>
+      <name>Giuseppe Sacco</name>
+    </author>
+    <author>
+      <name>Giovanni Bussi</name>
+    </author>
+    <author>
+      <name>Guido Sanguinetti</name>
+    </author>
+    <arxiv:doi>10.1261/rna.080840.125</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1261/rna.080840.125" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2311.04567v2</id>
+    <title>CellPhoneDB v5: inferring cell-cell communication from single-cell multiomics data</title>
+    <updated>2023-11-13T13:41:51Z</updated>
+    <link href="https://arxiv.org/abs/2311.04567v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2311.04567v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Cell-cell communication is essential for tissue development, regeneration and function, and its disruption can lead to diseases and developmental abnormalities. The revolution of single-cell genomics technologies offers unprecedented insights into cellular identities, opening new avenues to resolve the intricate cellular interactions present in tissue niches. CellPhoneDB is a bioinformatics toolkit designed to infer cell-cell communication by combining a curated repository of bona fide ligand-receptor interactions with a set of computational and statistical methods to integrate them with single-cell genomics data. Importantly, CellPhoneDB captures the multimeric nature of molecular complexes, thus representing cell-cell communication biology faithfully. Here we present CellPhoneDB v5, an updated version of the tool, which offers several new features. Firstly, the repository has been expanded by one-third with the addition of new interactions. These encompass interactions mediated by non-protein ligands such as endocrine hormones and GPCR ligands. Secondly, it includes a differentially expression-based methodology for more tailored interaction queries. Thirdly, it incorporates novel computational methods to prioritise specific cell-cell interactions, leveraging other single-cell modalities, such as spatial information or TF activities (i.e. CellSign module). Finally, we provide CellPhoneDBViz, a module to interactively visualise and share results amongst users. Altogether, CellPhoneDB v5 elevates the precision of cell-cell communication inference, ushering in new perspectives to comprehend tissue biology in both healthy and pathological states.</summary>
+    <category term="q-bio.CB" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="q-bio.QM" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2023-11-08T09:59:03Z</published>
+    <arxiv:comment>30 pages, 3 figures and 2 tables. Added previously missing figures and tables; Updated the reference for 'An integrated single-cell reference atlas of the human endometrium' paper</arxiv:comment>
+    <arxiv:primary_category term="q-bio.CB"/>
+    <author>
+      <name>Kevin Troulé</name>
+    </author>
+    <author>
+      <name>Robert Petryszak</name>
+    </author>
+    <author>
+      <name>Martin Prete</name>
+    </author>
+    <author>
+      <name>James Cranley</name>
+    </author>
+    <author>
+      <name>Alicia Harasty</name>
+    </author>
+    <author>
+      <name>Zewen Kelvin Tuong</name>
+    </author>
+    <author>
+      <name>Sarah A Teichmann</name>
+    </author>
+    <author>
+      <name>Luz Garcia-Alonso</name>
+    </author>
+    <author>
+      <name>Roser Vento-Tormo</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2004.02069v3</id>
+    <title>Single-cell protein analysis by mass-spectrometry</title>
+    <updated>2020-06-20T19:51:36Z</updated>
+    <link href="https://arxiv.org/abs/2004.02069v3" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2004.02069v3" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Human physiology and pathology arise from the coordinated interactions of diverse single cells. However, analyzing single cells has been limited by the low sensitivity and throughput of analytical methods. DNA sequencing has recently made such analysis feasible for nucleic acids, but single-cell protein analysis remains limited. Mass-spectrometry is the most powerful method for protein analysis, but its application to single cells faces three major challenges: Efficiently delivering proteins/peptides to MS detectors, identifying their sequences, and scaling the analysis to many thousands of single cells. These challenges have motivated corresponding solutions, including SCoPE-design multiplexing and clean, automated, and miniaturized sample preparation. Synergistically applied, these solutions enable quantifying thousands of proteins across many single cells and establish a solid foundation for further advances. Building upon this foundation, the SCoPE concept will enable analyzing subcellular organelles and post-translational modifications while increases in multiplexing capabilities will increase the throughput and decrease cost.</summary>
+    <category term="q-bio.QM" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="q-bio.BM" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2020-04-05T02:05:20Z</published>
+    <arxiv:comment>keywords: single-cell analysis; single-cell proteomics; mass-spectrometry; isobaric carrier; sample preparation; systems biology</arxiv:comment>
+    <arxiv:primary_category term="q-bio.QM"/>
+    <arxiv:journal_ref>Current Opinion in Chemical Biology (2020)</arxiv:journal_ref>
+    <author>
+      <name>Nikolai Slavov</name>
+    </author>
+    <arxiv:doi>10.1016/j.cbpa.2020.04.018</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1016/j.cbpa.2020.04.018" title="doi"/>
+  </entry>
+</feed>

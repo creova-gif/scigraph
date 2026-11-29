@@ -2,7 +2,14 @@ import re
 from enum import StrEnum
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 DOI_PATTERN = re.compile(r"^10\.\d{4,9}/[-._;()/:A-Za-z0-9]+$")
 
@@ -26,6 +33,7 @@ class ComparisonOperator(StrEnum):
     EQ = "="
     LT = "<"
     LE = "<="
+    GE = ">="
 
 
 class EdgeRelation(StrEnum):
@@ -33,6 +41,15 @@ class EdgeRelation(StrEnum):
     CONTRADICTS = "contradicts"
     REPLICATES = "replicates"
     QUALIFIES = "qualifies"
+
+
+class DoiProvenance(StrEnum):
+    """How a paper's DOI was obtained — what identity evidence the DOI carries."""
+
+    PARSED = "parsed"
+    CONNECTOR_METADATA = "connector_metadata"
+    RECORD_DECLARED = "record_declared"
+    FABRICATED = "fabricated"
 
 
 class VerificationFailureReason(StrEnum):
@@ -90,6 +107,9 @@ class Paper(BaseModel):
 
     paper_id: str = Field(min_length=1)
     doi: str = Field(min_length=5)
+    doi_provenance: DoiProvenance = Field(
+        default=DoiProvenance.PARSED, validate_default=True
+    )
     title: str = Field(min_length=1)
     authors: tuple[str, ...] = Field(min_length=1)
     publication_year: int = Field(ge=1900, le=2100)
@@ -102,6 +122,18 @@ class Paper(BaseModel):
     def _validate_doi(cls, value: str) -> str:
         if not DOI_PATTERN.match(value):
             raise ValueError(f"Invalid DOI format: {value}")
+        return value
+
+    @field_validator("doi_provenance", mode="after")
+    @classmethod
+    def _coerce_fabricated_provenance(
+        cls, value: DoiProvenance, info: ValidationInfo
+    ) -> DoiProvenance:
+        """The 10.0000/* namespace is reserved for synthesized placeholder DOIs;
+        they are always FABRICATED regardless of what a producer claims."""
+        doi = info.data.get("doi")
+        if isinstance(doi, str) and doi.startswith("10.0000/"):
+            return DoiProvenance.FABRICATED
         return value
 
 
@@ -204,11 +236,24 @@ class PaperVerificationReport(BaseModel):
 
     paper_id: str = Field(min_length=1)
     doi: str = Field(min_length=1)
-    doi_verified: bool
+    doi_provenance: DoiProvenance = Field(
+        default=DoiProvenance.PARSED, validate_default=True
+    )
+    provenance_verified: bool
     claim_results: tuple[ClaimVerificationResult, ...]
     verified_claims: tuple[ScientificClaim, ...]
     rejected_claim_ids: tuple[str, ...]
     elapsed_ms: float = Field(ge=0.0)
+
+    @field_validator("doi_provenance", mode="after")
+    @classmethod
+    def _coerce_fabricated_provenance(
+        cls, value: DoiProvenance, info: ValidationInfo
+    ) -> DoiProvenance:
+        doi = info.data.get("doi")
+        if isinstance(doi, str) and doi.startswith("10.0000/"):
+            return DoiProvenance.FABRICATED
+        return value
 
 
 class ContradictionPair(BaseModel):

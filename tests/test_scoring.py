@@ -13,6 +13,8 @@ from graph import (
 from scigraph.models import (
     ClaimTuple,
     ComparisonOperator,
+    ContradictionKind,
+    EdgeRelation,
     EffectDirection,
     EvidenceSpan,
     Paper,
@@ -21,6 +23,7 @@ from scigraph.models import (
     SectionKind,
     StatisticalEvidence,
 )
+from solver import detect_contradictions
 
 
 def _make_paper_and_claim(
@@ -301,7 +304,7 @@ def test_compute_topic_consensus_uncontested_contested_and_tie() -> None:
     consensus_tuple = compute_topic_consensus(graph)
     by_topic = {(t.intervention, t.outcome): t for t in consensus_tuple}
 
-    t1 = by_topic[("omega-3", "hdl cholesterol")]
+    t1 = by_topic[("omega 3", "hdl cholesterol")]
     assert isinstance(t1, TopicConsensus)
     assert t1.supporting_claims == 2
     assert t1.contradicting_claims == 0
@@ -353,3 +356,67 @@ def test_models_are_strict_and_frozen() -> None:
             consensus_score=1.5,
             contested=False,
         )
+
+
+def test_alias_surface_forms_merge_into_one_consensus_topic() -> None:
+    # Value: protects=canonical_topic_key unification across edges, consensus,
+    # and contradictions — alias-table merges ("metformin hydrochloride" ≡
+    # "metformin", "T2DM" ≡ "type 2 diabetes") must group opposing-direction
+    # claims into ONE contested topic with a CONTRADICTS edge and a
+    # DIRECT_DIRECTION_CONFLICT; fails_when=any layer regresses to surface-form
+    # keys → two topics, no edge, no contradiction (the canonicalizer is
+    # silently bypassed); why_new=existing tests only exercise
+    # normalize-equivalent forms (case/punctuation, e.g. "omega-3"→"omega 3"),
+    # never a true alias-table merge through graph edges/consensus/solver;
+    # seam=none; no_claim=does not pin alias-table contents beyond the rules
+    # exercised here.
+    graph = ClaimGraph()
+
+    p_alias, c_alias = _make_paper_and_claim(
+        paper_id="p-alias-1",
+        doi="10.1000/alias.1",
+        claim_id="c-alias-1",
+        intervention="metformin hydrochloride",
+        condition="type 2 diabetes",
+        outcome="blood glucose",
+        direction=EffectDirection.DECREASES,
+        p_value_raw="p = 0.01",
+        p_value=0.01,
+        sample_size_raw="n = 200",
+        sample_size=200,
+    )
+    p_canon, c_canon = _make_paper_and_claim(
+        paper_id="p-canon-1",
+        doi="10.1000/canon.1",
+        claim_id="c-canon-1",
+        intervention="metformin",
+        condition="T2DM",
+        outcome="blood glucose",
+        direction=EffectDirection.INCREASES,
+        p_value_raw="p = 0.02",
+        p_value=0.02,
+        sample_size_raw="n = 150",
+        sample_size=150,
+    )
+    graph.add_verified_claim(p_alias, c_alias)
+    graph.add_verified_claim(p_canon, c_canon)
+
+    edges = graph.build_edges()
+    contradicts = [e for e in edges if e.relation == EdgeRelation.CONTRADICTS]
+    assert len(contradicts) == 1
+    assert {contradicts[0].source_claim_id, contradicts[0].target_claim_id} == {
+        "c-alias-1",
+        "c-canon-1",
+    }
+
+    consensus = compute_topic_consensus(graph)
+    assert len(consensus) == 1
+    topic = consensus[0]
+    assert topic.intervention == "metformin"
+    assert topic.outcome == "blood glucose"
+    assert topic.contested is True
+    assert topic.consensus_direction is None
+
+    contradictions = detect_contradictions(graph)
+    kinds = {pair.kind for pair in contradictions}
+    assert ContradictionKind.DIRECT_DIRECTION_CONFLICT in kinds

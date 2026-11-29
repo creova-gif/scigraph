@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from itertools import combinations
 from typing import assert_never
 
+from graph.canonicalizer import EntityCanonicalizer
 from graph.claim_graph import ClaimGraph
 from scigraph.models import (
     ContradictionKind,
@@ -87,12 +88,19 @@ def direction_to_symbolic_int(direction: EffectDirection) -> int:
 
 def check_claim_set_satisfiability(
     claims: Sequence[ScientificClaim],
+    canonicalizer: EntityCanonicalizer | None = None,
 ) -> tuple[bool, tuple[str, ...]]:
+    canon = canonicalizer or EntityCanonicalizer()
     assignments: dict[tuple[str, str, str], tuple[int, ScientificClaim]] = {}
     unsat_core: list[str] = []
 
     for claim in claims:
-        key = claim.claim_tuple.normalized_key()
+        ct = claim.claim_tuple
+        key = (
+            _normalize_entity(canon.canonicalize_text(ct.intervention, "intervention")),
+            _normalize_entity(canon.canonicalize_text(ct.condition, "condition")),
+            _normalize_entity(canon.canonicalize_text(ct.outcome, "outcome")),
+        )
         val = direction_to_symbolic_int(claim.claim_tuple.direction)
         if key not in assignments:
             assignments[key] = (val, claim)
@@ -112,7 +120,14 @@ def check_claim_set_satisfiability(
 def detect_contradictions(graph: ClaimGraph) -> tuple[ContradictionPair, ...]:
     by_io: dict[tuple[str, str], list[ScientificClaim]] = {}
     for claim in graph.claims:
-        by_io.setdefault(claim.claim_tuple.intervention_outcome_key(), []).append(claim)
+        ct = claim.claim_tuple
+        by_io.setdefault(
+            (
+                graph.canonical_topic_key(ct.intervention, "intervention"),
+                graph.canonical_topic_key(ct.outcome, "outcome"),
+            ),
+            [],
+        ).append(claim)
 
     contradictions: list[ContradictionPair] = []
     counter = 1
@@ -124,8 +139,12 @@ def detect_contradictions(graph: ClaimGraph) -> tuple[ContradictionPair, ...]:
             if val_a == val_b:
                 continue
 
-            cond_a = _normalize_entity(claim_a.claim_tuple.condition)
-            cond_b = _normalize_entity(claim_b.claim_tuple.condition)
+            cond_a = graph.canonical_topic_key(
+                claim_a.claim_tuple.condition, "condition"
+            )
+            cond_b = graph.canonical_topic_key(
+                claim_b.claim_tuple.condition, "condition"
+            )
 
             unsat: tuple[str, ...]
             if cond_a == cond_b:

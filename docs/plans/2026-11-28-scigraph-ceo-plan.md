@@ -22,6 +22,9 @@
 | D10 | Dependency policy for EXP-A/EXP-F | ADR-007 rejected external deps (zero-dep footprint); MCP SDK and LLM SDK are deps | stdlib + pydantic only | amend ADR-007 vs stdlib-only implementations | approved | D10 answer "Optional extras carve-out" — core stays stdlib-only; MCP SDK + LLM client install via `scigraph[mcp]`/`scigraph[llm]` extras; ADR-007 amended to carve this out |
 | D11 | DOI-verbatim circularity fix placement | `verifier.py:73` checks `paper.doi in paper.full_text`; connectors/tabular synthesize `full_text` ending `DOI: {doi}` (circular); `10.0000/*` DOIs fabricated into verified store; `corpus_loader.py:56` fabricates without injecting → all-claims-rejected | check passes trivially on real ingest paths | provenance-aware DOI verification + stop fabricating placeholders | approved | D11 answer "Fix in PR #1" — `doi_provenance: parsed|connector_metadata|fabricated`; verbatim check scoped to genuinely parsed text; no `10.0000/*` placeholders (marked explicitly unverified); PR-1 fix task |
 | D12 | Data-egress default for EXP-A | plan required egress policy but left the default unstated | undefined | fail-closed opt-in vs fail-open vs first-use prompt | approved | D12 answer "Fail-closed, opt-in" — egress off by default; LLM extraction requires per-workspace opt-in recorded as audit event; absent opt-in → local provider or regex path |
+| D13 | Module structure (eng review) | plan introduces ≥5 new services across ~15+ files | per-expansion modules vs consolidated service | original arrangement vs restructure | approved | D13 answer "Original arrangement" — per-expansion modules matching D9 sequenced-PR plan and extras boundary |
+
+**Approval readiness (eng review): PASS** — checked: D13 (AUQ answer "Original arrangement"); TODO-2/TODO-3 (AUQ answers "Add to TODOS.md"); every other eng-review finding is a spec amendment under approved D1–D12 scope. Regression contract carried forward exactly: D11 DOI-provenance fix + T2 claim-ID re-key + CEO S6 required test rows. No pending remedies unresolved, no deferrals unresolved.
 
 ## Pre-Review System Audit
 
@@ -201,7 +204,7 @@ LLM extraction: `paper text → provider → proposal → span resolve → tuple
 - empty provider output: falls through to regex extraction (not an error).
 - upstream fail (timeout/malformed/refusal): bounded retries → per-paper reject reason; cursor intact for resume.
 
-Watch fire: `mutation commit (ingest/adjudication/removal) → flock-held consensus diff on touched topics → flip? → hysteresis window → dispatch | digest-cap | audit event`
+Watch fire: `mutation commit (ingest/adjudication/removal) → in-lock pre-mutation snapshot → save → flock-held consensus diff on touched ∪ removed topics → flip? → hysteresis window → ingest audit event in-lock → lock release → dispatch | digest-cap | dispatch/audit event`
 - empty topic / no consensus: no fire. Watch on untouched topics: not evaluated (scoped diff).
 
 Adjudication: `signature + action + actor + [condition] → conflict check (supersession) → write record → consensus recompute → watch diff`
@@ -415,40 +418,67 @@ defect found post-merge?
 ## Implementation Tasks
 Synthesized from this review's findings. Each task derives from a specific finding above. Run with Claude Code or Codex; checkbox as you ship.
 
-- [ ] **T0 (P1, human: ~4h / CC: ~30min)** — EXP-A precondition — **Admit-rate spike**: LLM proposer + strengthened gate over ~50 real arXiv/EuropePMC abstracts, recorded fixtures; report admit rate + reject-reason histogram. If <10%, revisit StatisticalEvidence schema relaxation before EXP-A build.
+- [x] **T0 (P1, human: ~4h / CC: ~30min)** — EXP-A precondition — **Admit-rate spike**: LLM proposer + strengthened gate over ~50 real arXiv/EuropePMC abstracts, recorded fixtures; report admit rate + reject-reason histogram. If <10%, revisit StatisticalEvidence schema relaxation before EXP-A build.
   - Surfaced by: Outside voice F2/F9 — real-world admit rate ~0; spike is the cheap falsifier of the expansion thesis
   - Files: tests/fixtures/, spike script (to be determined)
   - Verify: spike report artifact with admit-rate number + histogram
-- [ ] **T1 (P1, human: ~6h / CC: ~40min)** — verifier + ingest — **D11 provenance-aware DOI verification**: `doi_provenance: parsed|connector_metadata|fabricated` on Paper; scope verbatim check to parsed text; remove/mark `10.0000/*` placeholders; decouple claim-level from DOI-level verification; fix corpus_loader inconsistency.
+- [x] **T1 (P1, human: ~6h / CC: ~40min)** — verifier + ingest — **D11 provenance-aware DOI verification**: `doi_provenance: parsed|connector_metadata|fabricated` on Paper; scope verbatim check to parsed text; remove/mark `10.0000/*` placeholders; decouple claim-level from DOI-level verification; fix corpus_loader inconsistency.
   - Surfaced by: Outside voice F1 (Critical) — circular DOI check on synthesized full_text
   - Files: src/ingest/verifier.py, connectors.py, tabular.py, corpus_loader.py, models.py, tests/
   - Verify: connector-paper claims verify via `connector_metadata` provenance; fabricated DOIs never marked verified; corpus_loader papers verify claims with `doi_unverified` flag
-- [ ] **T2 (P1, human: ~3h / CC: ~20min)** — extractor/models — **Pre-v0.1.0 claim-ID re-key** to content-hash (`paper_id + normalized tuple + ordinal`); update edge payloads, explorer, SARIF refs.
+- [x] **T2 (P1, human: ~3h / CC: ~20min)** — extractor/models — **Pre-v0.1.0 claim-ID re-key** to content-hash (`paper_id + normalized tuple + ordinal`); update edge payloads, explorer, SARIF refs.
   - Surfaced by: Outside voice F6 — positional IDs persist in PR #1 before EXP-A can re-key (migration burden)
   - Files: src/ingest/extractor.py, src/graph/, explorer, sarif emitter, tests/
   - Verify: re-extract same paper → identical claim IDs; existing tests updated
-- [ ] **T3 (P1, human: ~2h / CC: ~15min)** — docs — **ADR-009**: expansion architecture record — signature-keyed records (normalized content, never IDs), content-hash claim IDs, single canonical topic key, adjudication read-model, extras dependency policy (supersedes part of ADR-007). (Renumbered from ADR-008 — allocated to brand direction.)
+- [x] **T3 (P1, human: ~2h / CC: ~15min)** — docs — **ADR-009**: expansion architecture record — signature-keyed records (normalized content, never IDs), content-hash claim IDs, single canonical topic key, adjudication read-model, extras dependency policy (supersedes part of ADR-007). (Renumbered from ADR-008 — allocated to brand direction.)
   - Surfaced by: S10 — invariant must be written down
   - Files: docs/adr/009-*.md, docs/adr/007 (amendment note)
   - Verify: ADR committed; ADR-007 amended for extras carve-out
-- [ ] **T4 (P2, human: ~1h / CC: ~10min)** — alerts/connectors — **VERIFY rescue paths**: webhook dispatch timeout/retry/target-URL net_guard validation; connector 429/malformed-feed behavior. Close the two VERIFY registry rows.
+- [x] **T4 (P2, human: ~1h / CC: ~10min)** — alerts/connectors — **VERIFY rescue paths**: webhook dispatch timeout/retry/target-URL net_guard validation; connector 429/malformed-feed behavior. Close the two VERIFY registry rows.
   - Surfaced by: S2/S3 — unverified rescue claims
   - Files: src/scigraph/alerts.py, src/ingest/connectors.py, tests/
   - Verify: unit tests for dispatch failure + SSRF-blocked target; connector 429 test
-- [ ] **T5 (P3, human: ~2h / CC: ~15min)** — ops/docs — **Workspace backup note** + ops runbook for graph.db SPOF (audit.jsonl is replay trail; document file-backup story).
+- [x] **T5 (P3, human: ~2h / CC: ~15min)** — ops/docs — **Workspace backup note** + ops runbook for graph.db SPOF (audit.jsonl is replay trail; document file-backup story).
   - Surfaced by: S1 — single SQLite file per workspace
   - Files: docs/ (to be determined)
   - Verify: runbook section exists
-- [ ] **T6 (P2, human: ~1h / CC: ~10min)** — README — **Update "verified DOI" language** to provenance-aware semantics post-T1 (docs must not overclaim what the gate checks).
+- [x] **T6 (P2, human: ~1h / CC: ~10min)** — README — **Update "verified DOI" language** to provenance-aware semantics post-T1 (docs must not overclaim what the gate checks).
   - Surfaced by: stale-diagram audit — README overclaims under D11
   - Files: README.md
   - Verify: README matches implemented provenance model
-- [ ] **T7 (P3, human: ~30min / CC: ~5min)** — designs — **Pointer note** in `docs/designs/scigraph-scope-expansion.md` marking it Wave-3-scoped, superseded by this plan for Waves 4–7.
+- [x] **T7 (P3, human: ~30min / CC: ~5min)** — designs — **Pointer note** in `docs/designs/scigraph-scope-expansion.md` marking it Wave-3-scoped, superseded by this plan for Waves 4–7.
   - Surfaced by: stale-diagram audit
   - Files: docs/designs/scigraph-scope-expansion.md
   - Verify: header note added
 
 _No new tasks from Sections 5, 7, 9, 11 beyond the items above (their findings folded into the accepted-scope amendment lines)._
+
+**Eng-review tasks (Sections 1–4 + outside voice):**
+
+- [x] **T8 (P1, human: ~2h / CC: ~15min)** — alerts — **Full transport-rescue set**: rescue `(ValueError, OSError, http.client.HTTPException)` → `(False, status, reason)` + `dispatch_failed` audit event; move URL/DNS validation to watch-registration. Extends T4's webhook half.
+  - Surfaced by: Eng S2 finding 1 + OV1/OV2 — HTTPError-only rescue lets URLError/ValueError propagate past commit
+  - Files: src/scigraph/alerts.py, net_guard.py (validation timing), tests/test_alerts.py
+  - Verify: unit tests per transport failure class; dispatch never raises post-commit
+- [x] **T9 (P1, human: ~3h / CC: ~20min)** — canonicalizer/scoring/claim_graph — **Single canonical topic key** `_normalize_entity(canonicalize_text(text))`: unify `compute_topic_consensus` casefold + `build_edges` `_normalize_entity` + normalized-key columns on one producer; declare alias-merging deliberate; re-baseline benchmark/consensus numbers.
+  - Surfaced by: Eng red-flag 2 + OV3 — three (four) keying schemes; unification is deliberate semantic change, not refactor
+  - Files: src/graph/canonicalizer.py, scoring.py, claim_graph.py, tests/test_scoring.py, benchmark fixtures
+  - Verify: all grouping reads consume stored canonical key; re-baselined numbers recorded in ADR-009
+- [x] **T10 (P1, human: ~4h / CC: ~25min)** — workspace/diff — **EXP-B diff plumbing**: in-lock pre-mutation snapshot (claims-dict ref copy or per-touched-topic signature set); touched ∪ removed-topic scoping; ingest audit event stays in-lock; only dispatch + `dispatch_failed` post-lock.
+  - Surfaced by: Eng S1 pick + OV4/OV5 — baseline + removal coverage were unspecified
+  - Files: src/scigraph/workspace.py, diff.py (signature fn moves to adjudication store when it lands), new watch module, tests/test_workspace.py
+  - Verify: concurrent-ingest ordering test; removal-only flip fires; no post-commit raise
+- [x] **T11 (P1, human: ~2h / CC: ~15min)** — store — **Schema versioning + papers-projection load**: `PRAGMA user_version` constant + additive-migration rule for normalized-key columns; claims/edges projection that skips `papers.payload_json` (handle `from_dict` paper-ref constraint via stub or dedicated loader).
+  - Surfaced by: Eng S4 findings 1–2 + OV6 — CREATE-IF-NOT-EXISTS has no migration path; full_text hydration dominates memory
+  - Files: src/graph/store.py, claim_graph.py, tests/test_graph_store.py
+  - Verify: old-DB migration test; projection load skips full_text
+- [x] **T12 (P2, human: ~2h / CC: ~15min)** — workspace/server/cli — **`ingest_papers` returns reports+summary**, not full ClaimGraph; migrate `server.py:855` + cli_handlers callers; keeps bounded-ingest honest.
+  - Surfaced by: OV7 — return contract forces O(corpus) hydration
+  - Files: src/scigraph/workspace.py, server.py, cli_handlers.py, tests/
+  - Verify: callers compile+pass on summary; no full-graph hydration on ingest path
+- [x] **T13 (P2, human: ~1h / CC: ~10min)** — workspace models — **Audit schema evolution**: `WorkspaceAction` literals `watch_fire`/`watch_suppress`/`adjudicate`/`needs_review`; `AuditEvent` optional `actor`/`idempotency_key` with defaults (extra=forbid); note old binaries can't read new-literal events.
+  - Surfaced by: Eng red-flag 3 + OV9 — hand-synced Literal list + forward-compat
+  - Files: src/scigraph/workspace.py, tests/test_workspace.py
+  - Verify: old fixtures still parse; new fields default-clean round-trip
 
 PLAN_REALITY: 7/7 rows verified (6 pass, 1 finding: pr-count); unverified=0; benchmark re-measured this session
 
@@ -641,18 +671,55 @@ Codex unusable (`MODEL_UNUSABLE gpt-6.2-astra`, same as CEO review) → bounded 
 
 Sections 1–4 + Outside Voice result: 0 new user decisions — all findings resolved as spec amendments under approved scope (OV3's alias-merging is declared deliberate within the approved "canonical topic identity" intent; the re-baseline is recorded, not a scope change). Pending remedies R1 (diff-in-lock), R2 (claim-ID re-key), R3 (bound EXP-C) now fully specified: +dispatch-outside-lock, +transport-rescue-set, +canonical-key pipeline `_normalize_entity∘canonicalize_text`, +touched∪removed scoping, +pre-mutation snapshot baseline, +papers-projection load, +user_version migration, +reports-summary return, +baseline-at-registration, +idempotency keys, +POSIX-only note.
 
+## Eng Review — Required Outputs appendix
 
+**What already exists (eng addendum):** rescue-set precedent `cli_handlers.py:848-853` (`(ValueError, OSError, http.client.HTTPException)` — adopt, don't reinvent); four entity-key variants exist — `canonicalize_text`, `_normalize_lookup_key` (canonicalizer.py:14-16), `_normalize_entity` (claim_graph.py), `casefold` (scoring.py) — consolidate, don't add a fifth; `fcntl.flock` serialization (`workspace.py:48-56`) already provides the critical section; WAL + synchronous=NORMAL already set (`store.py:76-77`).
+
+**Worktree parallelization:** modules are mostly shared (store/workspace/scoring), so the sequenced-PR order stands; one parallel lane exists:
+
+| Step | Modules touched | Depends on |
+|------|----------------|------------|
+| PR-1 fixes (T1, T2, T8) | ingest/verifier, connectors, corpus_loader, models, alerts | — |
+| EXP-C (T9, T11, T12) | graph/canonicalizer, graph/store, graph/scoring, workspace | PR-1 re-key |
+| EXP-A (T0 spike → provider) | ingest/extractor, pyproject extras | spike + PR-1 gate |
+| EXP-B (T10, T13) | workspace, diff, alerts, new watch module | EXP-C |
+| EXP-D | new adjudication module, explorer, security | EXP-B |
+| EXP-F | new mcp_server leaf, pyproject extras | — (independent leaf) |
+
+**Parallel lanes:** Lane A: PR-1 → EXP-C → EXP-A → EXP-B → EXP-D (shared graph/workspace modules — sequential). Lane B: EXP-F (independent leaf over `SciGraphApp`, own extra) can run alongside Lane A after PR-1. **Conflict flags:** `workspace.py` touched by T10/T12/T13 — sequence within Lane A; `scoring.py` touched by T9 then EXP-E — sequence.
+
+**Failure modes (eng addendum):** post-commit webhook raise → covered by T8 rescue spec + `dispatch_failed` event (was a would-be-silent-critical gap, now specified); removal-only flip missed → covered by OV4 scoping; snapshot memory O(N) refs — bounded, acceptable; DNS-TOCTOU residual → threat-model note; flock stall → bounded by spec. Critical gaps: 0.
+
+**Suppressed findings:** none — all findings surfaced and dispositioned.
+
+## Eng Review — Completion Summary (prepared)
+
+- Step 0: Scope Challenge — scope accepted as-is (MODE: FULL_REVIEW)
+- Reality rows: 7/7 applicable rows emitted (`PLAN_REALITY` line), 0 unverified premises
+- Architecture Review: 6 findings (design-twice recorded: Shape A in-lock diff chosen over queue-based B)
+- Code Quality Review: 5 findings (1 HIGH confirmed defect — transport rescue)
+- Test Review: diagram produced, 12 gap rows + 3 CRITICAL regression rows + 1 eval row; artifact written
+- Performance Review: 5 findings (2 warnings — DELETE-all rewrite, full_text hydration)
+- Outside voice: in-host fallback completed (codex MODEL_UNUSABLE, external unavailable) — 13 findings, 13 accepted
+- TODOS.md updates: 2 items proposed, 2 accepted (TODO-2, TODO-3)
+- Failure modes: 0 critical gaps
+- Unresolved decisions: 0 in this review
+- Parallelization: 2 lanes (Lane A sequential chain, Lane B = EXP-F independent)
+- Implementation tasks: T8–T13 added (6 eng tasks)
+- Lake Score: N/A (Y=0 — no Completeness-scored option comparisons this review)
+
+## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 1 | CLEAR | 6 proposals, 6 accepted, 0 deferred |
-| Outside Review | codex exec (auto) → in-host fallback | Independent 2nd opinion | 1 | unavailable (external) | 11 findings; 11 resolved; 0 unresolved (native fallback) |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 0 | — | not run |
+| Outside Review | codex exec (auto) → in-host fallback | Independent 2nd opinion | 2 | unavailable (external) | 24 findings total; 24 resolved; 0 unresolved (native fallback ×2) |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 1 | CLEAR | 29 issues, 0 critical gaps |
 | Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | not run |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | — | not run |
 
-- **OUTSIDE COVERAGE:** codex provider=gpt-6.2-astra, phase=plan-review, MODEL_UNUSABLE — no completed external review; native in-host fallback completed (does not establish outside coverage); 11 findings integrated, all resolved (D11/D12 decisions + spec amendments + tasks).
-- **CROSS-MODEL:** n/a — external reviewer did not complete; native fallback supplies no cross-model agreement.
-- **VERDICT:** CLEAN — SCOPE EXPANSION mode, 6/6 expansions accepted with required-behavior corrections, 12 decisions approved, 0 unresolved, 0 critical gaps. Outside coverage missing (provider failure) — recorded, non-blocking.
+- **OUTSIDE COVERAGE:** codex provider=gpt-6.2-astra, phase=plan-review ×2 (CEO + Eng), MODEL_UNUSABLE — no completed external review; native in-host fallbacks completed both phases (do not establish outside coverage): CEO 11 findings + Eng 13 findings integrated, all resolved.
+- **CROSS-MODEL:** n/a — external reviewer did not complete either phase; native fallbacks supply no cross-model agreement.
+- **VERDICT:** CEO + ENG CLEARED — ready to implement. Eng review: 29 findings across Scope Challenge, Sections 1–4 and outside voice, all resolved as spec amendments or decisions (D13 structure, TODO-2/3), 0 unresolved, 0 critical gaps. Outside coverage missing (provider failure) — recorded, non-blocking.
 
 NO UNRESOLVED DECISIONS

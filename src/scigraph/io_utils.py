@@ -37,7 +37,7 @@ def atomic_write_text(
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp_name, output_path)
-    except OSError:
+    except BaseException:
         if tmp_name is not None and os.path.exists(tmp_name):
             os.unlink(tmp_name)
         raise

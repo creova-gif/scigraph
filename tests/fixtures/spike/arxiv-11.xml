@@ -1,0 +1,141 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/CyzLswbCdXghyT7sTGyK6z/RxYw</id>
+  <title>arXiv Query: search_query=all:gene OR all:expression&amp;id_list=&amp;start=0&amp;max_results=5</title>
+  <updated>2026-11-28T23:26:04Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=all:gene+OR+all:expression&amp;start=0&amp;max_results=5&amp;id_list=" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>5</opensearch:itemsPerPage>
+  <opensearch:totalResults>140788</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/1602.01876v1</id>
+    <title>Primer on the Gene Ontology</title>
+    <updated>2016-02-04T22:55:46Z</updated>
+    <link href="https://arxiv.org/abs/1602.01876v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/1602.01876v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>The Gene Ontology (GO) project is the largest resource for cataloguing gene function. The combination of solid conceptual underpinnings and a practical set of features have made the GO a widely adopted resource in the research community and an essential resource for data analysis. In this chapter, we provide a concise primer for all users of the GO. We briefly introduce the structure of the ontology and explain how to interpret annotations associated with the GO.</summary>
+    <category term="q-bio.GN" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2016-02-04T22:55:46Z</published>
+    <arxiv:comment>to appear in forthcoming book "The Gene Ontology Handbook" (Springer Humana)</arxiv:comment>
+    <arxiv:primary_category term="q-bio.GN"/>
+    <arxiv:journal_ref>The Gene Ontology Handbook (Springer, New York), 25-37 (2016)</arxiv:journal_ref>
+    <author>
+      <name>Pascale Gaudet</name>
+    </author>
+    <author>
+      <name>Nives Škunca</name>
+    </author>
+    <author>
+      <name>James C. Hu</name>
+    </author>
+    <author>
+      <name>Christophe Dessimoz</name>
+    </author>
+    <arxiv:doi>10.1007/978-1-4939-3743-1_3</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1007/978-1-4939-3743-1_3" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/1602.01875v1</id>
+    <title>Gene Ontology: Pitfalls, Biases, Remedies</title>
+    <updated>2016-02-04T22:53:37Z</updated>
+    <link href="https://arxiv.org/abs/1602.01875v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/1602.01875v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>The Gene Ontology (GO) is a formidable resource but there are several considerations about it that are essential to understand the data and interpret it correctly. The GO is sufficiently simple that it can be used without deep understanding of its structure or how it is developed, which is both a strength and a weakness. In this chapter, we discuss some common misinterpretations of the ontology and the annotations. A better understanding of the pitfalls and the biases in the GO should help users make the most of this very rich resource. We also review some of the misconceptions and misleading assumptions commonly made about GO, including the effect of data incompleteness, the importance of annotation qualifiers, and the transitivity or lack thereof associated with different ontology relations. We also discuss several biases that can confound aggregate analyses such as gene enrichment analyses. For each of these pitfalls and biases, we suggest remedies and best practices.</summary>
+    <category term="q-bio.GN" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2016-02-04T22:53:37Z</published>
+    <arxiv:comment>to appear in forthcoming book "The Gene Ontology Handbook" (Springer Humana)</arxiv:comment>
+    <arxiv:primary_category term="q-bio.GN"/>
+    <arxiv:journal_ref>The Gene Ontology Handbook (Springer, New York), 189-205 (2016)</arxiv:journal_ref>
+    <author>
+      <name>Pascale Gaudet</name>
+    </author>
+    <author>
+      <name>Christophe Dessimoz</name>
+    </author>
+    <arxiv:doi>10.1007/978-1-4939-3743-1_14</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1007/978-1-4939-3743-1_14" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/1408.0247v2</id>
+    <title>Revised Annotations, Sex-Biased Expression, and Lineage-Specific Genes in the Drosophila melanogaster group</title>
+    <updated>2014-10-01T22:24:31Z</updated>
+    <link href="https://arxiv.org/abs/1408.0247v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/1408.0247v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Here, we provide revised gene models for D. ananassae, D. yakuba, and D. simulans, which include UTRs and empirically verified intron-exon boundaries, as well as ortholog groups identified using a fuzzy reciprocal-best-hit blast comparison. Using these revised annotations, we perform differential expression testing using the cufflinks suite to provide a broad overview of differential expression between reproductive tissues and the carcass. We identify thousands of genes that are differentially expressed across tissues in D. yakuba and D. simulans, with roughly 60% agreement in expression patterns of orthologs in D. yakuba and D. simulans. We identify several cases of putative polycistronic transcripts, pointing to a combination of transcriptional read-through in the genome as well as putative gene fusion and fission events across taxa. We furthermore identify hundreds of lineage specific genes in each species with no blast hits among transcripts of any other Drosophila species, which are candidates for neofunctionalized proteins and a potential source of genetic novelty.</summary>
+    <category term="q-bio.GN" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2014-08-01T17:59:53Z</published>
+    <arxiv:comment>Revised manuscript, also available online preprint at G3: Genes, Genomes, Genetics. Gene models, ortholog calls, and tissue specific expression results are available at http://github.com/ThorntonLab/GFF or the UCSC browser on the Thornton Lab public track hub at http://genome.ucsc.edu</arxiv:comment>
+    <arxiv:primary_category term="q-bio.GN"/>
+    <author>
+      <name>Rebekah L. Rogers</name>
+    </author>
+    <author>
+      <name>Ling Shao</name>
+    </author>
+    <author>
+      <name>Jaleal S. Sanjak</name>
+    </author>
+    <author>
+      <name>Peter Andolfatto</name>
+    </author>
+    <author>
+      <name>Kevin R. Thornton</name>
+    </author>
+    <arxiv:doi>10.1534/g3.114.013532</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1534/g3.114.013532" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/1705.10922v2</id>
+    <title>Network-based identification of disease genes in expression data: the GeneSurrounder method</title>
+    <updated>2019-01-09T23:08:36Z</updated>
+    <link href="https://arxiv.org/abs/1705.10922v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/1705.10922v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>The advent of high--throughput transcription profiling technologies has enabled identification of genes and pathways associated with disease, providing new avenues for precision medicine. A key challenge is to analyze this data in the context of the regulatory networks and pathways that control cellular processes, while still obtaining insights that can be used to design new diagnostic and therapeutic interventions. While classical differential expression analysis provides specific and hence targetable gene-level insights, it does not include any systems-level information. On the other hand, pathway analyses integrate systems-level information with expression data, but are often limited in their ability to indicate specific molecular targets. We introduce GeneSurrounder, an analysis method that takes into account the complex structure of interaction networks to identify specific genes that disrupt pathway activity in a disease-specific manner. GeneSurrounder integrates transcriptomic data and pathway network information in a novel two-step procedure to detect genes that (i) appear to influence the expression of other genes local to it in the network and (ii) are part of a subnetwork of differentially expressed genes. Combined, this evidence can be used to pinpoint specific genes that have a mechanistic role in the phenotype of interest. Applying GeneSurrounder to three distinct ovarian cancer studies using a global KEGG network, we show that our method is able to identify biologically relevant genes and genes missed by single-gene association tests, integrate pathway and expression data, and yield more consistent results across multiple studies of the same phenotype than competing methods.</summary>
+    <category term="q-bio.QM" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="q-bio.GN" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="q-bio.MN" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="stat.AP" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="stat.CO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2017-05-31T02:40:18Z</published>
+    <arxiv:comment>We have extended the application and evaluation of our GeneSurrounder method to a second disease (gene expression data from bladder cancer) and added additional analyses of GeneSurrounder's ability to identify known cancer-associated genes</arxiv:comment>
+    <arxiv:primary_category term="q-bio.QM"/>
+    <author>
+      <name>Sahil D. Shah</name>
+    </author>
+    <author>
+      <name>Rosemary Braun</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/1303.0216v2</id>
+    <title>Extensive divergence of transcription factor binding in Drosophila embryos with highly conserved gene expression</title>
+    <updated>2013-09-20T10:13:52Z</updated>
+    <link href="https://arxiv.org/abs/1303.0216v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/1303.0216v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Extensive divergence of transcription factor binding in Drosophila embryos with highly conserved gene expression</summary>
+    <category term="q-bio.GN" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2013-03-01T16:41:46Z</published>
+    <arxiv:comment>7 figures, 20 supplementary figures, 6 supplementary tables Paris M, Kaplan T, Li XY, Villalta JE, Lott SE, et al. (2013) Extensive Divergence of Transcription Factor Binding in Drosophila Embryos with Highly Conserved Gene Expression. PLoS Genet 9(9): e1003748. doi:10.1371/journal.pgen.1003748</arxiv:comment>
+    <arxiv:primary_category term="q-bio.GN"/>
+    <author>
+      <name>Mathilde Paris</name>
+    </author>
+    <author>
+      <name>Tommy Kaplan</name>
+    </author>
+    <author>
+      <name>Xiao Yong Li</name>
+    </author>
+    <author>
+      <name>Jacqueline E. Villalta</name>
+    </author>
+    <author>
+      <name>Susan E. Lott</name>
+    </author>
+    <author>
+      <name>Michael B. Eisen</name>
+    </author>
+    <arxiv:doi>10.1371/journal.pgen.1003748</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1371/journal.pgen.1003748" title="doi"/>
+  </entry>
+</feed>

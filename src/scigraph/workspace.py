@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import fcntl
+import http.client
 import os
 import re
 import uuid
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,11 +19,33 @@ from ingest.extractor import extract_claims_from_paper
 from ingest.verifier import verify_paper_claims
 from scigraph.io_utils import atomic_write_text
 from scigraph.models import Paper, PaperVerificationReport
+from scigraph.watch import (
+    ConsensusFlip,
+    run_watch_diff,
+    snapshot_topic_consensus,
+    touched_topics_for_batch,
+    touched_topics_for_paper,
+)
 
 if TYPE_CHECKING:
     from scigraph.provenance import ProvenanceManifest
 
-WorkspaceAction = Literal["ingest", "verify", "query", "export", "remove", "contradiction_scan"]
+# Note: adding literals is a schema evolution — rows carrying a new literal are
+# unreadable by older binaries; deployments must roll code before emitters land.
+WorkspaceAction = Literal[
+    "init",
+    "ingest",
+    "verify",
+    "query",
+    "export",
+    "remove",
+    "contradiction_scan",
+    "watch_fire",
+    "watch_suppress",
+    "dispatch_failed",
+    "adjudicate",
+    "needs_review",
+]
 AuditStatus = Literal["ok", "rejected", "error"]
 
 _SLUG_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}$")
@@ -91,6 +114,8 @@ class AuditEvent(BaseModel):
     claim_count: int = Field(ge=0)
     status: AuditStatus
     detail: str
+    actor: str | None = None
+    idempotency_key: str | None = None
 
     @field_validator("org_id")
     @classmethod
@@ -101,6 +126,27 @@ class AuditEvent(BaseModel):
     @classmethod
     def _validate_workspace_id(cls, value: str) -> str:
         return _validate_slug(value, "workspace_id")
+
+
+class IngestSummary(BaseModel):
+    """Result of an ingest batch: per-paper verification reports plus
+    workspace totals and the consensus flips the batch produced.
+
+    Deliberately not a ``ClaimGraph`` — the ingest contract must not force
+    O(corpus) graph hydration on callers that only need the batch outcome.
+    Callers that need the mutated graph load it explicitly via ``load_graph``.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    papers_submitted: int = Field(ge=0)
+    verified_claim_count: int = Field(ge=0)
+    rejected_claim_count: int = Field(ge=0)
+    total_papers: int = Field(ge=0)
+    total_claims: int = Field(ge=0)
+    total_edges: int = Field(ge=0)
+    consensus_flips: tuple[ConsensusFlip, ...] = ()
+    reports: tuple[PaperVerificationReport, ...]
 
 
 class WorkspaceManager:
@@ -149,7 +195,7 @@ class WorkspaceManager:
         self.record_event(
             org_id=org_id,
             workspace_id=workspace_id,
-            action="verify",
+            action="init",
             paper_count=0,
             claim_count=0,
             status="ok",
@@ -202,8 +248,15 @@ class WorkspaceManager:
         org_id: str,
         workspace_id: str,
         papers: Sequence[Paper],
-    ) -> tuple[ClaimGraph, list[PaperVerificationReport]]:
-        """Extract, verify, and persist papers and claims into the workspace graph."""
+        *,
+        on_consensus_flips: Callable[[tuple[ConsensusFlip, ...]], None] | None = None,
+    ) -> IngestSummary:
+        """Extract, verify, and persist papers and claims into the workspace graph.
+
+        ``on_consensus_flips`` is the post-lock dispatch seam: consensus flips on
+        topics touched by this batch are computed inside the workspace lock but
+        only dispatched after it is released (never inside ``_workspace_lock``).
+        """
         self.get_workspace(org_id, workspace_id)
         ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
 
@@ -220,16 +273,31 @@ class WorkspaceManager:
             verified_count += len(report.verified_claims)
             rejected_count += len(report.rejected_claim_ids)
 
+        flips: tuple[ConsensusFlip, ...] = ()
         with _workspace_lock(ws_dir):
             store = GraphSQLiteStore(ws_dir / "graph.db")
             graph = store.load_graph()
 
+            touched = touched_topics_for_batch(graph, verified_entries)
+            before = snapshot_topic_consensus(graph, touched)
+
             for paper, report in verified_entries:
-                if report.doi_verified:
+                if report.provenance_verified or report.verified_claims:
                     graph.replace_paper_claims(paper, report.verified_claims)
 
             graph.build_edges()
             store.save_graph(graph)
+            flips = run_watch_diff(graph, before, touched)
+            summary = IngestSummary(
+                papers_submitted=len(papers),
+                verified_claim_count=verified_count,
+                rejected_claim_count=rejected_count,
+                total_papers=len(graph.papers),
+                total_claims=len(graph.claims),
+                total_edges=len(graph.edges),
+                consensus_flips=flips,
+                reports=tuple(reports),
+            )
 
             status: AuditStatus = (
                 "rejected" if (rejected_count > 0 and verified_count == 0) else "ok"
@@ -246,7 +314,15 @@ class WorkspaceManager:
                     f"{verified_count} verified claim(s), {rejected_count} rejected claim(s)"
                 ),
             )
-        return graph, reports
+        self._dispatch_consensus_flips(
+            org_id,
+            workspace_id,
+            flips,
+            on_consensus_flips,
+            paper_count=len(papers),
+            claim_count=verified_count,
+        )
+        return summary
 
     def load_graph(self, org_id: str, workspace_id: str) -> ClaimGraph:
         """Load the ClaimGraph persisted in the workspace's SQLite store."""
@@ -255,16 +331,27 @@ class WorkspaceManager:
         store = GraphSQLiteStore(ws_dir / "graph.db")
         return store.load_graph()
 
-    def remove_paper(self, org_id: str, workspace_id: str, paper_id: str) -> int:
+    def remove_paper(
+        self,
+        org_id: str,
+        workspace_id: str,
+        paper_id: str,
+        *,
+        on_consensus_flips: Callable[[tuple[ConsensusFlip, ...]], None] | None = None,
+    ) -> int:
         """Remove a paper and its claims from the workspace graph and record an audit event."""
         self.get_workspace(org_id, workspace_id)
         ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
 
+        flips: tuple[ConsensusFlip, ...] = ()
         with _workspace_lock(ws_dir):
             store = GraphSQLiteStore(ws_dir / "graph.db")
             graph = store.load_graph()
+            touched = touched_topics_for_paper(graph, paper_id)
+            before = snapshot_topic_consensus(graph, touched)
             removed_claims = graph.remove_paper(paper_id)
             store.save_graph(graph)
+            flips = run_watch_diff(graph, before, touched)
             self.record_event(
                 org_id=org_id,
                 workspace_id=workspace_id,
@@ -274,7 +361,43 @@ class WorkspaceManager:
                 status="ok",
                 detail=f"Removed paper '{paper_id}' ({removed_claims} claim(s))",
             )
+        self._dispatch_consensus_flips(
+            org_id,
+            workspace_id,
+            flips,
+            on_consensus_flips,
+            paper_count=1,
+            claim_count=removed_claims,
+        )
         return removed_claims
+
+    def _dispatch_consensus_flips(
+        self,
+        org_id: str,
+        workspace_id: str,
+        flips: tuple[ConsensusFlip, ...],
+        dispatcher: Callable[[tuple[ConsensusFlip, ...]], None] | None,
+        *,
+        paper_count: int,
+        claim_count: int,
+    ) -> None:
+        """Post-lock dispatch seam: runs only after the workspace lock is
+        released and never raises across the commit boundary — dispatch
+        failures are recorded as ``dispatch_failed`` audit events."""
+        if not flips or dispatcher is None:
+            return
+        try:
+            dispatcher(flips)
+        except (ValueError, OSError, http.client.HTTPException) as exc:
+            self.record_event(
+                org_id=org_id,
+                workspace_id=workspace_id,
+                action="dispatch_failed",
+                paper_count=paper_count,
+                claim_count=claim_count,
+                status="error",
+                detail=f"Consensus-flip dispatch failed: {exc}",
+            )
 
     def record_event(
         self,
@@ -355,6 +478,13 @@ class WorkspaceManager:
         resolved_ws = ws_dir.resolve()
         if resolved_out.is_relative_to(resolved_ws):
             raise ValueError("Export output_dir must not be inside the source workspace directory")
+        resolved_root = self.root_dir.resolve()
+        if resolved_out.is_relative_to(resolved_root):
+            rel = resolved_out.relative_to(resolved_root)
+            if len(rel.parts) >= 2:
+                raise ValueError(
+                    "Export output_dir must not be inside another workspace directory"
+                )
 
         with _workspace_lock(ws_dir):
             config = self.get_workspace(org_id, workspace_id)

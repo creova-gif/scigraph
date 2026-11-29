@@ -143,7 +143,7 @@ def export_sarif_v210(
 
     for report in reports:
         claims_by_id = {c.claim_id: c for c in report.verified_claims}
-        if not report.doi_verified:
+        if not report.provenance_verified:
             results.append(
                 {
                     "ruleId": "SCIGRAPH-VERIFY-001",

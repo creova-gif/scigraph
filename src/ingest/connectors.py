@@ -5,7 +5,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 
-from scigraph.models import DOI_PATTERN, Paper, PaperSection, SectionKind
+from scigraph.models import DOI_PATTERN, DoiProvenance, Paper, PaperSection, SectionKind
 from scigraph.net_guard import (
     NoRedirectHandler,
     assert_public_dns_resolution,
@@ -35,7 +35,9 @@ def default_https_fetcher(url: str, timeout: float = 15.0) -> bytes:
         raise ValueError("URL must include a non-empty hostname")
     assert_public_dns_resolution(hostname)
 
-    opener = urllib.request.build_opener(NoRedirectHandler)
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), NoRedirectHandler
+    )
     with opener.open(validated_url, timeout=timeout) as response:
         data = response.read(MAX_RESPONSE_BYTES + 1)
     if not isinstance(data, bytes):
@@ -85,10 +87,11 @@ def _build_abstract_paper(
         start_char=0,
         end_char=len(abstract),
     )
-    full_text = f"{abstract}\n\nTitle: {title}\nDOI: {doi}"
+    full_text = f"{abstract}\n\nTitle: {title}"
     return Paper(
         paper_id=paper_id,
         doi=doi,
+        doi_provenance=DoiProvenance.CONNECTOR_METADATA,
         title=title,
         authors=authors,
         publication_year=publication_year,

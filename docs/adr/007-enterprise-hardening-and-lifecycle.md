@@ -2,6 +2,9 @@
 
 - **Status:** Accepted
 - **Owner:** Justin Mafie
+- **Amended by:** ADR-009 — the zero-external-dependency rule now carries an
+  optional-extras carve-out (`scigraph[mcp]` / `scigraph[llm]`); the core
+  package stays stdlib-only.
 
 ## Context
 

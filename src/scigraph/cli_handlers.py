@@ -2,6 +2,7 @@
 
 import argparse
 import http.client
+import ipaddress
 import json
 import sqlite3
 import sys
@@ -156,12 +157,13 @@ def _ingest_papers_into_graph(
     graph = ClaimGraph()
     reports: list[PaperVerificationReport] = []
     for paper in papers:
-        graph.add_paper(paper)
         claims = extract_claims_from_paper(paper)
         report = verify_paper_claims(paper, claims)
         reports.append(report)
-        for verified_claim in report.verified_claims:
-            graph.add_verified_claim(paper, verified_claim)
+        if report.provenance_verified or report.verified_claims:
+            graph.add_paper(paper)
+            for verified_claim in report.verified_claims:
+                graph.add_verified_claim(paper, verified_claim)
     graph.build_edges()
     return graph, reports
 
@@ -198,10 +200,10 @@ def _cmd_verify(paper_id: str | None, input_path: str | None = None) -> int:
             except (ValueError, OSError) as exc:
                 sys.stderr.write(f"Failed to verify paper '{paper.paper_id}': {exc}\n")
                 return 2
-            if not report.doi_verified or report.rejected_claim_ids:
+            if not report.provenance_verified or report.rejected_claim_ids:
                 all_ok = False
             sys.stdout.write(
-                f"{report.paper_id}: doi_verified={report.doi_verified} "
+                f"{report.paper_id}: provenance_verified={report.provenance_verified} "
                 f"verified={len(report.verified_claims)} "
                 f"rejected={len(report.rejected_claim_ids)}\n"
             )
@@ -226,10 +228,10 @@ def _cmd_verify(paper_id: str | None, input_path: str | None = None) -> int:
         except (ValueError, OSError) as exc:
             sys.stderr.write(f"Failed to verify paper '{spec.paper_id}': {exc}\n")
             return 2
-        if not report.doi_verified or report.rejected_claim_ids:
+        if not report.provenance_verified or report.rejected_claim_ids:
             all_ok = False
         sys.stdout.write(
-            f"{report.paper_id}: doi_verified={report.doi_verified} "
+            f"{report.paper_id}: provenance_verified={report.provenance_verified} "
             f"verified={len(report.verified_claims)} rejected={len(report.rejected_claim_ids)}\n"
         )
     return 0 if all_ok else 1
@@ -281,7 +283,7 @@ def _cmd_report(
         sys.stdout.write(rendered)
 
     has_verify_failure = any(
-        (not r.doi_verified) or bool(r.rejected_claim_ids) for r in reports
+        (not r.provenance_verified) or bool(r.rejected_claim_ids) for r in reports
     )
     if has_verify_failure or (fail_on_contradictions and len(contradictions) > 0):
         return 1
@@ -373,9 +375,19 @@ def _cmd_query(
     return 0
 
 
+def _is_loopback_host(host: str) -> bool:
+    normalized = host.strip().lower().strip("[]")
+    if normalized in {"localhost", "localhost."}:
+        return True
+    try:
+        return ipaddress.ip_address(normalized).is_loopback
+    except ValueError:
+        return False
+
+
 def _cmd_serve(
-    host: str,
-    port: int,
+    host: str | None,
+    port: int | None,
     store: str | None,
     tokens: str | None = None,
     rate_limit: int | None = None,
@@ -386,6 +398,15 @@ def _cmd_serve(
 ) -> int:
     try:
         cfg = load_scigraph_config()
+        resolved_host = cfg.server_host if host is None else host
+        resolved_port = cfg.server_port if port is None else port
+        if tokens is None and not _is_loopback_host(resolved_host):
+            sys.stderr.write(
+                "Failed to start server: refusing to bind non-loopback host "
+                f"'{resolved_host}' without --tokens (all routes would be "
+                "unauthenticated; see SECURITY.md).\n"
+            )
+            return 2
         if store is not None and workspace_root is not None:
             sys.stderr.write(
                 "Failed to start server: --store and --workspace-root cannot be used together.\n"
@@ -419,8 +440,8 @@ def _cmd_serve(
             and resolved_workspace_root is None
         ):
             _resolve_cli_attr("run_server", run_server)(
-                host=host,
-                port=port,
+                host=resolved_host,
+                port=resolved_port,
                 store_path=Path(resolved_store) if resolved_store else None,
             )
             return 0
@@ -457,7 +478,9 @@ def _cmd_serve(
             org_id=resolved_org,
             workspace_id=workspace,
         )
-        server = _resolve_cli_attr("create_http_server", create_http_server)(host, port, app)
+        server = _resolve_cli_attr("create_http_server", create_http_server)(
+            resolved_host, resolved_port, app
+        )
         try:
             server.serve_forever()
         except KeyboardInterrupt:
@@ -582,28 +605,27 @@ def _cmd_workspace(args: argparse.Namespace) -> int:
 
         if action == "ingest":
             papers = load_papers_from_path(Path(str(args.input)))
-            graph, reports = manager.ingest_papers(
+            ingest = manager.ingest_papers(
                 org_id=org_id,
                 workspace_id=workspace_id,
                 papers=papers,
             )
-            verified_claims = sum(len(r.verified_claims) for r in reports)
-            rejected_claims = sum(len(r.rejected_claim_ids) for r in reports)
             if as_json:
                 summary = {
                     "org_id": org_id,
                     "workspace_id": workspace_id,
-                    "papers": len(papers),
-                    "total_graph_papers": len(graph.papers),
-                    "verified_claims": verified_claims,
-                    "rejected_claims": rejected_claims,
-                    "total_graph_claims": len(graph.claims),
+                    "papers": ingest.papers_submitted,
+                    "total_graph_papers": ingest.total_papers,
+                    "verified_claims": ingest.verified_claim_count,
+                    "rejected_claims": ingest.rejected_claim_count,
+                    "total_graph_claims": ingest.total_claims,
                 }
                 sys.stdout.write(json.dumps(summary, sort_keys=True, indent=2) + "\n")
             else:
                 sys.stdout.write(
-                    f"Workspace {org_id}/{workspace_id}: ingested papers={len(papers)} "
-                    f"verified_claims={verified_claims} rejected_claims={rejected_claims}\n"
+                    f"Workspace {org_id}/{workspace_id}: ingested papers={ingest.papers_submitted} "
+                    f"verified_claims={ingest.verified_claim_count} "
+                    f"rejected_claims={ingest.rejected_claim_count}\n"
                 )
             return 0
 
@@ -850,6 +872,10 @@ def _cmd_alert(store: str, webhook_url: str | None, as_json: bool) -> int:
             return 2
         except (OSError, http.client.HTTPException) as exc:
             sys.stderr.write(f"Alert webhook failed: {exc}\n")
+            return 2
+
+        if status == 0:
+            sys.stderr.write(f"Alert {message}\n")
             return 2
 
         if as_json:

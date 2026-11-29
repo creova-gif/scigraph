@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from graph.claim_graph import ClaimGraph
 from scigraph.models import ScientificClaim
+
+if TYPE_CHECKING:
+    from graph.claim_graph import ClaimGraph
 
 EntityCategory = Literal["intervention", "outcome", "condition"]
 

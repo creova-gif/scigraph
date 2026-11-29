@@ -1,5 +1,6 @@
 import argparse
 from collections.abc import Sequence
+from typing import get_args
 
 from ingest.connectors import (  # noqa: F401 - re-exported for test monkeypatching
     fetch_arxiv_papers,
@@ -44,6 +45,7 @@ from scigraph.server import (  # noqa: F401 - re-exported for test monkeypatchin
     create_http_server,
     run_server,
 )
+from scigraph.workspace import WorkspaceAction
 
 _PIPELINE_FORMATS: tuple[OutputFormat, ...] = (
     "markdown",
@@ -142,8 +144,19 @@ def build_parser() -> argparse.ArgumentParser:
     query_p.add_argument("--json", action="store_true", help="Emit matching claims as JSON.")
 
     serve_p = sub.add_parser("serve", help="Start the local SciGraph HTTP/REST API server.")
-    serve_p.add_argument("--host", type=str, default="127.0.0.1", help="Bind host address.")
-    serve_p.add_argument("--port", type=int, default=8765, help="Bind port number.")
+    serve_p.add_argument(
+        "--host",
+        type=str,
+        default=None,
+        help="Bind host address (default: server_host in config, else 127.0.0.1). "
+        "Non-loopback binds require --tokens.",
+    )
+    serve_p.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="Bind port number (default: server_port in config, else 8765).",
+    )
     serve_p.add_argument(
         "--store",
         type=str,
@@ -268,7 +281,7 @@ def build_parser() -> argparse.ArgumentParser:
     ws_audit.add_argument("--workspace", type=str, required=True, help="Workspace ID slug.")
     ws_audit.add_argument(
         "--action",
-        choices=("ingest", "verify", "query", "export", "contradiction_scan", "remove"),
+        choices=get_args(WorkspaceAction),
         default=None,
         help="Filter audit events by action.",
     )
@@ -587,8 +600,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.command == "serve":
         return _cmd_serve(
-            host=str(args.host),
-            port=int(args.port),
+            host=str(args.host) if args.host is not None else None,
+            port=int(args.port) if args.port is not None else None,
             store=args.store,
             tokens=args.tokens,
             rate_limit=args.rate_limit,

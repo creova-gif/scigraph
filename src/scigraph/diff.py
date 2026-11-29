@@ -11,10 +11,13 @@ from scigraph.models import ContradictionPair, Paper
 from solver.symbolic import detect_contradictions
 
 _LATEX_SPECIAL_CHARS: tuple[tuple[str, str], ...] = (
+    ("\\", r"\textbackslash "),
     ("&", r"\&"),
     ("%", r"\%"),
     ("#", r"\#"),
     ("_", r"\_"),
+    ("{", r"\{"),
+    ("}", r"\}"),
 )
 
 

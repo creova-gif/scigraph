@@ -379,3 +379,47 @@ def test_sqlite_store_query_claims_escapes_like_wildcards(tmp_path: Path) -> Non
     ]
     assert store.query_claims(intervention="%") == (c1,)
     assert store.query_claims(outcome="_") == (c1,)
+
+
+def test_sqlite_store_stamps_and_rejects_schema_version(tmp_path: Path) -> None:
+    db_path = tmp_path / "versioned.sqlite3"
+    store = GraphSQLiteStore(db_path)
+
+    # Fresh DB is stamped with the supported schema version
+    conn = sqlite3.connect(db_path)
+    try:
+        (version,) = conn.execute("PRAGMA user_version").fetchone()
+        assert version == 1
+        # Simulate a DB written by a newer binary
+        conn.execute("PRAGMA user_version=999")
+    finally:
+        conn.close()
+
+    with pytest.raises(ValueError, match="schema version 999"):
+        store.load_graph()
+    with pytest.raises(ValueError, match="schema version 999"):
+        GraphSQLiteStore(db_path)
+
+
+def test_sqlite_store_load_claims_and_edges_skips_papers(tmp_path: Path) -> None:
+    graph = _build_sample_graph()
+    db_path = tmp_path / "projection.sqlite3"
+    store = GraphSQLiteStore(db_path)
+    store.save_graph(graph)
+
+    claims, edges = store.load_claims_and_edges()
+    assert claims == graph.claims
+    assert edges == graph.edges
+
+    # Projection never touches papers.payload_json: it still returns the full
+    # claim/edge set after the papers table is emptied behind its back.
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute("DELETE FROM papers")
+        conn.commit()
+    finally:
+        conn.close()
+
+    claims2, edges2 = store.load_claims_and_edges()
+    assert claims2 == graph.claims
+    assert edges2 == graph.edges

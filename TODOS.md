@@ -12,3 +12,69 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Effort estimate:** human S / CC S.
 - **Priority:** P1 — blocks publish, not development.
 - **Depends on / blocked by:** nothing; must resolve before TASKS.md:17 external release.
+
+## TODO-2: Incremental upsert save path for large corpora
+
+- **What:** Replace `save_graph`'s DELETE-all + full re-INSERT (`src/graph/store.py:82-118`) with an upsert that touches only changed papers/claims/edges.
+- **Why:** At 100k-paper corpus scale every ingest batch rewrites entire tables, including `full_text` payloads. Accepted EXP-C bounds (bounded ingest, topic-scoped diff) keep this tolerable but it will dominate a large-corpus ingest profile.
+- **Pros:** Correct and simple today (single transaction, no drift); clear trigger — implement only when a measured ingest profile shows DELETE-all dominating.
+- **Cons:** Upserts add bookkeeping (which rows changed) and a divergence risk if tracking misses a mutation; doing it prematurely buys complexity against an unmeasured bottleneck.
+- **Context:** Surfaced by /plan-eng-review Section 4 of `docs/plans/2026-11-28-scigraph-ceo-plan.md`. `save_graph` runs inside `workspace._workspace_lock`; WAL + synchronous=NORMAL already set. Start: measure ingest profile at corpus scale post-EXP-C; if DELETE-all dominates, add per-claim upsert keyed on content-hash claim_id + per-paper upsert keyed on paper_id, with edge diffing per touched topic.
+- **Effort estimate:** human M / CC S.
+- **Priority:** P3 — follow-up after EXP-C.
+- **Depends on / blocked by:** EXP-C bounded ingest + claim-ID re-key (content-hash IDs make upsert keys stable); a measured profile showing DELETE-all is the limiter.
+
+## TODO-3: Tail-read for audit log reads
+
+- **What:** Give `read_audit_log` (`src/scigraph/workspace.py:330`) a seek-based tail read instead of whole-file `read_text().splitlines()`.
+- **Why:** audit.jsonl grows one line per event, unbounded; every `limit=N` call currently pays O(file) — read latency and memory grow with workspace age.
+- **Pros:** Simple correctness today; deferral is cheap because call sites pass `limit` already.
+- **Cons:** Tail-seek parsing has edge cases (partial trailing line, multi-byte UTF-8 boundaries); not worth it while files are small.
+- **Context:** Surfaced by /plan-eng-review Section 4. Revisit when audit files exceed ~10k lines or `limit` reads show up in a profile. `export_workspace_bundle` needs the full read regardless — keep a full-read path for it.
+- **Effort estimate:** human S / CC XS.
+- **Priority:** P3 — follow-up.
+- **Depends on / blocked by:** nothing; independent of expansion sequence.
+
+## TODO-4: SSRF connect-time resolution pinning (DNS-rebind TOCTOU)
+
+- **What:** `net_guard.assert_public_dns_resolution` validates resolved IPs, but `urllib` re-resolves the hostname at connect time in `connectors.default_https_fetcher` and `alerts.dispatch_webhook_alert` — a DNS-rebinding answer between check and connect can point at a private IP. Also audit the injected-`sender` path in `dispatch_webhook_alert`, which skips the DNS layer entirely (test seam; production senders should be wrapped by the guarded default).
+- **Why:** Residual after the proxy-env bypass fix (ProxyHandler({}) now disables env proxies); documented TOCTOU in ADR-004/005. Bounded: connectors hardcode arxiv/europepmc; webhook URLs are operator-supplied.
+- **Context:** Ship-pass-1 findings (adversarial F2, red-team alerts.py:108, batched-security net_guard:47). Fix = connect to the validated IP (pinned resolver / URL rewrite with Host+SNI preserved) or a resolver-pinning opener.
+- **Effort estimate:** human M / CC M.
+- **Priority:** P2.
+- **Depends on / blocked by:** none.
+
+## TODO-5: Audit log read resilience vs torn tail lines
+
+- **What:** `read_audit_log` (workspace.py) strict-validates every line — one torn append (crash mid-write) makes all subsequent reads raise. Decide the contract: fail-loud is integrity-safe but self-DoSes `/api/v1/audit`; options are skip+surface corrupt tail as a distinct error entry, or quarantine.
+- **Why:** Ship-pass-1 red-team finding. Fail-loud is defensible for a tamper-evident trail; needs a design call on availability-vs-integrity.
+- **Context:** Surfaced by ship pass 1 (workspace.py:455).
+- **Effort estimate:** human S / CC S.
+- **Priority:** P3.
+- **Depends on / blocked by:** none.
+
+## TODO-6: Server compute paths outside the global lock
+
+- **What:** `GET /`, `/api/v1/report`, `/api/v1/prioritize`, `/api/v1/consensus` run O(claims²) `detect_contradictions` + render inside `SciGraphApp._lock`, serializing `/health` under load (liveness probes fail; one request pins the process). Move report/contradiction compute onto a consistent snapshot taken under the lock, then release.
+- **Why:** With token auth now required beyond loopback, exposure is reduced but any authenticated client can still pin the server.
+- **Context:** Ship-pass-1 red-team finding (server.py:564). Related: per-read 30s socket timeout allows slow-drip thread pinning; keep-alive 413 path doesn't drain the declared body (misaligned pipelined parse).
+- **Effort estimate:** human M / CC M.
+- **Priority:** P2.
+- **Depends on / blocked by:** none.
+
+## TODO-7: Dead CLI/config surface audit
+
+- **What:** `--all` on `scigraph verify` parsed but unused; `provenance`/`export-bundle` HMAC key paths unreachable from CLI; `/metrics` + `/openapi.json` remain unauthenticated when AuthGate is configured (confirm intent — mild info disclosure). Also: `AuthGate.authorize` is last-match-wins on duplicate token_sha256; `/api/v1/audit` needs only `reader` (admin role unused); `scigraph alert` webhook_url in argv leaks to shell history/process list — prefer env/file input. Wall-clock perf assertions in test_scale_perf.py:92 + test_exporters_perf.py:192-233 will flake on loaded CI — gate behind an opt-in marker.
+- **Why:** Ship-pass-1 informational cluster (adversarial F8/F9, targeted a/b/e, batched-testing). Each is small; batch them.
+- **Effort estimate:** human S / CC S.
+- **Priority:** P3.
+- **Depends on / blocked by:** none.
+
+## TODO-8: Design-doc residue (exploratory artifacts)
+
+- **What:** 4 residual design-checklist findings on docs/design artifacts: extreme negative tracking on directions/03 (decorative), signal-color decoration on directions/05 (violates own accent_rule), 9px honesty caption on screens/s14 (below declared scale), 120px 404 numeral on screens/s25 (above display-xl token).
+- **Why:** Exploratory direction files are aspirational, not the approved system; screens/s14 tiny-text is on an approved screen and worth a token decision.
+- **Context:** Ship-pass-1 design-lite + batched-design findings.
+- **Effort estimate:** human S.
+- **Priority:** P3 — next design pass.
+- **Depends on / blocked by:** none.

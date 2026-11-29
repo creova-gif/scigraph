@@ -12,7 +12,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import FrameType
-from typing import Any
+from typing import Any, get_args
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -38,14 +38,7 @@ MAX_REQUEST_BYTES = 2 * 1024 * 1024
 _API_VERSION = "0.1.0"
 _SQLITE_SUFFIXES = frozenset({".db", ".sqlite", ".sqlite3"})
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
-_WORKSPACE_ACTIONS: tuple[WorkspaceAction, ...] = (
-    "ingest",
-    "verify",
-    "query",
-    "export",
-    "remove",
-    "contradiction_scan",
-)
+_WORKSPACE_ACTIONS: tuple[WorkspaceAction, ...] = get_args(WorkspaceAction)
 
 
 def _sanitize_request_id(raw: str | None) -> str:
@@ -852,10 +845,14 @@ class SciGraphApp:
                 )
             with self._lock:
                 try:
-                    updated_graph, verification_reports = self.workspace_manager.ingest_papers(
+                    summary = self.workspace_manager.ingest_papers(
                         self.org_id,
                         self.workspace_id,
                         papers,
+                    )
+                    self.graph = self.workspace_manager.load_graph(
+                        self.org_id,
+                        self.workspace_id,
                     )
                 except FileNotFoundError as exc:
                     return _error_response(HTTPStatus.NOT_FOUND, str(exc))
@@ -866,8 +863,7 @@ class SciGraphApp:
                         HTTPStatus.INTERNAL_SERVER_ERROR,
                         f"Workspace persistence error: {exc}",
                     )
-                self.graph = updated_graph
-            reports = [report.model_dump(mode="json") for report in verification_reports]
+            reports = [report.model_dump(mode="json") for report in summary.reports]
             return _json_response(HTTPStatus.OK, {"reports": reports})
 
         reports = []

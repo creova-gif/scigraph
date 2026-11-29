@@ -1,12 +1,13 @@
 import json
 import re
+import warnings
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from ingest.extractor import extract_text_from_pdf_bytes
 from ingest.tabular import load_papers_from_csv, parse_pubmed_efetch_xml
-from scigraph.models import Paper
+from scigraph.models import DoiProvenance, Paper
 
 _DOI_SEARCH_PATTERN = re.compile(r"10\.\d{4,9}/[-._;()/:A-Za-z0-9]+")
 _FALLBACK_STEM_SANITIZE = re.compile(r"[^-._;()/:A-Za-z0-9]")
@@ -36,11 +37,24 @@ def _load_papers_from_json(path: Path) -> list[Paper]:
         if not isinstance(item, dict):
             raise ValueError(f"Paper entry {idx} in {path} must be a JSON object")
         try:
-            papers.append(Paper.model_validate_json(json.dumps(item)))
+            paper = Paper.model_validate_json(json.dumps(item))
         except ValidationError as exc:
             raise ValueError(
                 f"Invalid Paper schema at index {idx} in {path}: {exc}"
             ) from exc
+        # doi_provenance is derived, never trusted from the record: a DOI
+        # attested verbatim in full_text is PARSED; a record-supplied DOI
+        # absent from the text is RECORD_DECLARED (unverified tier). The
+        # 10.0000/* reserved namespace always stays FABRICATED.
+        if not paper.doi.startswith("10.0000/"):
+            derived = (
+                DoiProvenance.PARSED
+                if paper.doi in paper.full_text
+                else DoiProvenance.RECORD_DECLARED
+            )
+            if paper.doi_provenance is not derived:
+                paper = paper.model_copy(update={"doi_provenance": derived})
+        papers.append(paper)
     return papers
 
 
@@ -51,9 +65,11 @@ def _load_paper_from_pdf(path: Path) -> Paper:
     doi_match = _DOI_SEARCH_PATTERN.search(full_text)
     if doi_match is not None:
         doi = doi_match.group(0)
+        doi_provenance = DoiProvenance.PARSED
     else:
         safe_stem = _FALLBACK_STEM_SANITIZE.sub("_", path.stem) or "paper"
         doi = f"10.0000/local.{safe_stem}"
+        doi_provenance = DoiProvenance.FABRICATED
 
     paper_id = path.stem or "local-paper"
     first_line = next(
@@ -65,6 +81,7 @@ def _load_paper_from_pdf(path: Path) -> Paper:
     return Paper(
         paper_id=paper_id,
         doi=doi,
+        doi_provenance=doi_provenance,
         title=title,
         authors=("Unknown",),
         publication_year=2026,
@@ -100,14 +117,26 @@ def load_papers_from_path(path: Path) -> list[Paper]:
     if path.is_dir():
         papers: list[Paper] = []
         matched_files = 0
+        errors: list[str] = []
         for entry in sorted(path.iterdir()):
             if not entry.is_file():
                 continue
-            loaded = _load_papers_from_supported_file(entry)
+            try:
+                loaded = _load_papers_from_supported_file(entry)
+            except (OSError, ValueError) as exc:
+                errors.append(f"{entry.name}: {exc}")
+                continue
             if loaded is None:
                 continue
             matched_files += 1
             papers.extend(loaded)
+        if errors:
+            warnings.warn(
+                f"Skipped {len(errors)} corpus file(s) in {path}: "
+                + "; ".join(errors),
+                RuntimeWarning,
+                stacklevel=2,
+            )
         if matched_files == 0 or not papers:
             raise ValueError(
                 "No supported .json, .pdf, .csv, .tsv, or .xml papers found in "

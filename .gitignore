@@ -20,3 +20,4 @@ coverage.xml
 *.sqlite
 *.sqlite3
 uv.lock
+.gstack/

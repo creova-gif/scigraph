@@ -3,7 +3,7 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from scigraph.models import DOI_PATTERN, Paper, PaperSection, SectionKind
+from scigraph.models import DOI_PATTERN, DoiProvenance, Paper, PaperSection, SectionKind
 
 _FALLBACK_ID_SANITIZE = re.compile(r"[^-._;()/:A-Za-z0-9]")
 _REQUIRED_CSV_COLUMNS = frozenset({"paper_id", "title", "abstract"})
@@ -47,10 +47,21 @@ def _build_abstract_paper(
         start_char=0,
         end_char=len(abstract),
     )
-    full_text = f"{abstract}\n\nTitle: {title}\nDOI: {doi}"
+    full_text = f"{abstract}\n\nTitle: {title}"
     return Paper(
         paper_id=paper_id,
         doi=doi,
+        # Derived, not declared: DOI attested in the record's own text is
+        # PARSED; a column-supplied DOI absent from the text is RECORD_DECLARED.
+        doi_provenance=(
+            DoiProvenance.FABRICATED
+            if doi.startswith("10.0000/")
+            else (
+                DoiProvenance.PARSED
+                if doi in full_text
+                else DoiProvenance.RECORD_DECLARED
+            )
+        ),
         title=title,
         authors=authors,
         publication_year=publication_year,

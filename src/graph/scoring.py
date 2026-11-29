@@ -109,9 +109,10 @@ def compute_topic_consensus(graph: ClaimGraph) -> tuple[TopicConsensus, ...]:
     groups: dict[tuple[str, str], list[ScientificClaim]] = {}
 
     for claim in graph.claims:
+        ct = claim.claim_tuple
         key = (
-            claim.claim_tuple.intervention.strip().casefold(),
-            claim.claim_tuple.outcome.strip().casefold(),
+            graph.canonical_topic_key(ct.intervention, "intervention"),
+            graph.canonical_topic_key(ct.outcome, "outcome"),
         )
         groups.setdefault(key, []).append(claim)
 

@@ -52,13 +52,13 @@ def test_verify_input_json_and_flatedecode_pdf(
     rc_json = main(["verify", "--input", str(json_corpus)])
     captured_json = capsys.readouterr()
     assert rc_json == 0
-    assert "doi_verified=True" in captured_json.out
+    assert "provenance_verified=True" in captured_json.out
 
     pdf_corpus = _write_flate_pdf_corpus(tmp_path)
     rc_pdf = main(["verify", "--input", str(pdf_corpus)])
     captured_pdf = capsys.readouterr()
     assert rc_pdf == 0
-    assert "arxiv-2401.10101: doi_verified=True" in captured_pdf.out
+    assert "arxiv-2401.10101: provenance_verified=True" in captured_pdf.out
 
 
 def test_verify_input_mutually_exclusive_and_bad_path(

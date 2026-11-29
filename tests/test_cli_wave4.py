@@ -39,8 +39,8 @@ def test_serve_arg_parsing_and_dispatch(
     parser = build_parser()
     default_args = parser.parse_args(["serve"])
     assert default_args.command == "serve"
-    assert default_args.host == "127.0.0.1"
-    assert default_args.port == 8765
+    assert default_args.host is None
+    assert default_args.port is None
     assert default_args.store is None
 
     store_file = tmp_path / "graph.db"
@@ -68,6 +68,16 @@ def test_serve_arg_parsing_and_dispatch(
     assert recorded == {
         "host": "127.0.0.1",
         "port": 8777,
+        "store_path": store_file,
+    }
+
+    recorded.clear()
+    monkeypatch.chdir(tmp_path)
+    rc = main(["serve", "--store", str(store_file)])
+    assert rc == 0
+    assert recorded == {
+        "host": "127.0.0.1",
+        "port": 8765,
         "store_path": store_file,
     }
 
@@ -230,7 +240,7 @@ def test_workspace_init_ingest_audit_roundtrip(
     assert rc_audit == 0
     events = json.loads(audit_out.out)
     assert len(events) == 2
-    assert events[0]["action"] == "verify"
+    assert events[0]["action"] == "init"
     assert events[1]["action"] == "ingest"
 
     rc_audit_text = main(

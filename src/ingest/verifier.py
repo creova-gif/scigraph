@@ -6,13 +6,14 @@ from scigraph.models import (
     DOI_PATTERN,
     ClaimVerificationResult,
     ComparisonOperator,
+    DoiProvenance,
     Paper,
     PaperVerificationReport,
     ScientificClaim,
     VerificationFailureReason,
 )
 
-_P_TOKEN_PATTERN = re.compile(r"^p\s*(<=|<|=)\s*(0?\.\d+)$")
+_P_TOKEN_PATTERN = re.compile(r"^p\s*(<=|>=|<|=)\s*(0?\.\d+)$")
 _N_TOKEN_PATTERN = re.compile(r"^[nN]\s*=\s*(\d+)$")
 
 
@@ -25,7 +26,12 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
     if not DOI_PATTERN.match(claim.doi) or not DOI_PATTERN.match(paper.doi):
         failures.append(VerificationFailureReason.INVALID_DOI_FORMAT)
 
-    if claim.doi != paper.doi or claim.doi not in paper.full_text:
+    if claim.doi != paper.doi:
+        failures.append(VerificationFailureReason.DOI_NOT_VERBATIM_IN_SOURCE)
+    elif (
+        paper.doi_provenance is DoiProvenance.PARSED
+        and claim.doi not in paper.full_text
+    ):
         failures.append(VerificationFailureReason.DOI_NOT_VERBATIM_IN_SOURCE)
 
     span = claim.evidence_span
@@ -70,7 +76,15 @@ def verify_paper_claims(
     claims: Sequence[ScientificClaim],
 ) -> PaperVerificationReport:
     started = time.perf_counter()
-    doi_verified = bool(DOI_PATTERN.match(paper.doi)) and (paper.doi in paper.full_text)
+    provenance = paper.doi_provenance
+    if provenance is DoiProvenance.PARSED:
+        provenance_verified = bool(DOI_PATTERN.match(paper.doi)) and (
+            paper.doi in paper.full_text
+        )
+    elif provenance is DoiProvenance.CONNECTOR_METADATA:
+        provenance_verified = bool(DOI_PATTERN.match(paper.doi))
+    else:
+        provenance_verified = False
 
     results: list[ClaimVerificationResult] = []
     verified_claims: list[ScientificClaim] = []
@@ -79,7 +93,7 @@ def verify_paper_claims(
     for claim in claims:
         res = verify_claim_verbatim(paper, claim)
         results.append(res)
-        if res.verified and doi_verified:
+        if res.verified:
             verified_claims.append(claim)
         else:
             rejected_ids.append(claim.claim_id)
@@ -88,7 +102,8 @@ def verify_paper_claims(
     return PaperVerificationReport(
         paper_id=paper.paper_id,
         doi=paper.doi,
-        doi_verified=doi_verified,
+        doi_provenance=provenance,
+        provenance_verified=provenance_verified,
         claim_results=tuple(results),
         verified_claims=tuple(verified_claims),
         rejected_claim_ids=tuple(rejected_ids),
@@ -101,4 +116,6 @@ def _parse_operator(op_raw: str) -> ComparisonOperator:
         return ComparisonOperator.EQ
     if op_raw == "<":
         return ComparisonOperator.LT
+    if op_raw == ">=":
+        return ComparisonOperator.GE
     return ComparisonOperator.LE

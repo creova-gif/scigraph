@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import urllib.error
+from http.client import HTTPMessage
 from pathlib import Path
 
 import pytest
@@ -338,3 +340,34 @@ def test_wave5_error_exit_code_2(tmp_path: Path) -> None:
         )
         == 2
     )
+
+
+def test_fetch_cli_rescues_rate_limit_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def _rate_limited(query: str, max_results: int = 10) -> list[Paper]:
+        raise urllib.error.HTTPError(
+            "https://export.arxiv.org/api/query",
+            429,
+            "Too Many Requests",
+            HTTPMessage(),
+            None,
+        )
+
+    monkeypatch.setattr("scigraph.cli.fetch_arxiv_papers", _rate_limited)
+    rc = main(
+        [
+            "fetch",
+            "--source",
+            "arxiv",
+            "--query",
+            "metformin",
+            "--output",
+            str(tmp_path / "rate_limited.json"),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert "Failed to fetch from 'arxiv'" in captured.err

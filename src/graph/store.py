@@ -8,7 +8,14 @@ from pathlib import Path
 
 from graph.claim_graph import ClaimGraph
 from scigraph.io_utils import atomic_write_text
-from scigraph.models import EffectDirection, ScientificClaim
+from scigraph.models import EffectDirection, EvidenceEdge, ScientificClaim
+
+# SQLite schema version stamped via `PRAGMA user_version`. Migration rule:
+# schema changes must be ADDITIVE (new columns/tables with defaults, new
+# indexes) — never drop or rewrite existing data. Bump SCHEMA_VERSION and
+# apply migrations when stored version < SCHEMA_VERSION; binaries refuse DBs
+# stamped newer than they support.
+SCHEMA_VERSION = 1
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS papers (
@@ -66,6 +73,10 @@ class GraphSQLiteStore:
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connection() as conn:
             conn.executescript(_SCHEMA_SQL)
+            (stored_version,) = conn.execute("PRAGMA user_version").fetchone()
+            if stored_version < SCHEMA_VERSION:
+                # No migrations to apply: v1 is the initial schema.
+                conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
@@ -74,6 +85,12 @@ class GraphSQLiteStore:
             conn.execute("PRAGMA busy_timeout=5000")
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
+            (stored_version,) = conn.execute("PRAGMA user_version").fetchone()
+            if stored_version > SCHEMA_VERSION:
+                raise ValueError(
+                    f"{self._db_path} has schema version {stored_version}, newer "
+                    f"than this binary supports ({SCHEMA_VERSION}); upgrade scigraph"
+                )
             with conn:
                 yield conn
         finally:
@@ -145,6 +162,33 @@ class GraphSQLiteStore:
                 "edges": edges,
             }
         )
+
+    def load_claims_and_edges(
+        self,
+    ) -> tuple[tuple[ScientificClaim, ...], tuple[EvidenceEdge, ...]]:
+        """Projection load: claims and edges without hydrating ``papers``.
+
+        Skips ``papers.payload_json`` entirely (the ``full_text`` column that
+        dominates ``load_graph`` memory on the ingest path) for claim-level
+        consumers — consensus snapshots, watch diffs, claim queries. Unlike
+        ``load_graph``/``ClaimGraph.from_dict`` there is no paper-ref check:
+        claims keep their ``paper_id`` unvalidated and callers that need paper
+        metadata join through ``load_graph``.
+        """
+        with self._connection() as conn:
+            claims = tuple(
+                ScientificClaim.model_validate_json(row[0])
+                for row in conn.execute(
+                    "SELECT payload_json FROM claims ORDER BY rowid"
+                )
+            )
+            edges = tuple(
+                EvidenceEdge.model_validate_json(row[0])
+                for row in conn.execute(
+                    "SELECT payload_json FROM edges ORDER BY rowid"
+                )
+            )
+        return claims, edges
 
     def query_claims(
         self,

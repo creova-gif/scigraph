@@ -6,7 +6,7 @@
 [![Version](https://img.shields.io/badge/Version-0.1.0-informational.svg)](pyproject.toml)
 [![Type Checked: mypy --strict](https://img.shields.io/badge/Type%20Checked-mypy%20--strict-blueviolet.svg)](pyproject.toml)
 
-SciGraph ingests multi-column scientific PDFs, structured JSON, CSV/TSV screening tables, and PubMed XML corpora, extracts typed `(Intervention, Condition, Outcome)` claim tuples with verbatim evidence spans, verifies that every DOI, quote, p-value, and sample size exists verbatim in the source text, and resolves cross-paper contradictions into falsifiable experiments through a symbolic constraint solver.
+SciGraph ingests multi-column scientific PDFs, structured JSON, CSV/TSV screening tables, and PubMed XML corpora, extracts typed `(Intervention, Condition, Outcome)` claim tuples with verbatim evidence spans, verifies that every quote, p-value, and sample size exists verbatim in the source text (and that a parsed-text DOI appears verbatim, where the DOI came from the text rather than connector metadata), and resolves cross-paper contradictions into falsifiable experiments through a symbolic constraint solver.
 
 ---
 
@@ -33,7 +33,7 @@ flowchart LR
 ### 1. Ingestion & Verbatim Verification
 - **Multi-format corpus loading (`src/ingest/`)**: Orders two-column PDF layout blocks in reading order (`order_layout_blocks`, `extract_paper_from_pdf_bytes` with `/FlateDecode` stream support), alongside `.json`, `.csv`/`.tsv` (`load_papers_from_csv`), and PubMed EFetch `<PubmedArticleSet>` `.xml` (`parse_pubmed_efetch_xml`).
 - **SSRF-guarded literature connectors (`src/ingest/connectors.py`)**: Fetches arXiv Atom XML (`fetch_arxiv_papers`) and EuropePMC JSON (`fetch_europepmc_papers`) over `https://` with non-public IP SSRF guards and a `10 MiB` response cap (`MAX_RESPONSE_BYTES`).
-- **Deterministic verbatim verifier**: Rejects any extracted claim whose DOI, verbatim quote slice, p-value string, or sample size `n` does not match the source text verbatim (`verify_claim_verbatim`).
+- **Deterministic verbatim verifier**: Rejects any extracted claim whose verbatim quote slice, p-value string, or sample size `n` does not match the source text verbatim; DOI verbatim presence is checked only when `Paper.doi_provenance` is `parsed` — connector-supplied and synthesized fallback DOIs are declared `connector_metadata`/`fabricated` and never treated as verbatim-verified (`verify_claim_verbatim`).
 
 ### 2. Claim Graph & Canonicalization
 - **Verified graph boundary (`src/graph/claim_graph.py`)**: Stores verified papers and claims, rejects unverified claims at the boundary, and builds `SUPPORTS`, `REPLICATES`, `CONTRADICTS`, and `QUALIFIES` edges across papers sharing normalized `(intervention, outcome)` pairs.
@@ -185,6 +185,8 @@ Measured on Python 3.12 across the 30-paper benchmark corpus (`src/evals/benchma
 | Fabricated DOIs accepted | 0 | **0** (30 / 30 fabricated DOI decoys rejected) | `test_deterministic_verifier_rejects_fabricated_doi_p_value_and_sample_size` |
 | Fabricated p-values accepted | 0 | **0** (120 / 120 fabricated p-value, sample-size, and span decoys rejected) | `test_30_paper_benchmark_exceeds_acceptance_thresholds` |
 | End-to-end 30-paper pipeline latency (median) | Deterministic local run | **3.415 ms** (range 2.793 to 4.120 ms across 7 runs) | Bound by regex tokenization and Pydantic v2 validation on 1 core |
+
+Fabricated-DOI rejection works by provenance, not by checking synthesized text against itself: papers carry `doi_provenance` (`parsed` / `connector_metadata` / `fabricated`), the verbatim DOI check runs only on genuinely parsed text, and any DOI in the reserved `10.0000/*` fallback namespace is force-marked `fabricated`. Decoy claims are rejected on claim-vs-paper DOI mismatch regardless of the paper-level check.
 
 Regenerate locally and run the full quality gate:
 

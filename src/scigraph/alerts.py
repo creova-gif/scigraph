@@ -1,3 +1,4 @@
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -88,36 +89,50 @@ def dispatch_webhook_alert(
     sender: WebhookSender | None = None,
     timeout: float = 10.0,
 ) -> tuple[bool, int, str]:
-    """Validate webhook_url against SSRF and POST compact JSON alert payload."""
-    validated_url = _validate_https_webhook_url(webhook_url)
-    envelope = {
-        "text": f"[{payload.severity.upper()}] {payload.title}: {payload.summary}",
-        "scigraph": payload.model_dump(mode="json"),
-    }
-    body = json.dumps(envelope, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    """Validate webhook_url against SSRF and POST compact JSON alert payload.
 
-    if sender is not None:
-        status = sender(validated_url, body)
-        ok = 200 <= status < 300
-        message = f"Webhook returned HTTP {status}"
-        return (ok, status, message)
-
-    hostname = urllib.parse.urlsplit(validated_url).hostname
-    if not hostname:
-        raise ValueError("URL must include a non-empty hostname")
-    _assert_public_dns_resolution(hostname)
-
-    request = urllib.request.Request(
-        validated_url,
-        data=body,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    opener = urllib.request.build_opener(_NoRedirectHandler)
+    Never raises: URL validation, DNS resolution, and transport failures all
+    return ``(False, status, message)`` so callers can dispatch post-commit
+    without exception risk. Non-2xx HTTP responses return ``(False, code, ...)``.
+    """
     try:
-        with opener.open(request, timeout=timeout) as response:
-            status = int(getattr(response, "status", 200))
+        validated_url = _validate_https_webhook_url(webhook_url)
+        envelope = {
+            "text": f"[{payload.severity.upper()}] {payload.title}: {payload.summary}",
+            "scigraph": payload.model_dump(mode="json"),
+        }
+        body = json.dumps(envelope, separators=(",", ":"), ensure_ascii=False).encode(
+            "utf-8"
+        )
+
+        if sender is not None:
+            status = sender(validated_url, body)
             ok = 200 <= status < 300
-            return (ok, status, f"Webhook returned HTTP {status}")
-    except urllib.error.HTTPError as exc:
-        return (False, int(exc.code), f"Webhook returned HTTP {exc.code}: {exc.reason}")
+            message = f"Webhook returned HTTP {status}"
+            return (ok, status, message)
+
+        hostname = urllib.parse.urlsplit(validated_url).hostname
+        if not hostname:
+            raise ValueError("URL must include a non-empty hostname")
+        _assert_public_dns_resolution(hostname)
+
+        request = urllib.request.Request(
+            validated_url,
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), _NoRedirectHandler
+        )
+        try:
+            with opener.open(request, timeout=timeout) as response:
+                status = int(getattr(response, "status", 200))
+                ok = 200 <= status < 300
+                return (ok, status, f"Webhook returned HTTP {status}")
+        except urllib.error.HTTPError as exc:
+            return (False, int(exc.code), f"Webhook returned HTTP {exc.code}: {exc.reason}")
+    except ValueError as exc:
+        return (False, 0, f"Webhook URL rejected: {exc}")
+    except (OSError, http.client.HTTPException) as exc:
+        return (False, 0, f"Webhook dispatch failed: {exc}")

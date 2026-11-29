@@ -10,8 +10,15 @@ from graph.claim_graph import ClaimGraph
 from graph.store import load_graph_json
 from ingest.extractor import extract_claims_from_paper
 from scigraph.cli import main
-from scigraph.models import EdgeRelation, Paper, ScientificClaim
+from scigraph.models import (
+    DoiProvenance,
+    EdgeRelation,
+    EffectDirection,
+    Paper,
+    ScientificClaim,
+)
 from scigraph.provenance import ProvenanceManifest, verify_provenance_manifest
+from scigraph.watch import ConsensusFlip
 from scigraph.workspace import AuditEvent, WorkspaceConfig, WorkspaceManager
 
 
@@ -190,21 +197,20 @@ def test_ingest_papers_and_load_graph_incremental(tmp_path: Path) -> None:
         ),
     )
 
-    graph_after_first, reports_first = manager.ingest_papers("org-lab", "metformin-study", [p1])
-    assert len(reports_first) == 1
-    assert reports_first[0].doi_verified is True
-    assert len(reports_first[0].verified_claims) == 1
-    assert len(graph_after_first.papers) == 1
-    assert len(graph_after_first.claims) == 1
-    assert len(graph_after_first.edges) == 0
+    result_first = manager.ingest_papers("org-lab", "metformin-study", [p1])
+    assert len(result_first.reports) == 1
+    assert result_first.reports[0].provenance_verified is True
+    assert len(result_first.reports[0].verified_claims) == 1
+    assert result_first.total_papers == 1
+    assert result_first.total_claims == 1
+    assert result_first.total_edges == 0
 
-    graph_after_second, reports_second = manager.ingest_papers("org-lab", "metformin-study", [p2])
-    assert len(reports_second) == 1
-    assert len(reports_second[0].verified_claims) == 1
-    assert len(graph_after_second.papers) == 2
-    assert len(graph_after_second.claims) == 2
-    assert len(graph_after_second.edges) == 1
-    assert graph_after_second.edges[0].relation == EdgeRelation.CONTRADICTS
+    result_second = manager.ingest_papers("org-lab", "metformin-study", [p2])
+    assert len(result_second.reports) == 1
+    assert len(result_second.reports[0].verified_claims) == 1
+    assert result_second.total_papers == 2
+    assert result_second.total_claims == 2
+    assert result_second.total_edges == 1
 
     reloaded = manager.load_graph("org-lab", "metformin-study")
     assert len(reloaded.papers) == 2
@@ -226,12 +232,12 @@ def test_audit_jsonl_logging_and_rejected_ingest(tmp_path: Path) -> None:
         ),
         include_doi_in_text=False,
     )
-    graph, reports = manager.ingest_papers("org-audit", "ws-audit", [rejected_paper])
-    assert len(reports) == 1
-    assert reports[0].doi_verified is False
-    assert len(reports[0].verified_claims) == 0
-    assert len(reports[0].rejected_claim_ids) == 1
-    assert len(graph.claims) == 0
+    ingest = manager.ingest_papers("org-audit", "ws-audit", [rejected_paper])
+    assert len(ingest.reports) == 1
+    assert ingest.reports[0].provenance_verified is False
+    assert len(ingest.reports[0].verified_claims) == 0
+    assert len(ingest.reports[0].rejected_claim_ids) == 1
+    assert ingest.total_claims == 0
 
     custom_event = manager.record_event(
         org_id="org-audit",
@@ -245,7 +251,7 @@ def test_audit_jsonl_logging_and_rejected_ingest(tmp_path: Path) -> None:
     assert custom_event.action == "contradiction_scan"
 
     events = manager.read_audit_log("org-audit", "ws-audit")
-    assert [e.action for e in events] == ["verify", "ingest", "contradiction_scan"]
+    assert [e.action for e in events] == ["init", "ingest", "contradiction_scan"]
     assert events[0].status == "ok"
     assert events[1].status == "rejected"
     assert events[1].paper_count == 1
@@ -287,14 +293,14 @@ def test_unverified_doi_paper_gated_out_of_graph_papers(tmp_path: Path) -> None:
         include_doi_in_text=True,
     )
 
-    graph, reports = manager.ingest_papers(
+    ingest = manager.ingest_papers(
         "org-gate",
         "ws-gate",
         [unverified_paper, verified_paper],
     )
-    assert [r.doi_verified for r in reports] == [False, True]
-    assert [p.paper_id for p in graph.papers] == ["p-verified"]
-    assert len(graph.claims) == 1
+    assert [r.provenance_verified for r in ingest.reports] == [False, True]
+    assert ingest.total_papers == 1
+    assert ingest.total_claims == 1
 
     reloaded = manager.load_graph("org-gate", "ws-gate")
     assert [p.paper_id for p in reloaded.papers] == ["p-verified"]
@@ -347,7 +353,7 @@ def test_read_audit_log_filtering_and_limit(
 
     all_events = manager.read_audit_log("org-filter", "ws-filter")
     assert len(all_events) == 5
-    assert all_events[0].action == "verify"
+    assert all_events[0].action == "init"
     assert all_events[1:] == [e1, e2, e3, e4]
     assert manager.read_audit_log("org-filter", "ws-filter", action="query") == [e1, e3, e4]
     assert manager.read_audit_log("org-filter", "ws-filter", action="export") == [e2]
@@ -413,9 +419,9 @@ def test_reimport_revised_paper_removes_obsolete_claims(tmp_path: Path) -> None:
             "compared with placebo (mean diff +0.6 mmol/L; n = 120, p = 0.01)."
         ),
     )
-    graph_v1, reports_v1 = manager.ingest_papers("org-rev", "ws-rev", [paper_v1])
-    assert len(reports_v1[0].verified_claims) == 2
-    assert len(graph_v1.claims) == 2
+    result_v1 = manager.ingest_papers("org-rev", "ws-rev", [paper_v1])
+    assert len(result_v1.reports[0].verified_claims) == 2
+    assert result_v1.total_claims == 2
 
     paper_v2 = _make_paper(
         paper_id="p-rev-001",
@@ -425,10 +431,9 @@ def test_reimport_revised_paper_removes_obsolete_claims(tmp_path: Path) -> None:
             "compared with placebo (mean diff -1.4 mmol/L; n = 120, p < 0.001)."
         ),
     )
-    graph_v2, reports_v2 = manager.ingest_papers("org-rev", "ws-rev", [paper_v2])
-    assert len(reports_v2[0].verified_claims) == 1
-    assert len(graph_v2.papers) == 1
-    assert [c.claim_tuple.outcome for c in graph_v2.claims] == ["blood glucose"]
+    result_v2 = manager.ingest_papers("org-rev", "ws-rev", [paper_v2])
+    assert len(result_v2.reports[0].verified_claims) == 1
+    assert result_v2.total_papers == 1
 
     reloaded_v2 = manager.load_graph("org-rev", "ws-rev")
     assert [c.claim_tuple.outcome for c in reloaded_v2.claims] == ["blood glucose"]
@@ -438,13 +443,13 @@ def test_reimport_revised_paper_removes_obsolete_claims(tmp_path: Path) -> None:
         doi="10.5555/rev.001",
         sentence="No quantitative treatment effects were observed in this revision.",
     )
-    graph_v3, reports_v3 = manager.ingest_papers(
+    result_v3 = manager.ingest_papers(
         "org-rev", "ws-rev", [paper_v3_zero_claims]
     )
-    assert reports_v3[0].doi_verified is True
-    assert len(reports_v3[0].verified_claims) == 0
-    assert len(graph_v3.papers) == 1
-    assert len(graph_v3.claims) == 0
+    assert result_v3.reports[0].provenance_verified is True
+    assert len(result_v3.reports[0].verified_claims) == 0
+    assert result_v3.total_papers == 1
+    assert result_v3.total_claims == 0
 
     reloaded_v3 = manager.load_graph("org-rev", "ws-rev")
     assert len(reloaded_v3.papers) == 1
@@ -486,14 +491,13 @@ def test_interleaved_ingest_papers_do_not_overwrite_each_other(
 
     monkeypatch.setattr(workspace_module, "extract_claims_from_paper", interleaved_extract)
 
-    graph_after_first, _ = manager.ingest_papers(
+    result_first = manager.ingest_papers(
         "org-interleave", "ws-interleave", [paper_first]
     )
     assert interleaved_once is True
-    assert sorted(p.paper_id for p in graph_after_first.papers) == ["p-first", "p-second"]
-    assert sorted(c.paper_id for c in graph_after_first.claims) == ["p-first", "p-second"]
-    assert len(graph_after_first.edges) == 1
-    assert graph_after_first.edges[0].relation == EdgeRelation.CONTRADICTS
+    assert result_first.total_papers == 2
+    assert result_first.total_claims == 2
+    assert result_first.total_edges == 1
 
     reloaded = manager.load_graph("org-interleave", "ws-interleave")
     assert sorted(p.paper_id for p in reloaded.papers) == ["p-first", "p-second"]
@@ -537,7 +541,7 @@ def test_export_workspace_bundle_unsigned_and_verified(tmp_path: Path) -> None:
     assert loaded_manifest == manifest
     assert loaded_manifest.signature_hmac_sha256 is None
     assert loaded_config == cfg
-    assert [e.action for e in bundle_events] == ["verify", "ingest"]
+    assert [e.action for e in bundle_events] == ["init", "ingest"]
 
     ok, reasons = verify_provenance_manifest(
         loaded_graph,
@@ -548,7 +552,7 @@ def test_export_workspace_bundle_unsigned_and_verified(tmp_path: Path) -> None:
     assert reasons == ()
 
     workspace_events = manager.read_audit_log("org-export", "ws-export")
-    assert [e.action for e in workspace_events] == ["verify", "ingest", "export"]
+    assert [e.action for e in workspace_events] == ["init", "ingest", "export"]
     export_event = workspace_events[-1]
     assert export_event.status == "ok"
     assert export_event.paper_count == 1
@@ -741,3 +745,185 @@ def test_workspace_remove_paper_cleans_graph_and_logs_audit(tmp_path: Path) -> N
     assert remove_events[0].status == "ok"
     assert "p-retracted" in remove_events[0].detail
 
+
+
+def test_ingest_fires_consensus_flip_after_commit(tmp_path: Path) -> None:
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-watch", "ws-watch", "Watched Workspace")
+
+    for idx in (1, 2):
+        manager.ingest_papers(
+            "org-watch",
+            "ws-watch",
+            [
+                _make_paper(
+                    paper_id=f"p-dec-{idx}",
+                    doi=f"10.1234/dec.{idx:03d}",
+                    sentence=(
+                        "Treatment with DrugX under fatigue decreased reaction time "
+                        "compared with placebo (n = 100, p = 0.01)."
+                    ),
+                )
+            ],
+        )
+
+    captured: list[ConsensusFlip] = []
+    ingest_events_at_dispatch: list[int] = []
+
+    def _dispatcher(flips: tuple[ConsensusFlip, ...]) -> None:
+        # Dispatch must run post-commit: the ingest audit event is already durable.
+        ingest_events_at_dispatch.append(
+            len(manager.read_audit_log("org-watch", "ws-watch", action="ingest"))
+        )
+        captured.extend(flips)
+
+    challenger = _make_paper(
+        paper_id="p-inc-1",
+        doi="10.1234/inc.001",
+        sentence=(
+            "Treatment with DrugX under fatigue increased reaction time "
+            "compared with placebo (n = 90, p = 0.03)."
+        ),
+    )
+    manager.ingest_papers(
+        "org-watch", "ws-watch", [challenger], on_consensus_flips=_dispatcher
+    )
+
+    assert len(captured) == 1
+    flip = captured[0]
+    assert flip.intervention_key == "drugx"
+    assert flip.outcome_key == "reaction time"
+    assert flip.before_contested is False
+    assert flip.after_contested is True
+    assert ingest_events_at_dispatch == [3]
+
+
+def test_dispatch_failure_records_audit_event_and_ingest_succeeds(
+    tmp_path: Path,
+) -> None:
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-fail", "ws-fail", "Fail Workspace")
+
+    p_dec = _make_paper(
+        paper_id="p-dec-1",
+        doi="10.1234/dec.001",
+        sentence=(
+            "Treatment with DrugX under fatigue decreased reaction time "
+            "compared with placebo (n = 100, p = 0.01)."
+        ),
+    )
+    p_inc = _make_paper(
+        paper_id="p-inc-1",
+        doi="10.1234/inc.001",
+        sentence=(
+            "Treatment with DrugX under fatigue increased reaction time "
+            "compared with placebo (n = 90, p = 0.03)."
+        ),
+    )
+    manager.ingest_papers("org-fail", "ws-fail", [p_dec, p_inc])
+    # Baseline: 1 vs 1 — contested already, so a third DEC tips direction.
+
+    def _failing_dispatcher(flips: tuple[ConsensusFlip, ...]) -> None:
+        raise OSError("webhook target unreachable")
+
+    p_dec2 = _make_paper(
+        paper_id="p-dec-2",
+        doi="10.1234/dec.002",
+        sentence=(
+            "Treatment with DrugX under fatigue decreased reaction time "
+            "compared with placebo (n = 80, p = 0.02)."
+        ),
+    )
+    manager.ingest_papers(
+        "org-fail", "ws-fail", [p_dec2], on_consensus_flips=_failing_dispatcher
+    )
+
+    graph = manager.load_graph("org-fail", "ws-fail")
+    assert len(graph.claims) == 3
+
+    failed_events = manager.read_audit_log(
+        "org-fail", "ws-fail", action="dispatch_failed"
+    )
+    assert len(failed_events) == 1
+    assert failed_events[0].status == "error"
+    assert "webhook target unreachable" in failed_events[0].detail
+
+
+def test_remove_paper_fires_consensus_flip(tmp_path: Path) -> None:
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-remwatch", "ws-remwatch", "Removal Watch")
+
+    papers = [
+        _make_paper(
+            paper_id=f"p-rm-{idx}",
+            doi=f"10.1234/rm.{idx:03d}",
+            sentence=(
+                "Treatment with DrugX under fatigue decreased reaction time "
+                "compared with placebo (n = 100, p = 0.01)."
+            ),
+        )
+        for idx in (1, 2)
+    ]
+    manager.ingest_papers("org-remwatch", "ws-remwatch", papers)
+
+    captured: list[ConsensusFlip] = []
+    removed = manager.remove_paper(
+        "org-remwatch",
+        "ws-remwatch",
+        "p-rm-1",
+        on_consensus_flips=lambda flips: captured.extend(flips),
+    )
+    assert removed == 1
+    # Consensus DECREASES holds with 1 claim remaining → direction unchanged → no flip.
+    assert captured == []
+
+    removed2 = manager.remove_paper(
+        "org-remwatch",
+        "ws-remwatch",
+        "p-rm-2",
+        on_consensus_flips=lambda flips: captured.extend(flips),
+    )
+    assert removed2 == 1
+    # Last claim removed → consensus dissolved (DECREASES → None) → flip fires.
+    assert len(captured) == 1
+    assert captured[0].before_direction == EffectDirection.DECREASES
+    assert captured[0].after_direction is None
+
+
+def test_ingest_admits_fabricated_doi_paper_claims(tmp_path: Path) -> None:
+    # Value: protects=T1 "corpus_loader no-DOI papers no longer mass-rejected"
+    # — the workspace admission gate is `provenance_verified or
+    # verified_claims`, so a fabricated-DOI paper's verified claims must land
+    # in the graph even though provenance stays unverified;
+    # fails_when=the gate regresses to provenance_verified-only (old
+    # doi_verified semantics) and fabricated-DOI local-PDF papers silently
+    # contribute zero claims; why_new=every existing ingest test uses PARSED
+    # papers, so the `or verified_claims` half of the gate is never
+    # load-bearing; seam=none; no_claim=does not assert the fabricated DOI is
+    # trusted — provenance_verified must stay False.
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-fab", "ws-fab", "Fabricated Workspace")
+
+    # Mirror corpus_loader: producers of fabricated DOIs set the field
+    # explicitly (the reserved-namespace coercion on omitted defaults is
+    # covered by test_paper_fabricated_doi_namespace_always_coerces).
+    fabricated_paper = _make_paper(
+        paper_id="p-fab",
+        doi="10.0000/local.p-fab",
+        sentence=(
+            "Treatment with DrugX under fatigue decreased reaction time "
+            "compared with placebo (n = 100, p = 0.01)."
+        ),
+        include_doi_in_text=False,
+    ).model_copy(update={"doi_provenance": DoiProvenance.FABRICATED})
+    assert fabricated_paper.doi_provenance is DoiProvenance.FABRICATED
+
+    ingest = manager.ingest_papers("org-fab", "ws-fab", [fabricated_paper])
+    assert ingest.reports[0].doi_provenance is DoiProvenance.FABRICATED
+    assert ingest.reports[0].provenance_verified is False
+    assert ingest.verified_claim_count == 1
+    assert ingest.rejected_claim_count == 0
+    assert ingest.total_claims == 1
+
+    reloaded = manager.load_graph("org-fab", "ws-fab")
+    assert [c.paper_id for c in reloaded.claims] == ["p-fab"]

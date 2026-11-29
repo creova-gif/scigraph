@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from itertools import combinations
 from typing import Any
 
+from graph.canonicalizer import EntityCanonicalizer, EntityCategory
 from ingest.verifier import verify_claim_verbatim
 from scigraph.models import (
     ClaimVerificationResult,
@@ -17,10 +18,20 @@ from scigraph.models import (
 
 
 class ClaimGraph:
-    def __init__(self) -> None:
+    def __init__(self, canonicalizer: EntityCanonicalizer | None = None) -> None:
+        self._canonicalizer = canonicalizer or EntityCanonicalizer()
         self._papers: dict[str, Paper] = {}
         self._claims: dict[str, ScientificClaim] = {}
         self._edges: dict[str, EvidenceEdge] = {}
+
+    def canonical_topic_key(self, text: str, category: EntityCategory) -> str:
+        """Single canonical topic key: alias-canonicalized, then entity-normalized.
+
+        All topic-level grouping (edges, consensus, contradictions) keys on this
+        so alias surface forms merge into one topic."""
+        return _normalize_entity(
+            self._canonicalizer.canonicalize_text(text, category)
+        )
 
     @property
     def papers(self) -> tuple[Paper, ...]:
@@ -100,14 +111,22 @@ class ClaimGraph:
         self._edges.clear()
         groups: dict[tuple[str, str], list[ScientificClaim]] = {}
         for claim in self._claims.values():
-            key = claim.claim_tuple.intervention_outcome_key()
+            ct = claim.claim_tuple
+            key = (
+                self.canonical_topic_key(ct.intervention, "intervention"),
+                self.canonical_topic_key(ct.outcome, "outcome"),
+            )
             groups.setdefault(key, []).append(claim)
 
         edge_counter = 1
         for (norm_intervention, norm_outcome), group in sorted(groups.items()):
             for claim_a, claim_b in combinations(group, 2):
-                cond_a = _normalize_entity(claim_a.claim_tuple.condition)
-                cond_b = _normalize_entity(claim_b.claim_tuple.condition)
+                cond_a = self.canonical_topic_key(
+                    claim_a.claim_tuple.condition, "condition"
+                )
+                cond_b = self.canonical_topic_key(
+                    claim_b.claim_tuple.condition, "condition"
+                )
                 dir_a = claim_a.claim_tuple.direction
                 dir_b = claim_b.claim_tuple.direction
 

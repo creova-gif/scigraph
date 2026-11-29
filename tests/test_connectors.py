@@ -20,7 +20,7 @@ from ingest.connectors import (
     _validate_https_url,
     default_https_fetcher,
 )
-from scigraph.models import SectionKind
+from scigraph.models import DoiProvenance, SectionKind
 
 _SAMPLE_ARXIV_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom"
@@ -122,7 +122,8 @@ def test_parse_arxiv_atom_xml_extracts_papers_and_fallback_doi() -> None:
     assert sec.start_char == 0
     assert sec.end_char == len(sec.text)
     assert first.full_text[sec.start_char : sec.end_char] == sec.text
-    assert first.doi in first.full_text
+    assert first.doi_provenance is DoiProvenance.CONNECTOR_METADATA
+    assert first.doi not in first.full_text
 
     second = papers[1]
     assert second.doi == "10.48550/arXiv.2402.99999"
@@ -151,11 +152,13 @@ def test_parse_europepmc_json_extracts_and_skips_incomplete() -> None:
     sec = first.sections[0]
     assert sec.kind == SectionKind.ABSTRACT
     assert first.full_text[sec.start_char : sec.end_char] == sec.text
-    assert first.doi in first.full_text
+    assert first.doi_provenance is DoiProvenance.CONNECTOR_METADATA
+    assert first.doi not in first.full_text
 
     second = papers[1]
     assert second.paper_id == "38123458"
     assert second.doi == "10.0000/epmc.38123458"
+    assert second.doi_provenance is DoiProvenance.FABRICATED
     assert second.publication_year == 2022
     assert second.authors == ("Unknown",)
     assert second.venue == "EuropePMC"
@@ -342,3 +345,33 @@ def test_no_redirect_handler_blocks_302_redirects() -> None:
 
     with pytest.raises(ValueError, match="HTTP redirects are blocked by SSRF policy"):
         handler.http_error_302(req, io.BytesIO(b""), 302, "Found", headers)
+
+
+def test_fetch_papers_propagate_transport_errors_unchanged() -> None:
+    """Connector contract: transport failures (HTTP 429, unreachable host)
+    propagate to the caller unchanged — rescue lives at the caller layer."""
+
+    def rate_limited(url: str) -> bytes:
+        raise urllib.error.HTTPError(
+            url, 429, "Too Many Requests", HTTPMessage(), None
+        )
+
+    def unreachable(url: str) -> bytes:
+        raise urllib.error.URLError("connection refused")
+
+    for fetch in (fetch_arxiv_papers, fetch_europepmc_papers):
+        with pytest.raises(urllib.error.HTTPError):
+            fetch("metformin", fetcher=rate_limited)
+        with pytest.raises(urllib.error.URLError):
+            fetch("metformin", fetcher=unreachable)
+
+
+def test_fetch_papers_malformed_feed_raises_value_error() -> None:
+    """Malformed feed payloads surface as ValueError parse failures."""
+    def garbage(url: str) -> bytes:
+        return b"this is neither Atom XML nor JSON"
+
+    with pytest.raises(ValueError, match="Invalid arXiv Atom XML"):
+        fetch_arxiv_papers("metformin", fetcher=garbage)
+    with pytest.raises(ValueError, match="Invalid EuropePMC JSON"):
+        fetch_europepmc_papers("metformin", fetcher=garbage)

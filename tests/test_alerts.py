@@ -1,6 +1,8 @@
+import http.client
 import io
 import json
 import socket
+import urllib.error
 import urllib.request
 from http.client import HTTPMessage
 
@@ -121,8 +123,10 @@ def test_dispatch_webhook_alert_rejects_ssrf_urls(unsafe_url: str) -> None:
         called = True
         return 200
 
-    with pytest.raises(ValueError):
-        dispatch_webhook_alert(unsafe_url, payload, sender=_sender)
+    ok, status, message = dispatch_webhook_alert(unsafe_url, payload, sender=_sender)
+    assert ok is False
+    assert status == 0
+    assert "rejected" in message
     assert called is False
 
 
@@ -187,8 +191,12 @@ def test_dispatch_webhook_alert_blocks_private_dns_resolution(
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
     monkeypatch.setattr(urllib.request, "build_opener", fail_build_opener)
 
-    with pytest.raises(ValueError, match="non-public IP"):
-        dispatch_webhook_alert("https://hooks.slack.com/services/T000/B000/XXXX", payload)
+    ok, status, message = dispatch_webhook_alert(
+        "https://hooks.slack.com/services/T000/B000/XXXX", payload
+    )
+    assert ok is False
+    assert status == 0
+    assert "non-public IP" in message
 
 
 def test_dispatch_webhook_alert_handles_dns_oserror_cleanly(
@@ -204,8 +212,42 @@ def test_dispatch_webhook_alert_handles_dns_oserror_cleanly(
 
     monkeypatch.setattr(socket, "getaddrinfo", failing_getaddrinfo)
 
-    with pytest.raises(ValueError, match="DNS resolution failed"):
-        dispatch_webhook_alert("https://hooks.slack.com/services/T000/B000/XXXX", payload)
+    ok, status, message = dispatch_webhook_alert(
+        "https://hooks.slack.com/services/T000/B000/XXXX", payload
+    )
+    assert ok is False
+    assert status == 0
+    assert "DNS resolution failed" in message
+
+
+@pytest.mark.parametrize(
+    "transport_exc",
+    [
+        urllib.error.URLError("no route to host"),
+        TimeoutError("timed out"),
+        http.client.RemoteDisconnected("remote closed"),
+    ],
+)
+def test_dispatch_webhook_alert_rescues_transport_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    transport_exc: Exception,
+) -> None:
+    """Dispatch must never raise past callers: URLError, socket timeouts, and
+    http.client failures all collapse to a (False, 0, ...) result."""
+    payload = build_alert_payload(contradictions=[])
+
+    class _FailingOpener:
+        def open(self, request: object, timeout: float = 0.0) -> object:
+            raise transport_exc
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *h: _FailingOpener())
+
+    ok, status, message = dispatch_webhook_alert(
+        "https://hooks.slack.com/services/T000/B000/XXXX", payload
+    )
+    assert ok is False
+    assert status == 0
+    assert "dispatch failed" in message
 
 
 def test_dispatch_webhook_alert_skips_dns_when_sender_injected(

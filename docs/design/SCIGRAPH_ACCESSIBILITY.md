@@ -6,8 +6,8 @@ Accessibility outranks pixel fidelity on any conflict. AXIOM's monochrome base i
 | Pair | Ratio | Use |
 |------|-------|-----|
 | ink #0E0E0D on paper #FAFAF7 | ~18.7:1 | all body/data |
-| ink-70 on paper | ~7.9:1 | secondary text (12px+ only) |
-| ink-45 on paper | ~4.6:1 | labels/meta — minimum for small text; never below |
+| ink-70 on paper | ~7.3:1 | secondary + tertiary text — the floor for small text |
+| ink-45 on paper | ~3.0:1 | large text (18px+/24px+ bold), borders, decoration, and disabled states (exempt); never body/meta/small text |
 | signal-text #0A7A3B on paper | ~5.4:1 | verified/pass on light |
 | signal-dark #3DFF8A on inkfield #111110 | ~12.1:1 | verified/pass on dark |
 | signal #00E053 on paper | ~1.9:1 | **non-text only** — seams, lozenge fills. Never text, never the sole carrier |

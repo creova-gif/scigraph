@@ -34,7 +34,7 @@
     }
   },
   "semantic": {
-    "text": { "primary": "ink", "secondary": "ink-70", "tertiary": "ink-45", "disabled": "ink-45" },
+    "text": { "primary": "ink", "secondary": "ink-70", "tertiary": "ink-70", "disabled": "ink-45", "decorative": "ink-45" },
     "surface": { "page": "paper", "well": "well", "panel": "paper", "dark": "inkfield" },
     "border": { "hairline": "ink-10", "default": "ink-25", "strong": "ink", "frame": "ink" },
     "verification": {
