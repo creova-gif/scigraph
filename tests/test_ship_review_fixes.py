@@ -1927,3 +1927,117 @@ def test_doi_verbatim_boundary_scan_parity() -> None:
     assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x")
     assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x.")
     assert doi_is_verbatim("10.1234/x", "(10.1234/x)")
+
+
+def test_boundary_separator_letter_lookalikes() -> None:
+    # protects=attestation integrity: punctuation-shaped letter chars
+    # (Lm/Lo modifier letters, hangul blank fillers) are \w so every
+    # continuation arm skips them — they fold to their ASCII lookalikes
+    # before the arms evaluate.
+    for text in (
+        "n = 10 ꞏ000, p < 0.051.",      # U+A78F sinological dot
+        "n = 10 ꞉15, p < 0.051.",       # U+A789 modifier colon
+        "n = 10 ʻ000, p < 0.051.",      # U+02BB modifier turned comma
+        "n = 10 ʼ000, p < 0.051.",      # U+02BC modifier apostrophe
+        "n = 10 ː000, p < 0.051.",      # U+02D0 modifier triangular colon
+        "n = 10 ˍ000, p < 0.051.",      # U+02CD modifier low macron
+        "n = 10ᅠ000, p < 0.051.",       # U+1160 hangul jungseong filler
+        "n = 10 ᅠto 15, p < 0.051.",    # blank letter hides a marker word
+        "n = 10 ㅤ000, p < 0.051.",      # U+3164 NFKC folds to U+1160
+        "n = 10ﾠ000, p < 0.051.",       # U+FFA0 NFKC folds to U+1160
+    ):
+        _boundary_fail(text, "separator-letter")
+
+
+def test_boundary_glue_ties_dots_dashes() -> None:
+    # protects=attestation integrity: connector punctuation (Pc ties),
+    # middle dots, unlisted dashes, and tilde/ellipsis variants glue
+    # the same way ``._+-`` does on the left boundary.
+    for glue in (
+        "‿", "⁀", "⁔",          # Pc ties
+        "·", "‧", "・", "∙", "⋅",  # middle dots
+        "֊", "᐀", "᠆", "⸗", "⹀", "゠", "﹘", "➖",  # dashes
+        "⁻", "₋",                      # super/subscript minus (NFKC U+2212)
+        "∼", "⁓", "〜", "…", "⋯",      # tildes/ellipses
+    ):
+        _boundary_fail(f"x{glue}n = 10 per arm, p < 0.051.", "glue-ext")
+
+
+def test_boundary_word_suffix_and_idiom_extensions() -> None:
+    # protects=attestation integrity: suffixed percent/multiplier words
+    # and additional magnitude idioms still count as continuations.
+    for text in (
+        "n = 10-folds higher, p < 0.051.",
+        "n = 10 percentile, p < 0.051.",
+        "n = 10 percentage points, p < 0.051.",
+        "n = 10 per thousand, p < 0.051.",
+        "n = 10 ppb, p < 0.051.",
+        "n = 10 ppt, p < 0.051.",
+        "n = 10 of 15, p < 0.051.",
+        "n = 10 out of 15, p < 0.051.",
+        "n = 10 down to 15, p < 0.051.",
+        "n = 10 equal to 15, p < 0.051.",
+        "n = 10 and up, p < 0.051.",
+        "n = 10 or up to 15, p < 0.051.",
+        "n = 10 v/s 15, p < 0.051.",
+        "n = 10 per‑cent, p < 0.051.",      # U+2011 hyphen
+        "n = 10 give-or-take 5, p < 0.051.",
+        "n = 10 up‑to 15, p < 0.051.",       # U+2011 hyphen
+        "n = 10 e₅, p < 0.051.",             # U+2085 subscript five
+        "n = 10 to з15, p < 0.051.",         # Cyrillic ze looks like 3
+        "n = 10 to ≈15, p < 0.051.",
+    ):
+        _boundary_fail(text, "word-suffix/idiom")
+
+
+def test_boundary_comparative_hyphen_bridge() -> None:
+    # protects=attestation integrity: comparative idioms allow
+    # dash-bridged words, not just whitespace.
+    for text in (
+        "n = 10 or-more, p < 0.051.",
+        "n = 10-or-more, p < 0.051.",
+        "n = 10 and-more, p < 0.051.",
+        "n = 10 or–more, p < 0.051.",      # U+2013 en dash
+        "n = 10 or over 5, p < 0.051.",
+        "n = 10 or under, p < 0.051.",
+        "n = 10 or below 5, p < 0.051.",
+        "n = 10 or beyond 5, p < 0.051.",
+    ):
+        _boundary_fail(text, "comparative-bridge")
+
+
+def test_boundary_or_odds_ratio_and_version_recall() -> None:
+    # protects=attestation recall: uppercase OR is odds-ratio prose, not
+    # the ``or`` disjunction; bare v before digits is a version label;
+    # ``over`` alone is a preposition. All attest.
+    for text, n_raw, n in (
+        ("DOI: 10.5555/x.001 n = 10, OR 1.5 reported, p < 0.051.", "n = 10", 10),
+        ("DOI: 10.5555/x.001 n = 10 over 5 sites, p < 0.051.", "n = 10", 10),
+        ("DOI: 10.5555/x.001 n = 10 v8 engines, p < 0.051.", "n = 10", 10),
+        ("DOI: 10.5555/x.001 n = 10 timescale, p < 0.051.", "n = 10", 10),
+        ("DOI: 10.5555/x.001 n = 10 percenter, p < 0.051.", "n = 10", 10),
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051, n_raw=n_raw, n=n
+        )
+        assert verify_claim_verbatim(paper, claim).verified, text
+    # lowercase ``or`` disjunction still blocks (documented ambiguity)
+    _boundary_fail("n = 10 or 15, p < 0.051.", "or-disjunction")
+
+
+def test_doi_glue_parity_pc_ties_and_dots() -> None:
+    # protects=attestation primitive: Pc ties/middle dots/unlisted
+    # dash/tilde variants glue on both sides of a DOI exactly like
+    # ``_``/``-`` do.
+    assert not doi_is_verbatim("10.1234/x", "x‿10.1234/x")
+    assert not doi_is_verbatim("10.1234/x", "x⁀10.1234/x")
+    assert not doi_is_verbatim("10.1234/x", "x⁔10.1234/x")
+    assert not doi_is_verbatim("10.1234/x", "x·10.1234/x")
+    assert not doi_is_verbatim("10.1234/x", "x֊10.1234/x")
+    assert not doi_is_verbatim("10.1234/x", "x∼10.1234/x")
+    assert not doi_is_verbatim("10.1234/x", "x…10.1234/x")
+    assert not doi_is_verbatim("10.1234/x", "10.1234/x‿y")
+    assert not doi_is_verbatim("10.1234/x", "10.1234/x·y")
+    # CJK sentence-ender still delimits (no NFKC fold, no glue)
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x。")

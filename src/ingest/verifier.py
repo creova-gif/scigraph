@@ -51,12 +51,22 @@ _EFFECT_TOKEN_PATTERN = re.compile(
 # non-word introducer and a punct/space bridge (``n = 10 to 15``,
 # ``n = 10 to,15``, ``n = 10 vs:15``, ``n = 10; vs 15``, ``n = 10, or 15``)
 # ``n = 10 to−15``; the spelled-out multiplier ``x`` covers
-# ``n = 10 x 15``) while the ambiguous conjunction ``and`` requires
+# ``n = 10 x 15``; ratio/magnitude idioms ``of``/``out of``/
+# ``down to``/``equal to``/``and up``/``or up to``/``v/s`` — compounds
+# hyphenate too). Standalone ``or`` is case-sensitive (``p = 0.05, OR 1.5``
+# is odds-ratio prose, not a disjunction, so it attests); bare ``v``
+# needs a word boundary (``v8 engines``/``v1.2`` versions attest); and
+# ``over`` alone is not a marker (``over 5 sites`` legit) though
+# ``or over`` blocks via the comparative arm. The ambiguous conjunction
+# ``and`` requires
 # whitespace/dash only (``p < 0.05, and 95% CI`` stays attested); word
-# continuations that rescale or approximate the value — ``fold``/
-# ``times``, percent word forms (``n = 10 percent``,
-# ``n = 10 per cent``, ``n = 10 pct``), comparative idioms after any
-# non-word introducer (``n = 10 or more``, ``n = 10, or more``;
+# continuations that rescale or approximate the value — ``folds?``/
+# ``times``, percent word forms (``n = 10 percent``, ``percentile``,
+# ``percentage``, ``n = 10 per cent``, ``per-cent`` hyphenated,
+# ``per thousand``, ``pct``, ``pp[mtb]``), comparative idioms after any
+# non-word introducer with space/dash word-bridges (``n = 10 or more``,
+# ``n = 10, or more``, ``n = 10 or-more``, ``or over``/``under``/
+# ``below``/``beyond``/``up``;
 # ``so`` is ``or``-only so ``and so on`` attests), and
 # scientific-notation ``e`` anchored on a non-word run with unsigned
 # ``e`` or signed ``e``/``E`` including dash variants (``n = 10 e5``,
@@ -73,22 +83,39 @@ _EFFECT_TOKEN_PATTERN = re.compile(
 # still fails closed when it directly abuts the raw — and braille
 # blank mapped to space) are then removed, whitespace runs collapse, spaces
 # between puncts drop, punct runs collapse to their strongest char, and
-# homoglyph marker words (``tο``, ``ⲧⲟ``, ``ₜₒ``, ``ᴛᴏ``…) fold to ASCII —
+# homoglyph marker words (``tο``, ``ⲧⲟ``, ``ₜₒ``, ``ᴛᴏ``…) fold to ASCII,
+# separator-shaped letter chars fold to their ASCII punct lookalikes
+# (``ꞏ``→``.``, ``ʻ``→``'``, ``ː``→``:``), blank-rendering letters
+# (Hangul fillers, braille blank) fold to space, and subscript digits
+# fold to ASCII digits —
 # so ``n = 10 t​o 15`` still fails,
 # ``n = 10​(3 replicates)`` still attests, and padding cannot push a
 # continuation digit past the window (``n = 10<60 spaces>to 15``,
 # ``n = 10 - - - … 5``, ``n = 10,,,,,000`` all still fail).
 _RAW_RIGHT_CONTINUATION = re.compile(
     r"(?:\w|[^\w\s]*\d|[\s,]*\d{3,}\b|\s*(?:[^\w\s,;(){}\[\]]\s*)+\d"
-    r"|[^\w]+(?i:versus|vs\.?|v\.?|to|or|x|and\s*/\s*or|plus(?:\s+or\s+minus)?|"
-    r"minus(?:\s+or\s+plus)?|give\s+or\s+take|through|thru|until|till|'?til|"
-    r"upto|over|per|up\s+to)"
-    r"[\s\-+\u00b1\u2213~.,;:/<>\u00d7\u00f7\u2010-\u2015\u2044\u2212]*\d"
+    r"|[^\w]+(?:(?i:versus|vs\.?|v\b|v[\s]*/[\s]*s|to|x|and[\s]*/[\s]*or|"
+    r"plus(?:[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+minus)?|"
+    r"minus(?:[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+plus)?|"
+    r"give[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+take|through|thru|until|"
+    r"till|'?til|upto|per|up[\s\u2010-\u2015-]+to|"
+    r"out[\s\u2010-\u2015-]+of|down[\s\u2010-\u2015-]+to|"
+    r"equal[\s\u2010-\u2015-]+to|and[\s\u2010-\u2015-]+up|"
+    r"or[\s\u2010-\u2015-]+up[\s\u2010-\u2015-]+to)|or)"
+    r"[\s\-+\u00b1\u2213~.,;:/<>\u00d7\u00f7\u2010-\u2015\u2044\u2212\u2248]*\d"
+    # ``of`` gets a bracket-excluding introducer: ``n = 10 of 15`` is a
+    # fraction idiom but ``n = 10 (of 15 screened)`` is an annotation.
+    r"|[^\w(){}\[\]]+of"
+    r"[\s\-+\u00b1\u2213~.,;:/<>\u00d7\u00f7\u2010-\u2015\u2044\u2212\u2248]*\d"
     r"|[\s\u2010-\u2015\u2212\-]+(?i:and)"
-    r"[\s\-+\u00b1\u2213~.,;:/<>\u00d7\u00f7\u2010-\u2015\u2044\u2212]*\d"
-    r"|[^\w]+(?i:fold|times|percent|per\s+cent|per\s+mille|pct|ppm)\b"
-    r"|[^\w]+(?i:or\s+(?:more|greater|fewer|less|higher|lower|so)|"
-    r"and\s+(?:more|greater|fewer|less|higher|lower))\b"
+    r"[\s\-+\u00b1\u2213~.,;:/<>\u00d7\u00f7\u2010-\u2015\u2044\u2212\u2248]*\d"
+    r"|[^\w]+(?i:folds?|times|percent(?:age|ile|s)?|"
+    r"per[\s\u2010-\u2015-]+cent(?:ile)?|per[\s\u2010-\u2015-]+mille|"
+    r"per[\s\u2010-\u2015-]+thousand|pct|pp[mtb])\b"
+    r"|[^\w]+(?:or[\s\u2010-\u2015-]+(?:more|greater|fewer|less|higher|"
+    r"lower|so|over|under|below|beyond|up)|"
+    r"(?i:and)[\s\u2010-\u2015-]+(?:more|greater|fewer|less|higher|"
+    r"lower|up))\b"
     r"|[^\w]+(?:e[+\-\u2010-\u2015\u2212]?\d|E[+\-\u2010-\u2015\u2212]\d)"
     r"|[^\w]*[%‰‱٪⁒])"
 )
@@ -157,6 +184,22 @@ _HOMOGLYPH_TABLE = str.maketrans(
         "ţ": "t", "ƭ": "t", "ŧ": "t", "ƫ": "t", "ƒ": "f",
         # Braille pattern blank renders as a space-width gap
         "⠀": " ",
+        # Hangul filler letters render blank (ᅟ choseong / ᅠ jungseong;
+        # ㅤ and ﾠ fold to ᅠ under NFKC)
+        "ᅟ": " ", "ᅠ": " ",
+        # Punctuation-shaped modifier/letter chars that defeat every
+        # right-continuation arm by being \w (``n = 10 ꞏ000`` renders
+        # the Swiss-grouping ``10·000`` that the connector arm blocks)
+        "ꞏ": ".", "꞉": ":", "ʻ": "'", "ʼ": "'", "ʹ": "'",
+        "ʺ": '"', "ː": ":", "ˑ": ":", "ˈ": "'", "ˌ": "'",
+        "ˍ": "-", "ˉ": "-", "ˋ": "'", "˗": "-", "′": "'",
+        "″": '"', "‵": "'", "‶": '"',
+        # Subscript digits have no NFKC decomposition — ``e₅`` renders
+        # ``e5`` (exponent notation)
+        "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4",
+        "₅": "5", "₆": "6", "₇": "7", "₈": "8", "₉": "9",
+        # Cyrillic ze renders as digit 3
+        "з": "3", "З": "3",
     }
 )
 
@@ -175,8 +218,6 @@ def _collapse_punct_run(match: "re.Match[str]") -> str:
         if ch in _OPEN_BRACKETS or ch not in _PUNCT_SHIELDS:
             return ch
     return run[0]
-
-
 
 
 

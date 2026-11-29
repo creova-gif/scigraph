@@ -45,22 +45,29 @@ def is_boundary_invisible(ch: str) -> bool:
     return is_stripped_char(ch) or unicodedata.category(ch) == "Mc"
 
 
-# Unicode dash/dot/sign variants that glue a word char to a following
-# token exactly like their ASCII twins (``x−n`` / ``x․n`` render as
-# glued compounds). NFKC folds the compatibility forms; the literal set
-# covers the rest.
-_GLUE_EXTRA = frozenset("‐‑‒–—―−․‥")
+# Unicode dash/dot/sign/tie/ellipsis variants that glue a word char to a
+# following token exactly like their ASCII twins (``x−n`` / ``x․n`` /
+# ``x‿n`` / ``x…n`` render as glued compounds). NFKC folds the
+# compatibility forms; the literal set covers the rest.
+_GLUE_EXTRA = frozenset(
+    "‐‑‒–—―−․‥…⋮⋯⋰⋱︙"
+    "֊᐀᠆‗⸗⸺⸻⹀゠﹘➖"
+    "··‧∙⋅・᛫"
+    "~∼⁓〜〰"
+    "∕⁄"
+)
 
 
 def is_word_glue(ch: str) -> bool:
-    """``\\w.+-`` plus Unicode dash/dot/sign variants — the char class
+    """``\\w.+-`` plus connector punctuation (Pc — ``_`` and the tie
+    joiners ``‿⁀⁔``) and Unicode dash/dot/sign variants — the char class
     that binds a token to a neighbor with no rendered boundary."""
-    return (
-        ch.isalnum()
-        or ch in "._+-"
-        or ch in _GLUE_EXTRA
-        or unicodedata.normalize("NFKC", ch) in "._+-"
-    )
+    if ch.isalnum() or ch in "._+-" or unicodedata.category(ch) == "Pc":
+        return True
+    if ch in _GLUE_EXTRA:
+        return True
+    folded = unicodedata.normalize("NFKC", ch)
+    return folded in "._+-" or folded in _GLUE_EXTRA
 
 
 def strip_format_chars(text: str) -> str:

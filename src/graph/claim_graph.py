@@ -28,10 +28,11 @@ def _paper_doi_key(doi: str) -> str:
 def _paper_text_key(full_text: str) -> str:
     """Normalized full_text fingerprint for replay detection.
 
-    Invisible format characters (Unicode category Cf: zero-width spaces,
-    joiners, soft hyphens, BOM) are stripped, then whitespace runs collapse —
-    a replayed source padded with invisible chars or re-spaced text still
-    matches."""
+    Invisible characters (format controls Cf, combining marks Mn/Me,
+    non-printing C* categories, and the isspace-but-invisible
+    FS/GS/RS/US separators) are stripped via strip_format_chars, then
+    whitespace runs collapse — a replayed source padded with invisible
+    chars or re-spaced text still matches."""
     return " ".join(strip_format_chars(full_text).split())
 
 
