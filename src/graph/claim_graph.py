@@ -71,12 +71,24 @@ class ClaimGraph:
         loader rejects (a poisoned store would fail every subsequent load).
 
         Replaces the paper in place when ``paper_id`` is already held: if
-        the content changed, its old claims can no longer be guaranteed to
-        verify against the new text, so they are evicted."""
+        the attestation-relevant content (``doi`` or ``full_text``)
+        changed, its old claims can no longer be guaranteed to verify
+        against the new text, so they are evicted.
+
+        The ``paper`` argument is trusted: ``doi_provenance`` is stored
+        as declared (the graph cannot re-adjudicate producer attestation
+        without breaking the ``--trust-connector-provenance`` flow), so
+        untrusted-byte boundaries must re-derive it before admission."""
         for other in self._papers.values():
             if other.paper_id == paper.paper_id:
                 continue
-            if _paper_doi_key(other.doi) == _paper_doi_key(paper.doi):
+            # Fabricated 10.0000/* DOIs are auto-generated identities
+            # (stem-derived), not asserted source identity — sanitized-stem
+            # collisions are legitimate, and identical text is caught by
+            # the text-key guard below.
+            if not paper.doi.startswith("10.0000/") and _paper_doi_key(
+                other.doi
+            ) == _paper_doi_key(paper.doi):
                 raise ValueError(
                     f"DOI '{paper.doi}' is already held by paper "
                     f"'{other.paper_id}'"
@@ -89,7 +101,11 @@ class ClaimGraph:
                     f"carry identical full text"
                 )
         existing = self._papers.get(paper.paper_id)
-        if existing is not None and existing != paper:
+        if existing is not None and (
+            _paper_doi_key(existing.doi) != _paper_doi_key(paper.doi)
+            or _paper_text_key(existing.full_text)
+            != _paper_text_key(paper.full_text)
+        ):
             stale_ids = [
                 claim_id
                 for claim_id, claim in self._claims.items()
@@ -155,6 +171,7 @@ class ClaimGraph:
                     f"Claim id '{claim.claim_id}' is already held by a different claim"
                 )
 
+        self._admit_paper(paper)
         stale_ids = [
             claim_id
             for claim_id, existing in self._claims.items()
@@ -163,7 +180,6 @@ class ClaimGraph:
         for claim_id in stale_ids:
             del self._claims[claim_id]
 
-        self._admit_paper(paper)
         for claim in claims:
             self._claims[claim.claim_id] = claim
         return results
@@ -326,14 +342,15 @@ class ClaimGraph:
             paper = Paper.model_validate(raw_paper, strict=False)
             if paper.paper_id in graph._papers:
                 raise ValueError(f"Duplicate paper_id '{paper.paper_id}' in payload")
-            doi_key = _paper_doi_key(paper.doi)
-            prior = seen_dois.get(doi_key)
-            if prior is not None:
-                raise ValueError(
-                    f"DOI '{paper.doi}' shared by papers '{prior}' and "
-                    f"'{paper.paper_id}' in payload"
-                )
-            seen_dois[doi_key] = paper.paper_id
+            if not paper.doi.startswith("10.0000/"):
+                doi_key = _paper_doi_key(paper.doi)
+                prior = seen_dois.get(doi_key)
+                if prior is not None:
+                    raise ValueError(
+                        f"DOI '{paper.doi}' shared by papers '{prior}' and "
+                        f"'{paper.paper_id}' in payload"
+                    )
+                seen_dois[doi_key] = paper.paper_id
             text_key = _paper_text_key(paper.full_text)
             prior_text = seen_texts.get(text_key)
             if prior_text is not None:

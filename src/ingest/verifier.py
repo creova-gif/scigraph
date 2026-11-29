@@ -33,20 +33,22 @@ _EFFECT_TOKEN_PATTERN = re.compile(
 # a word character right after the raw; a punctuation chain into a digit
 # (``n = 1`` inside ``n = 1,000`` / ``n = 10-15`` / ``n = 10/15`` /
 # ``n = 10±5``); whitespace and/or comma into a >=3-digit group
-# (``n = 10 000``, ``n = 10, 000``, ``n = 10 , 500``); any single non-word
-# connector bridged by whitespace into a digit — covers ASCII and Unicode
-# range/ratio/math markers alike (``n = 10 - 15``, ``n = 10 − 15`` U+2212,
-# ``n = 10 : 15``, ``n = 10 . 5``, ``n = 10 ÷ 2``, ``n = 10 ± 5``) —
-# brackets and the list separators ``,``/``;`` excluded so parenthesized
-# and listed annotations still attest (``n = 10 (3 replicates)``,
-# ``p = 0.05 (±0.01 SE)``, ``p < 0.05; 1.8-fold``); a word-marker
-# range (``n = 10 to 15``, ``n = 10 vs 15``); and percent/per-mille signs
-# with optional interposed spacing (``n = 10%``, ``n = 10 %``,
-# ``n = 10‰``). Comma+space into 1-2 digits stays allowed
-# (``n = 40, 20 males``; ``p = 0.01, 95% CI``).
+# (``n = 10 000``, ``n = 10, 000``, ``n = 10 , 500``); any run of non-word
+# connectors bridged by whitespace into a digit — covers ASCII and
+# Unicode range/ratio/math markers alike (``n = 10 - 15``, ``n = 10 − 15``
+# U+2212, ``n = 10 -- 15``, ``n = 10 -> 15``, ``n = 10 : 15``,
+# ``n = 10 .. 5``, ``n = 10 ÷ 2``, ``n = 10 ± 5``) — brackets and the
+# list separators ``,``/``;`` excluded so parenthesized and listed
+# annotations still attest (``n = 10 (3 replicates)``,
+# ``p = 0.05 (±0.01 SE)``, ``p < 0.05; 1.8-fold``); a case-insensitive
+# word-marker range/comparison (``n = 10 to 15``, ``n = 10 versus 15``,
+# ``n = 10 or 15``); and percent/per-mille signs with optional interposed
+# spacing (``n = 10%``, ``n = 10 %``, ``n = 10‰``). Comma+space into
+# 1-2 digits stays allowed (``n = 40, 20 males``; ``p = 0.01, 95% CI``).
 _RAW_RIGHT_BOUNDARY = (
-    r"(?!\w|[^\w\s]*\d|[\s,]*\d{3,}\b|\s*[^\w\s,;(){}\[\]]\s*\d"
-    r"|\s+(?:to|vs\.?|and)\s*\d|[^\w]*[%‰‱])"
+    r"(?!\w|[^\w\s]*\d|[\s,]*\d{3,}\b|\s*(?:[^\w\s,;(){}\[\]]\s*)+\d"
+    r"|\s+(?i:versus|vs\.?|to|and|or|plus|minus|through|thru|until|over|per|up\s+to)\s*\d"
+    r"|[^\w]*[%‰‱])"
 )
 
 

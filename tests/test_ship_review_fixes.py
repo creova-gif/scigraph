@@ -1088,6 +1088,15 @@ def test_stat_raws_reject_non_enumerated_connector_continuations() -> None:
         "n = 10 vs 15 per arm, p < 0.051.",
         "n = 10 and 15 per arm, p < 0.051.",
         "n = 10 ∕ 15 responded, p < 0.051.",   # fraction slash
+        "n = 10 -- 15 per arm, p < 0.051.",    # LaTeX en-dash idiom
+        "n = 10 -> 15 per arm, p < 0.051.",
+        "n = 10 - - 15 per arm, p < 0.051.",
+        "n = 10 .. 5 enrolled, p < 0.051.",
+        "n = 10 == 15 per arm, p < 0.051.",
+        "n = 10 TO 15 per arm, p < 0.051.",
+        "n = 10 versus 15 per arm, p < 0.051.",
+        "n = 10 or 15 per arm, p < 0.051.",
+        "n = 10 per 100 screened, p < 0.051.",
     )
     for text in n_cases:
         paper = _text_paper("p1", f"DOI: 10.5555/x.001 Results: {text}")
@@ -1153,6 +1162,9 @@ def test_write_path_enforces_replay_guards() -> None:
     with pytest.raises(ValueError, match="identical full text"):
         graph.add_paper(padded)
 
+    # Fabricated 10.0000/* DOIs are auto-generated identities — sanitized
+    # stem collisions are legitimate, so different text with the same
+    # fabricated DOI admits; only identical text still rejects.
     fabricated = paper.model_copy(
         update={"paper_id": "p2", "doi": "10.0000/local.x",
                 "full_text": "Different source text entirely."}
@@ -1161,8 +1173,10 @@ def test_write_path_enforces_replay_guards() -> None:
     fabricated_dup = fabricated.model_copy(
         update={"paper_id": "p3", "full_text": "Another different source."}
     )
-    with pytest.raises(ValueError, match="already held by paper"):
-        graph.add_paper(fabricated_dup)
+    graph.add_paper(fabricated_dup)
+    fabricated_replay = fabricated.model_copy(update={"paper_id": "p4"})
+    with pytest.raises(ValueError, match="identical full text"):
+        graph.add_paper(fabricated_replay)
 
 
 def test_add_paper_content_change_evicts_stale_claims() -> None:
@@ -1228,10 +1242,10 @@ def test_replace_paper_claims_allows_same_paper_content_update() -> None:
         graph.replace_paper_claims(revised, dup_batch)
 
 
-def test_from_dict_rejects_cased_and_fabricated_doi_replay() -> None:
-    # protects=store boundary: DOI dedup is case-insensitive and applies to
-    # the fabricated 10.0000/* tier too — identical asserted identity is
-    # identical regardless of provenance tier.
+def test_from_dict_rejects_cased_doi_replay() -> None:
+    # protects=store boundary: DOI dedup is case-insensitive; the
+    # fabricated 10.0000/* tier is exempt (auto-generated stems legitimately
+    # collide) but identical normalized text is still rejected.
     paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051.")
     cased = paper.model_copy(
         update={"paper_id": "p2", "doi": "10.5555/X.001",
@@ -1257,17 +1271,17 @@ def test_from_dict_rejects_cased_and_fabricated_doi_replay() -> None:
         update={"paper_id": "p2", "doi": "10.0000/local.x",
                 "full_text": "Second fabricated source text."}
     )
-    with pytest.raises(ValueError, match="shared by papers"):
-        ClaimGraph.from_dict(
-            {
-                "papers": [
-                    fab_a.model_dump(mode="json"),
-                    fab_b.model_dump(mode="json"),
-                ],
-                "claims": [],
-                "edges": [],
-            }
-        )
+    loaded = ClaimGraph.from_dict(
+        {
+            "papers": [
+                fab_a.model_dump(mode="json"),
+                fab_b.model_dump(mode="json"),
+            ],
+            "claims": [],
+            "edges": [],
+        }
+    )
+    assert len(loaded.papers) == 2
 
     zwsp = paper.model_copy(
         update={"paper_id": "p2", "doi": "10.5555/x.002",

@@ -283,7 +283,19 @@ class WorkspaceManager:
 
             for paper, report in verified_entries:
                 if report.admitted:
-                    graph.replace_paper_claims(paper, report.verified_claims)
+                    try:
+                        graph.replace_paper_claims(paper, report.verified_claims)
+                    except ValueError as exc:
+                        self.record_event(
+                            org_id=org_id,
+                            workspace_id=workspace_id,
+                            action="ingest",
+                            paper_count=len(papers),
+                            claim_count=verified_count,
+                            status="error",
+                            detail=f"Ingest rejected: {exc}",
+                        )
+                        raise
 
             graph.build_edges()
             store.save_graph(graph)
