@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Sequence
 from itertools import combinations
 from typing import Any
@@ -16,6 +17,24 @@ from scigraph.models import (
     _normalize_entity,
     rederive_untrusted_doi_provenance,
 )
+
+
+def _paper_doi_key(doi: str) -> str:
+    """DOI identity for replay detection — DOIs are case-insensitive."""
+    return doi.casefold()
+
+
+def _paper_text_key(full_text: str) -> str:
+    """Normalized full_text fingerprint for replay detection.
+
+    Invisible format characters (Unicode category Cf: zero-width spaces,
+    joiners, soft hyphens, BOM) are stripped, then whitespace runs collapse —
+    a replayed source padded with invisible chars or re-spaced text still
+    matches."""
+    visible = "".join(
+        ch for ch in full_text if unicodedata.category(ch) != "Cf"
+    )
+    return " ".join(visible.split())
 
 
 class ClaimGraph:
@@ -46,8 +65,42 @@ class ClaimGraph:
     def edges(self) -> tuple[EvidenceEdge, ...]:
         return tuple(self._edges.values())
 
-    def add_paper(self, paper: Paper) -> None:
+    def _admit_paper(self, paper: Paper) -> None:
+        """Register a paper under the same replay guards ``from_dict``
+        enforces on load — a write must never persist a state its own
+        loader rejects (a poisoned store would fail every subsequent load).
+
+        Replaces the paper in place when ``paper_id`` is already held: if
+        the content changed, its old claims can no longer be guaranteed to
+        verify against the new text, so they are evicted."""
+        for other in self._papers.values():
+            if other.paper_id == paper.paper_id:
+                continue
+            if _paper_doi_key(other.doi) == _paper_doi_key(paper.doi):
+                raise ValueError(
+                    f"DOI '{paper.doi}' is already held by paper "
+                    f"'{other.paper_id}'"
+                )
+            if _paper_text_key(other.full_text) == _paper_text_key(
+                paper.full_text
+            ):
+                raise ValueError(
+                    f"Papers '{other.paper_id}' and '{paper.paper_id}' "
+                    f"carry identical full text"
+                )
+        existing = self._papers.get(paper.paper_id)
+        if existing is not None and existing != paper:
+            stale_ids = [
+                claim_id
+                for claim_id, claim in self._claims.items()
+                if claim.paper_id == paper.paper_id
+            ]
+            for claim_id in stale_ids:
+                del self._claims[claim_id]
         self._papers[paper.paper_id] = paper
+
+    def add_paper(self, paper: Paper) -> None:
+        self._admit_paper(paper)
 
     def add_verified_claim(
         self,
@@ -65,7 +118,7 @@ class ClaimGraph:
             raise ValueError(
                 f"Claim id '{claim.claim_id}' is already held by a different claim"
             )
-        self._papers[paper.paper_id] = paper
+        self._admit_paper(paper)
         self._claims[claim.claim_id] = claim
         return result
 
@@ -85,9 +138,19 @@ class ClaimGraph:
                 )
             results.append(result)
 
+        incoming_ids: set[str] = set()
         for claim in claims:
+            if claim.claim_id in incoming_ids:
+                raise ValueError(
+                    f"Duplicate claim_id '{claim.claim_id}' in replacement batch"
+                )
+            incoming_ids.add(claim.claim_id)
             existing = self._claims.get(claim.claim_id)
-            if existing is not None and existing != claim:
+            if (
+                existing is not None
+                and existing.paper_id != paper.paper_id
+                and existing != claim
+            ):
                 raise ValueError(
                     f"Claim id '{claim.claim_id}' is already held by a different claim"
                 )
@@ -100,7 +163,7 @@ class ClaimGraph:
         for claim_id in stale_ids:
             del self._claims[claim_id]
 
-        self._papers[paper.paper_id] = paper
+        self._admit_paper(paper)
         for claim in claims:
             self._claims[claim.claim_id] = claim
         return results
@@ -254,7 +317,7 @@ class ClaimGraph:
             )
 
         graph = cls()
-        # Reject replayed source material: two papers sharing a real DOI or
+        # Reject replayed source material: two papers sharing a DOI or
         # identical normalized text would mint REPLICATES edges between
         # "independent" papers that are really one source.
         seen_dois: dict[str, str] = {}
@@ -263,15 +326,15 @@ class ClaimGraph:
             paper = Paper.model_validate(raw_paper, strict=False)
             if paper.paper_id in graph._papers:
                 raise ValueError(f"Duplicate paper_id '{paper.paper_id}' in payload")
-            if not paper.doi.startswith("10.0000/"):
-                prior = seen_dois.get(paper.doi)
-                if prior is not None:
-                    raise ValueError(
-                        f"DOI '{paper.doi}' shared by papers '{prior}' and "
-                        f"'{paper.paper_id}' in payload"
-                    )
-                seen_dois[paper.doi] = paper.paper_id
-            text_key = " ".join(paper.full_text.split())
+            doi_key = _paper_doi_key(paper.doi)
+            prior = seen_dois.get(doi_key)
+            if prior is not None:
+                raise ValueError(
+                    f"DOI '{paper.doi}' shared by papers '{prior}' and "
+                    f"'{paper.paper_id}' in payload"
+                )
+            seen_dois[doi_key] = paper.paper_id
+            text_key = _paper_text_key(paper.full_text)
             prior_text = seen_texts.get(text_key)
             if prior_text is not None:
                 raise ValueError(

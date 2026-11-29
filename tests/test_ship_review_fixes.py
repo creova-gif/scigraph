@@ -1063,5 +1063,224 @@ def test_add_verified_claim_rejects_cross_paper_id_collision() -> None:
     )
     with pytest.raises(ValueError, match="already held by a different claim"):
         graph.add_verified_claim(paper, other)
-    with pytest.raises(ValueError, match="already held by a different claim"):
-        graph.replace_paper_claims(paper, [other])
+    # Same-paper claim_id reuse is replacement semantics, not a collision:
+    # content-hash ids omit stats/span, so stat-corrected re-ingests reuse
+    # the id legitimately.
+    graph.replace_paper_claims(paper, [other])
+    assert graph.claims == (other,)
+
+
+# --- Step-11 adversarial pass-5 (write-path replay guards, connector
+# --- boundary escapes) ---
+
+
+def test_stat_raws_reject_non_enumerated_connector_continuations() -> None:
+    # protects=attestation integrity: whitespace-bridged continuations are
+    # blocked for ANY non-word connector, not just ASCII — U+2212, colon
+    # ratios, spaced decimals, word markers all misrepresent the token.
+    n_cases = (
+        "n = 10 − 15 per arm, p < 0.051.",   # U+2212 minus
+        "n = 10 : 15 per arm, p < 0.051.",
+        "n = 10 . 5 per arm, p < 0.051.",
+        "n = 10 ÷ 2 per arm, p < 0.051.",
+        "n = 10 ， 000 enrolled, p < 0.051.",  # fullwidth comma
+        "n = 10 to 15 per arm, p < 0.051.",
+        "n = 10 vs 15 per arm, p < 0.051.",
+        "n = 10 and 15 per arm, p < 0.051.",
+        "n = 10 ∕ 15 responded, p < 0.051.",   # fraction slash
+    )
+    for text in n_cases:
+        paper = _text_paper("p1", f"DOI: 10.5555/x.001 Results: {text}")
+        claim = _claim_for_text(
+            paper, "c-conn", p_raw="p < 0.051", p_value=0.051,
+            n_raw="n = 10", n=10,
+        )
+        assert not verify_claim_verbatim(paper, claim).verified, text
+
+    legit = (
+        "n = 10 (3 replicates), p < 0.051.",
+        "n = 10 (of 15 screened), p < 0.051.",
+        "p < 0.051, n = 10 completed.",
+        "n = 10, p < 0.051 overall.",
+    )
+    for text in legit:
+        paper = _text_paper("p1", f"DOI: 10.5555/x.001 Results: {text}")
+        claim = _claim_for_text(
+            paper, "c-legit", p_raw="p < 0.051", p_value=0.051,
+            n_raw="n = 10", n=10,
+        )
+        assert verify_claim_verbatim(paper, claim).verified, text
+
+    paper = _text_paper(
+        "p1", "DOI: 10.5555/x.001 Results: n = 40, p = 0.05 (±0.01 SE)."
+    )
+    claim = _claim_for_text(
+        paper, "c-se", p_raw="p = 0.05", p_value=0.05, n_raw="n = 40", n=40
+    )
+    claim = claim.model_copy(
+        update={
+            "statistics": claim.statistics.model_copy(
+                update={"p_operator": ComparisonOperator.EQ}
+            )
+        }
+    )
+    assert verify_claim_verbatim(paper, claim).verified
+
+
+def test_write_path_enforces_replay_guards() -> None:
+    # protects=store integrity: the write path must never persist a state
+    # from_dict rejects — duplicate DOI (any tier, any case) or identical
+    # normalized text across distinct paper_ids.
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051.")
+    graph = ClaimGraph()
+    graph.add_paper(paper)
+
+    dup_doi = paper.model_copy(update={"paper_id": "p2"})
+    with pytest.raises(ValueError, match="already held by paper"):
+        graph.add_paper(dup_doi)
+
+    cased_doi = paper.model_copy(
+        update={"paper_id": "p2", "doi": "10.5555/X.001",
+                "full_text": "DOI: 10.5555/X.001 different text."}
+    )
+    with pytest.raises(ValueError, match="already held by paper"):
+        graph.add_paper(cased_doi)
+
+    padded = paper.model_copy(
+        update={"paper_id": "p2", "doi": "10.5555/x.002",
+                "full_text": paper.full_text.replace("Results", "Res\u200bults")}
+    )
+    with pytest.raises(ValueError, match="identical full text"):
+        graph.add_paper(padded)
+
+    fabricated = paper.model_copy(
+        update={"paper_id": "p2", "doi": "10.0000/local.x",
+                "full_text": "Different source text entirely."}
+    )
+    graph.add_paper(fabricated)
+    fabricated_dup = fabricated.model_copy(
+        update={"paper_id": "p3", "full_text": "Another different source."}
+    )
+    with pytest.raises(ValueError, match="already held by paper"):
+        graph.add_paper(fabricated_dup)
+
+
+def test_add_paper_content_change_evicts_stale_claims() -> None:
+    # protects=store integrity: overwriting a paper with different content
+    # invalidates its claims — they are evicted so a save/load roundtrip
+    # cannot hit unverifiable claims.
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051.")
+    graph = ClaimGraph()
+    graph.add_verified_claim(
+        paper,
+        _claim_for_text(
+            paper, "c-1", p_raw="p < 0.051", p_value=0.051,
+            n_raw="n = 100", n=100,
+        ),
+    )
+    revised = paper.model_copy(
+        update={"full_text": "DOI: 10.5555/x.001 Results: n = 50, p < 0.051."}
+    )
+    graph.add_paper(revised)
+    assert graph.claims == ()
+    graph.add_paper(revised)  # idempotent re-add keeps claims
+    graph.add_verified_claim(
+        revised,
+        _claim_for_text(
+            revised, "c-1", p_raw="p < 0.051", p_value=0.051,
+            n_raw="n = 50", n=50,
+        ),
+    )
+    assert len(graph.claims) == 1
+
+
+def test_replace_paper_claims_allows_same_paper_content_update() -> None:
+    # protects=re-ingest flow: content-hash claim_ids exclude stats/span, so
+    # a stat-corrected paper re-ingest collides on claim_id — it must
+    # replace, not raise. Cross-paper collisions still raise.
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051.")
+    graph = ClaimGraph()
+    graph.replace_paper_claims(
+        paper,
+        [
+            _claim_for_text(
+                paper, "c-1", p_raw="p < 0.051", p_value=0.051,
+                n_raw="n = 100", n=100,
+            )
+        ],
+    )
+    revised = paper.model_copy(
+        update={"full_text": "DOI: 10.5555/x.001 Results: n = 50, p < 0.051."}
+    )
+    updated = _claim_for_text(
+        revised, "c-1", p_raw="p < 0.051", p_value=0.051,
+        n_raw="n = 50", n=50,
+    )
+    graph.replace_paper_claims(revised, [updated])
+    assert graph.claims == (updated,)
+
+    dup_batch = [updated, updated.model_copy(update={
+        "claim_tuple": updated.claim_tuple.model_copy(
+            update={"direction": EffectDirection.INCREASES}
+        )
+    })]
+    with pytest.raises(ValueError, match="Duplicate claim_id"):
+        graph.replace_paper_claims(revised, dup_batch)
+
+
+def test_from_dict_rejects_cased_and_fabricated_doi_replay() -> None:
+    # protects=store boundary: DOI dedup is case-insensitive and applies to
+    # the fabricated 10.0000/* tier too — identical asserted identity is
+    # identical regardless of provenance tier.
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051.")
+    cased = paper.model_copy(
+        update={"paper_id": "p2", "doi": "10.5555/X.001",
+                "full_text": "DOI: 10.5555/X.001 other text."}
+    )
+    with pytest.raises(ValueError, match="shared by papers"):
+        ClaimGraph.from_dict(
+            {
+                "papers": [
+                    paper.model_dump(mode="json"),
+                    cased.model_dump(mode="json"),
+                ],
+                "claims": [],
+                "edges": [],
+            }
+        )
+
+    fab_a = paper.model_copy(
+        update={"doi": "10.0000/local.x",
+                "full_text": "First fabricated source text."}
+    )
+    fab_b = paper.model_copy(
+        update={"paper_id": "p2", "doi": "10.0000/local.x",
+                "full_text": "Second fabricated source text."}
+    )
+    with pytest.raises(ValueError, match="shared by papers"):
+        ClaimGraph.from_dict(
+            {
+                "papers": [
+                    fab_a.model_dump(mode="json"),
+                    fab_b.model_dump(mode="json"),
+                ],
+                "claims": [],
+                "edges": [],
+            }
+        )
+
+    zwsp = paper.model_copy(
+        update={"paper_id": "p2", "doi": "10.5555/x.002",
+                "full_text": paper.full_text.replace("Results", "Res\u200bults")}
+    )
+    with pytest.raises(ValueError, match="identical full text"):
+        ClaimGraph.from_dict(
+            {
+                "papers": [
+                    paper.model_dump(mode="json"),
+                    zwsp.model_dump(mode="json"),
+                ],
+                "claims": [],
+                "edges": [],
+            }
+        )

@@ -246,10 +246,10 @@ def _cmd_report(
     if input_path is not None:
         try:
             papers = load_papers_from_path(Path(input_path))
+            graph, reports = _ingest_papers_into_graph(papers)
         except (ValueError, OSError) as exc:
             sys.stderr.write(f"Failed to load corpus '{input_path}': {exc}\n")
             return 2
-        graph, reports = _ingest_papers_into_graph(papers)
         contradictions = detect_contradictions(graph)
         experiments = propose_falsifiable_experiments(contradictions)
         rendered = _render_report(
