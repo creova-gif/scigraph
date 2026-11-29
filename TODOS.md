@@ -87,3 +87,12 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Effort estimate:** human S / CC S.
 - **Priority:** P3.
 - **Depends on / blocked by:** none.
+
+## TODO-10: DOI-token edge semantics (documentation/follow-up)
+
+- **What:** (a) Real registered DOIs ending in `.,;:)]}` (e.g. SICI-style `10.x/foo(1)`) are truncated at prose-capture — internally consistent (still attests PARSED) but a structured record declaring the canonical form won't match (fail-closed RECORD_DECLARED). (b) Two distinct un-normalizable conditions both map to `""` and compare equal — can misclassify CONDITION_DEPENDENT divergences as DIRECT_DIRECTION_CONFLICT (same convention as build_edges). (c) Export root check's drive-root/`/` degenerate cases — unreachable on supported (POSIX-only) platforms.
+- **Why:** Ship-pass-4 LOW findings; each is a bounded trade-off, none blocking.
+- **Context:** models.py clean_doi_token/doi_is_verbatim; solver/symbolic.py condition compare; workspace.py export guard.
+- **Effort estimate:** human S / CC S.
+- **Priority:** P3.
+- **Depends on / blocked by:** none.
