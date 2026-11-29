@@ -11,6 +11,8 @@ from pydantic import (
     model_validator,
 )
 
+from scigraph.io_utils import strip_format_chars
+
 DOI_PATTERN = re.compile(r"^10\.\d{4,9}/[-._;()/:A-Za-z0-9]+$")
 
 # Left-boundary guarded: a DOI embedded in a longer token (``9910.1234/x``,
@@ -33,12 +35,17 @@ def doi_is_verbatim(doi: str, text: str) -> bool:
     DOI candidates are extracted with longest-match semantics, so a declared
     "10.1234/a" cannot attest inside text containing "10.1234/abc" — the
     extracted token is the longer DOI and the comparison is exact.
+
+    Invisible format chars (Cf — ZWSP, word joiner) are stripped first, so
+    ``99\\u206010.1234/x`` cannot attest ``10.1234/x`` (it renders as
+    ``9910.1234/x`` — glued) and ``10.1234/x\\u200b`` still attests.
     """
     if not doi or not text:
         return False
+    stripped = strip_format_chars(text)
     return any(
         match.group(0).rstrip(_DOI_TRAILING_PROSE) == doi
-        for match in DOI_SEARCH_PATTERN.finditer(text)
+        for match in DOI_SEARCH_PATTERN.finditer(stripped)
     )
 
 

@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import unicodedata
 from collections.abc import Sequence
 from itertools import combinations
 from typing import Any
 
 from graph.canonicalizer import EntityCanonicalizer, EntityCategory
 from ingest.verifier import verify_claim_verbatim
+from scigraph.io_utils import strip_format_chars
 from scigraph.models import (
     ClaimVerificationResult,
     DoiProvenance,
@@ -32,10 +32,7 @@ def _paper_text_key(full_text: str) -> str:
     joiners, soft hyphens, BOM) are stripped, then whitespace runs collapse —
     a replayed source padded with invisible chars or re-spaced text still
     matches."""
-    visible = "".join(
-        ch for ch in full_text if unicodedata.category(ch) != "Cf"
-    )
-    return " ".join(visible.split())
+    return " ".join(strip_format_chars(full_text).split())
 
 
 class ClaimGraph:

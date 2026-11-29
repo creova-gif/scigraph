@@ -6,7 +6,7 @@ from pydantic import ValidationError
 
 from ingest.extractor import extract_text_from_pdf_bytes
 from ingest.tabular import load_papers_from_csv, parse_pubmed_efetch_xml
-from scigraph.io_utils import safe_warn
+from scigraph.io_utils import safe_warn, strip_format_chars
 from scigraph.models import (
     DOI_PATTERN,
     DOI_SEARCH_PATTERN,
@@ -75,7 +75,7 @@ def _load_paper_from_pdf(path: Path) -> Paper:
     pdf_bytes = path.read_bytes()
     full_text = extract_text_from_pdf_bytes(pdf_bytes)
 
-    doi_match = DOI_SEARCH_PATTERN.search(full_text)
+    doi_match = DOI_SEARCH_PATTERN.search(strip_format_chars(full_text))
     doi = clean_doi_token(doi_match.group(0)) if doi_match is not None else ""
     if DOI_PATTERN.match(doi):
         doi_provenance = DoiProvenance.PARSED
@@ -159,8 +159,7 @@ def load_papers_from_path(
         if errors:
             safe_warn(
                 f"Skipped {len(errors)} corpus file(s) in {path}: "
-                + "; ".join(errors),
-                stacklevel=2,
+                + "; ".join(errors)
             )
         if matched_files == 0 or not papers:
             raise ValueError(

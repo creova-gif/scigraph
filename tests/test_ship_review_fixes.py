@@ -335,6 +335,18 @@ def test_doi_verbatim_requires_token_boundary() -> None:
     assert not doi_is_verbatim("10.1234/bc", "See 10.1234/abc.")
 
 
+def test_doi_verbatim_ignores_format_chars() -> None:
+    # protects=attestation primitive: invisible Cf chars count as rendered —
+    # a word joiner cannot fabricate the left token boundary, and a ZWSP
+    # inside an otherwise-verbatim DOI does not break attestation.
+    wj = "⁠"  # WORD JOINER (Cf)
+    zwsp = "​"  # ZERO WIDTH SPACE (Cf)
+    assert not doi_is_verbatim("10.1234/x", f"pmid=99{wj}10.1234/x")
+    assert not doi_is_verbatim("10.1234/x", f"v1.2{wj}10.1234/x")
+    assert doi_is_verbatim("10.1234/x", f"doi: 10.1234/{zwsp}x")
+    assert doi_is_verbatim("10.1234/x", f"doi:{wj} 10.1234/x")
+
+
 def test_empty_canonical_topic_key_claims_skipped() -> None:
     # protects=post-commit crash: a claim whose intervention/outcome
     # canonicalizes to "" (emoji-only) must be skipped by edges, consensus,
@@ -1486,6 +1498,71 @@ def test_boundary_blocks_cf_split_marker_and_allows_cf_annotation() -> None:
     ok = _text_paper(
         "p2",
         f"n = 10{zwsp} (3 replicates), p < 0.051. doi: 10.5555/x.001",
+    )
+    claim_ok = _claim_for_text(
+        ok, "c1", p_raw="p < 0.051", p_value=0.051
+    )
+    assert verify_claim_verbatim(ok, claim_ok).verified
+
+
+def test_boundary_window_counts_post_strip_chars() -> None:
+    # protects=attestation integrity: the boundary window is measured in
+    # NON-Cf chars — invisible or whitespace spam cannot push a
+    # continuation digit outside the evaluated tail.
+    zwsp = "​"
+    for text in (
+        f"n = 10 {zwsp * 60}to 15 per arm, p < 0.051.",
+        f"n = 10{' ' * 65}to 15 per arm, p < 0.051.",
+        f"n = 10{' -' * 33} 5 per arm, p < 0.051.",
+        f"n = 10{',' * 65}000 enrolled, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        result = verify_claim_verbatim(paper, claim)
+        assert not result.verified, f"prefix raw attested inside: {text!r}"
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            in result.failures
+        )
+
+
+def test_boundary_left_glue_counts_past_cf_chars() -> None:
+    # protects=attestation integrity: an invisible Cf between a word char
+    # and the raw does not fabricate a left token boundary.
+    wj = "⁠"  # WORD JOINER (Cf)
+    for text in (
+        f"x{wj}n = 10 per arm, p < 0.051.",
+        f"mea{wj}n = 10 per arm, p < 0.051.",
+        f"1{wj}n = 10 per arm, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        result = verify_claim_verbatim(paper, claim)
+        assert not result.verified, f"glued raw attested inside: {text!r}"
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            in result.failures
+        )
+
+
+def test_boundary_or_wide_introducer_and_comma_accepted() -> None:
+    # protects=attestation contract: `or` + digit blocks under any non-word
+    # introducer (disjunction misrepresentation); `and` + digit only blocks
+    # after whitespace/dash — `, and N` enumeration is accepted prose.
+    paper = _text_paper("p1", "n = 10, or 15 per arm, p < 0.051.")
+    claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+    result = verify_claim_verbatim(paper, claim)
+    assert not result.verified
+    assert (
+        VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM in result.failures
+    )
+
+    ok = _text_paper(
+        "p2", "n = 10, and 15 males enrolled, p < 0.051. doi: 10.5555/x.001"
     )
     claim_ok = _claim_for_text(
         ok, "c1", p_raw="p < 0.051", p_value=0.051

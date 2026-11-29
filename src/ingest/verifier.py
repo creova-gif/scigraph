@@ -43,24 +43,45 @@ _EFFECT_TOKEN_PATTERN = re.compile(
 # annotations still attest (``n = 10 (3 replicates)``,
 # ``p = 0.05 (±0.01 SE)``, ``p < 0.05; 1.8-fold``); a case-insensitive
 # word-marker range/comparison — unambiguous range markers tolerate any
-# non-word introducer (``n = 10 to 15``, ``n = 10, to 15``, ``n = 10; vs 15``)
-# while the ambiguous conjunctions ``and``/``or`` require whitespace/dash
-# only (``p < 0.05, and 95% CI`` stays attested); and percent/per-mille
+# non-word introducer (``n = 10 to 15``, ``n = 10, to 15``, ``n = 10; vs 15``,
+# ``n = 10, or 15``) while the ambiguous conjunction ``and`` requires
+# whitespace/dash only (``p < 0.05, and 95% CI`` stays attested); and
+# percent/per-mille
 # signs with optional interposed
 # spacing (``n = 10%``, ``n = 10 %``, ``n = 10‰``). Comma+space into
 # 1-2 digits stays allowed (``n = 40, 20 males``; ``p = 0.01, 95% CI``).
-# Unicode format chars (category Cf — ZWSP etc.) are stripped from the
-# evaluated tail, so ``n = 10 t​o 15`` still fails and
-# ``n = 10​(3 replicates)`` still attests.
+# The evaluated tail is normalized first: Unicode format chars (category
+# Cf — ZWSP etc.) are stripped, whitespace runs collapse, spaces between
+# puncts drop, and punct runs collapse — so ``n = 10 t​o 15`` still fails,
+# ``n = 10​(3 replicates)`` still attests, and padding cannot push a
+# continuation digit past the window (``n = 10<60 spaces>to 15``,
+# ``n = 10 - - - … 5``, ``n = 10,,,,,000`` all still fail).
 _RAW_RIGHT_CONTINUATION = re.compile(
     r"(?:\w|[^\w\s]*\d|[\s,]*\d{3,}\b|\s*(?:[^\w\s,;(){}\[\]]\s*)+\d"
-    r"|[^\w]+(?i:versus|vs\.?|v\.?|to|and\s*/\s*or|plus(?:\s+or\s+minus)?|"
+    r"|[^\w]+(?i:versus|vs\.?|v\.?|to|or|and\s*/\s*or|plus(?:\s+or\s+minus)?|"
     r"minus(?:\s+or\s+plus)?|give\s+or\s+take|through|thru|until|till|'?til|"
     r"upto|over|per|up\s+to)[\s\-–—+±~.]*\d"
-    r"|[\s\-–—]+(?i:and|or)[\s\-–—+±~.]*\d"
+    r"|[\s\-–—]+(?i:and)[\s\-–—+±~.]*\d"
     r"|[^\w]*[%‰‱])"
 )
 _BOUNDARY_WINDOW = 64
+# Raw chars scanned past the raw while assembling the normalized window —
+# enough headroom for heavy Cf/whitespace/punct filler to collapse well
+# inside _BOUNDARY_WINDOW normalized chars; longer pure-filler padding is a
+# documented residual (it needs >2k chars of visible junk).
+_BOUNDARY_RAW_SCAN = 2048
+# Tail normalization for the boundary window: collapse whitespace runs,
+# drop spaces wedged between two puncts, and collapse runs of punct to
+# their first char. ``n = 10 - - - 5`` and ``n = 10,,,,,000`` then
+# normalize to the same continuations they would be without the filler.
+_WHITESPACE_RUN = re.compile(r"\s+")
+_PUNCT_SPACE_PUNCT = re.compile(r"(?<=[^\w\s]) (?=[^\w\s])")
+_PUNCT_RUN = re.compile(r"([^\w\s])[^\w\s]+")
+
+
+def _is_word_glue(ch: str) -> bool:
+    """``[\\w.+-]`` — the left-boundary glue class."""
+    return ch.isalnum() or ch in "._+-"
 
 
 def _raw_token_in_span(
@@ -72,8 +93,9 @@ def _raw_token_in_span(
     Boundaries are judged against the full text, not the span slice, so a
     forged span cannot end mid-token to hide a continuing digit
     (``p < 0.05`` carved out of ``p < 0.051``). The right boundary is
-    evaluated on a Cf-stripped tail window so invisible format chars can
-    neither hide a continuation marker nor fabricate one."""
+    evaluated on a normalized tail window (Cf-stripped, whitespace- and
+    punct-collapsed) so invisible or repetitive filler can neither hide a
+    continuation marker nor push it past the window."""
     stripped = raw.strip()
     if not stripped:
         return False
@@ -81,11 +103,24 @@ def _raw_token_in_span(
     for match in pattern.finditer(full_text):
         if not (span_start <= match.start() and match.end() <= span_end):
             continue
+        # Collect up to _BOUNDARY_WINDOW normalized chars — raw-char
+        # counting would let filler (Cf spam, whitespace runs, punct
+        # chains) push the continuation digit out of the window.
         tail = "".join(
             ch
-            for ch in full_text[match.end() : match.end() + _BOUNDARY_WINDOW]
+            for ch in full_text[match.end() : match.end() + _BOUNDARY_RAW_SCAN]
             if unicodedata.category(ch) != "Cf"
         )
+        tail = _WHITESPACE_RUN.sub(" ", tail)
+        tail = _PUNCT_SPACE_PUNCT.sub("", tail)
+        tail = _PUNCT_RUN.sub(r"\1", tail)[:_BOUNDARY_WINDOW]
+        # Left boundary: invisible Cf between a word char and the raw
+        # still counts as glued (``xn = 10`` renders ``xn = 10``).
+        left = match.start() - 1
+        while left >= 0 and unicodedata.category(full_text[left]) == "Cf":
+            left -= 1
+        if left >= 0 and _is_word_glue(full_text[left]):
+            continue
         if _RAW_RIGHT_CONTINUATION.match(tail) is None:
             return True
     return False

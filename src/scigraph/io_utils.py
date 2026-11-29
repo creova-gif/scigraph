@@ -5,8 +5,17 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import unicodedata
 import warnings
 from pathlib import Path
+
+
+def strip_format_chars(text: str) -> str:
+    """Remove Unicode format chars (category Cf — ZWSP, word joiner, …).
+
+    Cf chars are invisible render hints: stripped text is what a reader
+    actually sees, so identity/boundary checks must run against it."""
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
 
 
 def safe_warn(message: str, stacklevel: int = 3) -> None:
