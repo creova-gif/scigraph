@@ -3,7 +3,11 @@ import time
 import unicodedata
 from collections.abc import Sequence
 
-from scigraph.io_utils import is_format_or_mark, strip_format_chars
+from scigraph.io_utils import (
+    is_boundary_invisible,
+    is_word_glue,
+    strip_format_chars,
+)
 from scigraph.models import (
     DOI_PATTERN,
     ClaimVerificationResult,
@@ -46,19 +50,28 @@ _EFFECT_TOKEN_PATTERN = re.compile(
 # word-marker range/comparison — unambiguous range markers tolerate any
 # non-word introducer and a punct/space bridge (``n = 10 to 15``,
 # ``n = 10 to,15``, ``n = 10 vs:15``, ``n = 10; vs 15``, ``n = 10, or 15``)
-# while the ambiguous conjunction ``and`` requires whitespace/dash only
-# (``p < 0.05, and 95% CI`` stays attested); word continuations that
-# rescale or approximate the value — ``fold``/``times``, percent word
-# forms (``n = 10 percent``, ``n = 10 per cent``, ``n = 10 pct``),
-# comparative idioms (``n = 10 or more``, ``n = 10 or so``), and
-# scientific-notation ``e`` (``n = 10 e5``, ``n = 10 e-5``); and
+# ``n = 10 to−15``; the spelled-out multiplier ``x`` covers
+# ``n = 10 x 15``) while the ambiguous conjunction ``and`` requires
+# whitespace/dash only (``p < 0.05, and 95% CI`` stays attested); word
+# continuations that rescale or approximate the value — ``fold``/
+# ``times``, percent word forms (``n = 10 percent``,
+# ``n = 10 per cent``, ``n = 10 pct``), comparative idioms after any
+# non-word introducer (``n = 10 or more``, ``n = 10, or more``;
+# ``so`` is ``or``-only so ``and so on`` attests), and
+# scientific-notation ``e`` anchored on a non-word run with unsigned
+# ``e`` or signed ``e``/``E`` including dash variants (``n = 10 e5``,
+# ``n = 10 e−5`` — bare ``E5`` stays attested, E5 antigen); and
 # percent/per-mille signs — ASCII plus Arabic ``٪`` and commercial
 # ``⁒`` — with optional interposed spacing (``n = 10%``, ``n = 10 %``,
 # ``n = 10‰``). Comma+space into
 # 1-2 digits stays allowed (``n = 40, 20 males``; ``p = 0.01, 95% CI``).
 # The evaluated tail is normalized first: NFKC folds compatibility
-# forms (which can themselves emit marks — ``tȯ`` → ``tȯ``), zero-advance
-# chars (Cf/Mn/Me) are then stripped, whitespace runs collapse, spaces
+# forms (ligatures, fullwidth; canonical composites like ``ó`` stay
+# precomposed but render a visibly distinct glyph so ``tó 15``
+# attesting is accepted), non-printing chars (Cf/Cc/Cn/Co/Cs categories
+# plus \x1c-\x1f isspace separators, combining marks Mn/Mc/Me — Mc
+# still fails closed when it directly abuts the raw — and braille
+# blank mapped to space) are then removed, whitespace runs collapse, spaces
 # between puncts drop, punct runs collapse to their strongest char, and
 # homoglyph marker words (``tο``, ``ⲧⲟ``, ``ₜₒ``, ``ᴛᴏ``…) fold to ASCII —
 # so ``n = 10 t​o 15`` still fails,
@@ -67,13 +80,16 @@ _EFFECT_TOKEN_PATTERN = re.compile(
 # ``n = 10 - - - … 5``, ``n = 10,,,,,000`` all still fail).
 _RAW_RIGHT_CONTINUATION = re.compile(
     r"(?:\w|[^\w\s]*\d|[\s,]*\d{3,}\b|\s*(?:[^\w\s,;(){}\[\]]\s*)+\d"
-    r"|[^\w]+(?i:versus|vs\.?|v\.?|to|or|and\s*/\s*or|plus(?:\s+or\s+minus)?|"
+    r"|[^\w]+(?i:versus|vs\.?|v\.?|to|or|x|and\s*/\s*or|plus(?:\s+or\s+minus)?|"
     r"minus(?:\s+or\s+plus)?|give\s+or\s+take|through|thru|until|till|'?til|"
-    r"upto|over|per|up\s+to)[\s\-–—+±~.,;:/]*\d"
-    r"|[\s\-–—]+(?i:and)[\s\-–—+±~.,;:/]*\d"
+    r"upto|over|per|up\s+to)"
+    r"[\s\-+\u00b1\u2213~.,;:/<>\u00d7\u00f7\u2010-\u2015\u2044\u2212]*\d"
+    r"|[\s\u2010-\u2015\u2212\-]+(?i:and)"
+    r"[\s\-+\u00b1\u2213~.,;:/<>\u00d7\u00f7\u2010-\u2015\u2044\u2212]*\d"
     r"|[^\w]+(?i:fold|times|percent|per\s+cent|per\s+mille|pct|ppm)\b"
-    r"|[\s\-–—]+(?i:(?:or|and)\s+(?:more|greater|fewer|less|higher|lower|so)\b)"
-    r"|\s(?i:e[+\-−]?\d)"
+    r"|[^\w]+(?i:or\s+(?:more|greater|fewer|less|higher|lower|so)|"
+    r"and\s+(?:more|greater|fewer|less|higher|lower))\b"
+    r"|[^\w]+(?:e[+\-\u2010-\u2015\u2212]?\d|E[+\-\u2010-\u2015\u2212]\d)"
     r"|[^\w]*[%‰‱٪⁒])"
 )
 _BOUNDARY_WINDOW = 64
@@ -99,6 +115,7 @@ _PUNCT_RUN = re.compile(r"[^\w\s]{2,}")
 # prefers ``%``/``‰``/``‱``, then the first non-separator char, else the
 # run's first char — brackets keep their annotation exemption.
 _PUNCT_SHIELDS = frozenset(",;)]}")
+_OPEN_BRACKETS = frozenset("([{")
 _PER_MILLE = frozenset("%‰‱٪⁒")
 _HOMOGLYPH_TABLE = str.maketrans(
     {
@@ -138,54 +155,29 @@ _HOMOGLYPH_TABLE = str.maketrans(
         "ꓹ": "i", "ꓻ": "a", "ꓼ": "g", "ꓽ": "o", "ꓸ": "c",
         # Latin extended lookalikes
         "ţ": "t", "ƭ": "t", "ŧ": "t", "ƫ": "t", "ƒ": "f",
+        # Braille pattern blank renders as a space-width gap
+        "⠀": " ",
     }
 )
 
 
 def _collapse_punct_run(match: "re.Match[str]") -> str:
-    """Collapse a punct run to its strongest char: per-mille first, then
-    an annotation-opening bracket (``(`` keeps ``n = 10 (-15)`` legit),
-    then the first char that can act as a connector (a ``,``/``;``/close
-    bracket lead must not shield ``-``/``%``), else the run's first."""
+    """Collapse a punct run to its strongest char: per-mille first; then
+    the first non-separator char wins by position — an open bracket and
+    a connector compete fairly, so ``(-`` keeps ``(`` (annotation like
+    ``n = 10 (-15)``) but ``,-(`` / ``-(`` keep ``-`` (the connector is
+    visible and leads); ``,``/``;``/close brackets shield nothing."""
     run = match.group(0)
     for ch in run:
         if ch in _PER_MILLE:
             return ch
     for ch in run:
-        if ch in "([{":
-            return ch
-    for ch in run:
-        if ch not in _PUNCT_SHIELDS:
+        if ch in _OPEN_BRACKETS or ch not in _PUNCT_SHIELDS:
             return ch
     return run[0]
 
 
-# Extra left-boundary glue chars that escape ``\\w.+-``: Unicode
-# dash/dot/plus/minus variants glue a word char to the raw exactly like
-# their ASCII twins (``x−n`` / ``x․n`` render as glued compounds). NFKC
-# folds the compatibility forms; the literal set covers the rest.
-_GLUE_EXTRA = frozenset("‐‑‒–—―−․‥")
 
-
-def _is_word_glue(ch: str) -> bool:
-    """``[\\w.+-]`` plus Unicode dash/dot/sign variants — the
-    left-boundary glue class."""
-    return (
-        ch.isalnum()
-        or ch in "._+-"
-        or ch in _GLUE_EXTRA
-        or unicodedata.normalize("NFKC", ch) in "._+-"
-    )
-
-
-def _is_boundary_invisible(ch: str) -> bool:
-    """Chars that cannot count as a left boundary: format/mark chars
-    (render on the neighbor) plus non-printing controls/unassigned/PUA
-    (``x\\x01n`` still renders ``xn`` — glued). Whitespace stays a real
-    boundary."""
-    return is_format_or_mark(ch) or (
-        unicodedata.category(ch).startswith("C") and not ch.isspace()
-    )
 
 
 def _raw_token_in_span(
@@ -231,9 +223,9 @@ def _raw_token_in_span(
         # glued (``xn = 10`` / ``x\x01n`` render ``xn = 10``); real
         # whitespace stays a boundary.
         left = match.start() - 1
-        while left >= 0 and _is_boundary_invisible(full_text[left]):
+        while left >= 0 and is_boundary_invisible(full_text[left]):
             left -= 1
-        if left >= 0 and _is_word_glue(full_text[left]):
+        if left >= 0 and is_word_glue(full_text[left]):
             continue
         if _RAW_RIGHT_CONTINUATION.match(tail) is None:
             return True

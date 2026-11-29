@@ -11,14 +11,22 @@ from pathlib import Path
 
 _STRIPPED_CATEGORIES = frozenset({"Cf", "Mn", "Me"})
 _MARK_CATEGORIES = frozenset({"Cf", "Mn", "Mc", "Me"})
+# FS/GS/RS/US are isspace() control chars that render nothing — they are
+# invisible, not whitespace, for boundary purposes.
+_INVISIBLE_WS = frozenset("\x1c\x1d\x1e\x1f")
 
 
 def is_stripped_char(ch: str) -> bool:
-    """Zero-advance chars: format controls (Cf — ZWSP, word joiner, BOM)
-    and non-spacing/enclosing marks (Mn/Me — accents rendered on a
-    neighbor). Spacing marks (Mc) are excluded: they carry their own
-    visible glyph."""
-    return unicodedata.category(ch) in _STRIPPED_CATEGORIES
+    """Chars that contribute no glyph a reader sees: format controls
+    (Cf — ZWSP, word joiner, BOM), non-spacing/enclosing marks
+    (Mn/Me), non-printing control/unassigned/PUA chars (``\\x01``, Cn,
+    Co, Cs — ``x\\x01n`` renders ``xn``), and the FS/GS/RS/US
+    separators that report ``isspace()`` but render no gap. Spacing
+    marks (Mc) are excluded: they carry their own visible glyph."""
+    cat = unicodedata.category(ch)
+    if cat in _STRIPPED_CATEGORIES or ch in _INVISIBLE_WS:
+        return True
+    return cat[0] == "C" and not ch.isspace()
 
 
 def is_format_or_mark(ch: str) -> bool:
@@ -29,12 +37,38 @@ def is_format_or_mark(ch: str) -> bool:
     return unicodedata.category(ch) in _MARK_CATEGORIES
 
 
-def strip_format_chars(text: str) -> str:
-    """Remove zero-advance chars (Cf/Mn/Me) from ``text``.
+def is_boundary_invisible(ch: str) -> bool:
+    """Chars that cannot count as a token boundary: anything stripped
+    (invisible) plus Mc marks, which keep a glyph but render on the
+    neighboring cluster. Real whitespace and blank-renderers like
+    U+2800 stay boundaries."""
+    return is_stripped_char(ch) or unicodedata.category(ch) == "Mc"
 
-    These chars contribute no glyph a reader sees — the stripped text is
-    what comparisons/attestation must evaluate. Mc spacing marks are
-    kept: they render visibly."""
+
+# Unicode dash/dot/sign variants that glue a word char to a following
+# token exactly like their ASCII twins (``x−n`` / ``x․n`` render as
+# glued compounds). NFKC folds the compatibility forms; the literal set
+# covers the rest.
+_GLUE_EXTRA = frozenset("‐‑‒–—―−․‥")
+
+
+def is_word_glue(ch: str) -> bool:
+    """``\\w.+-`` plus Unicode dash/dot/sign variants — the char class
+    that binds a token to a neighbor with no rendered boundary."""
+    return (
+        ch.isalnum()
+        or ch in "._+-"
+        or ch in _GLUE_EXTRA
+        or unicodedata.normalize("NFKC", ch) in "._+-"
+    )
+
+
+def strip_format_chars(text: str) -> str:
+    """Remove invisible chars (Cf/Mn/Me/non-printing C*) from ``text``.
+
+    The stripped text is what a reader sees — comparisons, attestation
+    and identity checks must evaluate it, not the raw bytes. Mc spacing
+    marks are kept: they render visibly."""
     return "".join(ch for ch in text if not is_stripped_char(ch))
 
 

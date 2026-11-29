@@ -11,7 +11,12 @@ from pydantic import (
     model_validator,
 )
 
-from scigraph.io_utils import strip_format_chars
+from scigraph.io_utils import (
+    is_boundary_invisible,
+    is_format_or_mark,
+    is_word_glue,
+    strip_format_chars,
+)
 
 DOI_PATTERN = re.compile(r"^10\.\d{4,9}/[-._;()/:A-Za-z0-9]+$")
 
@@ -36,17 +41,39 @@ def doi_is_verbatim(doi: str, text: str) -> bool:
     "10.1234/a" cannot attest inside text containing "10.1234/abc" — the
     extracted token is the longer DOI and the comparison is exact.
 
-    Invisible format chars (Cf — ZWSP, word joiner) are stripped first, so
-    ``99\\u206010.1234/x`` cannot attest ``10.1234/x`` (it renders as
-    ``9910.1234/x`` — glued) and ``10.1234/x\\u200b`` still attests.
+    Invisible chars (format controls, non-spacing marks, non-printing
+    C*) are stripped first, so ``99\\u206010.1234/x`` cannot attest
+    ``10.1234/x`` (it renders ``9910.1234/x`` — glued) and
+    ``10.1234/x\\u200b`` still attests.
+
+    Boundaries are evaluated with the same scan as stat raws: invisible
+    chars and combining marks are walked past on the left (``x−10.``
+    with U+2212, ``x\\x0110.`` render glued), and a mark or word char
+    continuing right after the charset match keeps the token going
+    (``10.1234/x\\u093fy`` renders ``x\\u093fy`` — not ``x``).
     """
     if not doi or not text:
         return False
     stripped = strip_format_chars(text)
-    return any(
-        match.group(0).rstrip(_DOI_TRAILING_PROSE) == doi
-        for match in DOI_SEARCH_PATTERN.finditer(stripped)
-    )
+    for match in DOI_SEARCH_PATTERN.finditer(stripped):
+        left = match.start() - 1
+        while left >= 0 and is_boundary_invisible(stripped[left]):
+            left -= 1
+        if left >= 0 and is_word_glue(stripped[left]):
+            continue
+        # Marks after the charset match render on the last char's
+        # cluster (Mc keeps a glyph); a word/glue char behind them means
+        # the rendered token continues past the match.
+        pos = match.end()
+        while pos < len(stripped) and is_format_or_mark(stripped[pos]):
+            pos += 1
+        if pos > match.end():
+            continue
+        if pos < len(stripped) and is_word_glue(stripped[pos]):
+            continue
+        if match.group(0).rstrip(_DOI_TRAILING_PROSE) == doi:
+            return True
+    return False
 
 
 def derive_doi_provenance(doi: str, full_text: str) -> "DoiProvenance":

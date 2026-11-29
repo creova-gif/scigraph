@@ -1795,3 +1795,135 @@ def test_doi_left_boundary_sign_variants() -> None:
     assert not doi_is_verbatim("10.1234/x", "value +10.1234/x")
     # a visible spacing mark inside the token truncates it — no attest
     assert not doi_is_verbatim("10.1234/xy", "doi 10.1234/x\u093fy")
+
+
+def test_boundary_invisible_chars_inside_words() -> None:
+    # protects=attestation integrity: invisible chars inside marker
+    # words or before continuation letters strip away, exposing the
+    # real token (``t\x01o`` -> ``to``, ``10\x01e5`` -> ``10e5``).
+    for text in (
+        "n = 10 t\x01o 15, p < 0.051.",
+        "n = 10 pe\x01rcent, p < 0.051.",
+        "n = 10 f\x01old, p < 0.051.",
+        "n = 10 o\x01r more, p < 0.051.",
+        "n = 10\x01 or more, p < 0.051.",
+        "n = 10\x01e5, p < 0.051.",
+        "n = 10 \x01e5, p < 0.051.",
+        "n = 10\x01x, p < 0.051.",
+        "n = 10⠀to 15, p < 0.051.",  # U+2800 braille blank
+    ):
+        _boundary_fail(text, "invisible-word")
+
+
+def test_boundary_invisible_isspace_separators() -> None:
+    # protects=attestation integrity: FS/GS/RS/US report isspace() but
+    # render no gap — they are invisible glue, not boundaries.
+    for text in (
+        "n = 10\x1c5, p < 0.051.",
+        "x\x1cn = 10, p < 0.051.",
+        "n = 10\x1e to 15, p < 0.051.",
+    ):
+        _boundary_fail(text, "invisible-isspace")
+
+
+def test_boundary_enotation_anchor_and_dash_signs() -> None:
+    # protects=attestation integrity: e-notation needs a non-word
+    # introducer; the sign may be any dash variant. Unsigned ``E``
+    # survives (E5 antigen); lowercase ``e`` with no sign still blocks.
+    for text in (
+        "n = 10,e5, p < 0.051.",
+        "n = 10-e5, p < 0.051.",
+        "n = 10.e5, p < 0.051.",
+        "n = 10 e\u22125, p < 0.051.",
+        "n = 10 e\u20105, p < 0.051.",
+        "n = 10 e\u20135, p < 0.051.",
+        "n = 10 E\u22125, p < 0.051.",
+    ):
+        _boundary_fail(text, "e-notation")
+    # legit: bare E5 antigen and e.g. prose
+    for text in (
+        "DOI: 10.5555/x.001 n = 10 E5 cells, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 e.g. patients, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+        assert verify_claim_verbatim(paper, claim).verified, text
+
+
+def test_boundary_marker_bridge_extended() -> None:
+    # protects=attestation integrity: marker->digit bridges cover the
+    # full dash set and math/ratio glyphs, and ``x`` itself is a range
+    # marker (``n = 10 x 15``).
+    for text in (
+        "n = 10 to−15, p < 0.051.",
+        "n = 10 to‐15, p < 0.051.",
+        "n = 10 to‑15, p < 0.051.",
+        "n = 10 and−15, p < 0.051.",
+        "n = 10 or−15, p < 0.051.",
+        "n = 10 to <15, p < 0.051.",
+        "n = 10 to >15, p < 0.051.",
+        "n = 10 vs ×15, p < 0.051.",
+        "n = 10 vs ∓15, p < 0.051.",
+        "n = 10 vs ⁄15, p < 0.051.",
+        "n = 10 x 15, p < 0.051.",
+        "n = 10 x15, p < 0.051.",
+        "n = 10−and 5, p < 0.051.",
+    ):
+        _boundary_fail(text, "marker-bridge-ext")
+
+
+def test_boundary_comparative_introducer_and_so() -> None:
+    # protects=attestation integrity: comparative idioms block after any
+    # non-word introducer (``, or more``); ``so`` is or-only so
+    # ``and so on`` stays attested.
+    for text in (
+        "n = 10, or more, p < 0.051.",
+        "n = 10; or so, p < 0.051.",
+        "n = 10 (or greater), p < 0.051.",
+        "n = 10 and more, p < 0.051.",
+        "n = 10, and fewer, p < 0.051.",
+    ):
+        _boundary_fail(text, "comparative")
+    paper = _text_paper(
+        "p1", "DOI: 10.5555/x.001 n = 10 and so on, p < 0.051."
+    )
+    claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+    assert verify_claim_verbatim(paper, claim).verified
+
+
+def test_boundary_connector_before_bracket_wins() -> None:
+    # protects=attestation integrity: a connector earlier than a bracket
+    # inside a punct run defeats the bracket's annotation exemption;
+    # bracket-first keeps it (deferred: ``,(-15`` still annotates).
+    for text in (
+        "n = 10 ,-(500, p < 0.051.",
+        "n = 10 -(15, p < 0.051.",
+        "n = 10 =(-15, p < 0.051.",
+        "n = 10 >(15, p < 0.051.",
+    ):
+        _boundary_fail(text, "connector-bracket")
+    # documented residual: bracket-first ``,(`` keeps annotation
+    paper = _text_paper(
+        "p1", "DOI: 10.5555/x.001 n = 10 ,(-15 outliers), p < 0.051."
+    )
+    claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+    assert verify_claim_verbatim(paper, claim).verified
+
+
+def test_doi_verbatim_boundary_scan_parity() -> None:
+    # protects=attestation primitive: the DOI boundary uses the same
+    # invisible-char walk-back and glue scan as stat raws — invisible
+    # glue, Unicode dashes, and spacing marks can neither fabricate a
+    # left boundary nor silently extend/truncate the token.
+    assert not doi_is_verbatim("10.1234/x", "value 9\x0110.1234/x")
+    assert not doi_is_verbatim("10.1234/x", "id=x‐10.1234/x")
+    assert not doi_is_verbatim("10.1234/x", "id=x−10.1234/x")
+    assert not doi_is_verbatim("10.1234/x", "id=x․10.1234/x")
+    assert not doi_is_verbatim("10.1234/x", "xः10.1234/x")
+    assert not doi_is_verbatim("10.1234/x", "10.1234/xिy")
+    assert not doi_is_verbatim("10.1234/x", "10.1234/x\x019")
+    assert not doi_is_verbatim("10.1234/x", "9\x1c10.1234/x")
+    # legit boundary forms still attest
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x.")
+    assert doi_is_verbatim("10.1234/x", "(10.1234/x)")
