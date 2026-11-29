@@ -31,7 +31,7 @@ _EFFECT_TOKEN_PATTERN = re.compile(
 # ``n = 1,000`` / ``n = 1'000`` / ``n = 10-15`` / ``n = 10/15`` / ``n = 10±5``),
 # no space-separated digit group (``n = 10`` inside ``n = 10 000``) and no
 # trailing percent sign (``n = 10`` inside ``n = 10%``).
-_RAW_RIGHT_BOUNDARY = r"(?!\w|[^\w\s]*\d|\s\d{3}\b|%)"
+_RAW_RIGHT_BOUNDARY = r"(?!\w|[^\w\s]*\d|\s+\d{3,}\b|%)"
 
 
 def _raw_token_in_span(
@@ -46,7 +46,9 @@ def _raw_token_in_span(
     stripped = raw.strip()
     if not stripped:
         return False
-    pattern = re.compile(r"(?<![\w.])" + re.escape(stripped) + _RAW_RIGHT_BOUNDARY)
+    pattern = re.compile(
+        r"(?<![\w.+-])" + re.escape(stripped) + _RAW_RIGHT_BOUNDARY
+    )
     return any(
         span_start <= match.start() and match.end() <= span_end
         for match in pattern.finditer(full_text)
