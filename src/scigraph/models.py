@@ -17,7 +17,7 @@ DOI_PATTERN = re.compile(r"^10\.\d{4,9}/[-._;()/:A-Za-z0-9]+$")
 
 # Left-boundary guarded: a DOI embedded in a longer token (``9910.1234/x``,
 # ``v1.10.1234/x``) is not a verbatim occurrence.
-DOI_SEARCH_PATTERN = re.compile(r"(?<![\w.])10\.\d{4,9}/[-._;()/:A-Za-z0-9]+")
+DOI_SEARCH_PATTERN = re.compile(r"(?<![\w.+-])10\.\d{4,9}/[-._;()/:A-Za-z0-9]+")
 # Trailing prose punctuation never counts as part of an attested DOI —
 # "doi: 10.x/y." at sentence end still attests 10.x/y.
 _DOI_TRAILING_PROSE = ".,;:)]}"

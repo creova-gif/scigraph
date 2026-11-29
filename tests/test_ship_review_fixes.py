@@ -1667,3 +1667,131 @@ def test_doi_verbatim_ignores_combining_marks() -> None:
     assert not doi_is_verbatim("10.1234/x", f"x{cg}10.1234/x")
     assert not doi_is_verbatim("10.1234/x", f"10.1234/x{cg}y")
     assert doi_is_verbatim("10.1234/x", f"doi: 10.1234/x{cg}")
+
+
+def _boundary_fail(text: str, label: str) -> None:
+    paper = _text_paper("p1", text)
+    claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+    result = verify_claim_verbatim(paper, claim)
+    assert not result.verified, f"{label} attested: {text!r}"
+    assert VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM in result.failures
+
+
+def test_boundary_invisible_controls_fabricate_left_glue() -> None:
+    # protects=attestation integrity: non-printing chars (Cc controls,
+    # Cn unassigned, Co private-use) are not boundaries — ``x\x01n = 10``
+    # renders ``xn = 10`` (glued). Real whitespace still delimits.
+    for text in (
+        "x\x01n = 10 per arm, p < 0.051.",
+        "x\x7fn = 10 per arm, p < 0.051.",
+        "x\u0378n = 10 per arm, p < 0.051.",
+        "x\ue000n = 10 per arm, p < 0.051.",
+    ):
+        _boundary_fail(text, "invisible-glue")
+    paper = _text_paper(
+        "p1", "DOI: 10.5555/x.001\nx\nn = 10 per arm, p < 0.051."
+    )
+    claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+    assert verify_claim_verbatim(paper, claim).verified
+
+
+def test_boundary_left_glue_unicode_sign_variants() -> None:
+    # protects=attestation integrity: Unicode dash/dot/plus/minus
+    # variants glue exactly like ``._+-`` (``x−n`` / ``x․n`` / ``x．n``).
+    for glue in ("\u2212", "\u2024", "\ufe63", "\u2010", "\uff0b", "\uff0e"):
+        _boundary_fail(
+            f"x{glue}n = 10 per arm, p < 0.051.", "glue-variant"
+        )
+
+
+def test_boundary_word_continuations() -> None:
+    # protects=attestation integrity: word continuations rescale the
+    # value — ``10-fold`` (10x), ``10 percent`` (10%), ``10 or more``
+    # (>=10), ``10 e5`` (scientific notation).
+    for text in (
+        "n = 10-fold higher, p < 0.051.",
+        "n = 10 times higher, p < 0.051.",
+        "n = 10 percent of cohort, p < 0.051.",
+        "n = 10 per cent of cohort, p < 0.051.",
+        "n = 10 pct of cohort, p < 0.051.",
+        "n = 10 ppm, p < 0.051.",
+        "n = 10 or more, p < 0.051.",
+        "n = 10 or greater, p < 0.051.",
+        "n = 10 or so, p < 0.051.",
+        "n = 10 and more, p < 0.051.",
+        "n = 10 e5, p < 0.051.",
+        "n = 10 e-5, p < 0.051.",
+    ):
+        _boundary_fail(text, "word-continuation")
+
+
+def test_boundary_marker_punct_bridges() -> None:
+    # protects=attestation integrity: punct bridges after a range marker
+    # still count (``to:15``, ``or,15``, ``vs/15``, ``vs;15``).
+    for text in (
+        "n = 10 to:15, p < 0.051.",
+        "n = 10 to,15, p < 0.051.",
+        "n = 10 vs/15, p < 0.051.",
+        "n = 10 vs;15, p < 0.051.",
+        "n = 10 or,15, p < 0.051.",
+        "n = 10 per:15, p < 0.051.",
+    ):
+        _boundary_fail(text, "marker-bridge")
+
+
+def test_boundary_close_bracket_no_shield() -> None:
+    # protects=attestation integrity: a close bracket in a punct run must
+    # not shield a connector — ``n = 10 )-15`` renders the minus.
+    for text in (
+        "n = 10 )-15, p < 0.051.",
+        "n = 10 ]-15, p < 0.051.",
+        "n = 10 )\u00b15, p < 0.051.",
+        "n = 10 ) -15, p < 0.051.",
+    ):
+        _boundary_fail(text, "close-bracket-shield")
+    # open-bracket lead keeps the annotation exemption
+    paper = _text_paper(
+        "p1", "DOI: 10.5555/x.001 n = 10 (-15 outliers), p < 0.051."
+    )
+    claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+    assert verify_claim_verbatim(paper, claim).verified
+
+
+def test_boundary_homoglyph_markers_extended_scripts() -> None:
+    # protects=attestation integrity: marker words in lookalike scripts
+    # without NFKC decompositions — Coptic, Lisu, small caps, subscripts.
+    for marker in (
+        "\u2ca7\u2c9f",  # Coptic tei+o -> to
+        "\ua4d4\ua4f3",  # Lisu TSA+O -> to
+        "\u1d1b\u1d0f",  # small caps T+O -> to
+        "\u209c\u2092",  # subscripts t+o -> to
+    ):
+        _boundary_fail(f"n = 10 {marker} 15, p < 0.051.", "script-marker")
+
+
+def test_boundary_spacing_mark_and_per_mille_lookalikes() -> None:
+    # protects=attestation integrity: a spacing mark glued onto the last
+    # digit is a continuation; Arabic percent/commercial-minus read as %.
+    for text in (
+        "n = 10\u093f, p < 0.051.",      # Devanagari vowel sign on the 0
+        "n = 10 \u093f15, p < 0.051.",   # mark then digits
+        "n = 10 \u066a, p < 0.051.",     # Arabic percent sign
+        "n = 10 \u2052, p < 0.051.",     # commercial minus sign
+    ):
+        _boundary_fail(text, "mark/per-mille")
+
+
+def test_boundary_fail_closed_on_raw_cap() -> None:
+    # protects=attestation integrity + DoS bound: >16KiB of filler that
+    # normalizes below the window means the boundary cannot be proven.
+    text = "n = 10" + "\u200b" * 40000 + " to 15, p < 0.051."
+    _boundary_fail(text, "raw-cap")
+
+
+def test_doi_left_boundary_sign_variants() -> None:
+    # protects=attestation primitive: ``-10.1234/x`` / ``+10.1234/x``
+    # render as signed/glued tokens, not standalone DOIs.
+    assert not doi_is_verbatim("10.1234/x", "value -10.1234/x")
+    assert not doi_is_verbatim("10.1234/x", "value +10.1234/x")
+    # a visible spacing mark inside the token truncates it — no attest
+    assert not doi_is_verbatim("10.1234/xy", "doi 10.1234/x\u093fy")
