@@ -2348,3 +2348,79 @@ def test_doi_punct_glue_run_is_boundary() -> None:
     assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x․ y")
     assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/x․.y")
     assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/x(y)")
+
+
+def test_boundary_minmax_and_extremum_midwords() -> None:
+    # protects=marker vocabulary: extremum idioms (``min``/``max``/
+    # ``a minimum of``/``well beyond``) and approximator verbs state a
+    # value other than the raw — they continue the boundary.
+    for text in (
+        "n = 10 max 15, p < 0.051.",
+        "n = 10 min 12, p < 0.051.",
+        "n = 10 max. 15, p < 0.051.",
+        "n = 10, a minimum of 15, p < 0.051.",
+        "n = 10, a maximum of 15, p < 0.051.",
+        "n = 10, well beyond 15, p < 0.051.",
+        "n = 10, well above 15, p < 0.051.",
+        "n = 10, well below 15, p < 0.051.",
+        "n = 10, well past 15, p < 0.051.",
+        "n = 10, well short of 15, p < 0.051.",
+        "n = 10, northward of 15, p < 0.051.",
+        "n = 10, southward of 15, p < 0.051.",
+        "n = 10, approaching 15, p < 0.051.",
+        "n = 10, nearing 15, p < 0.051.",
+        "n = 10, pushing 15, p < 0.051.",
+        "n = 10, ballpark 15, p < 0.051.",
+        "n = 10, a good 15, p < 0.051.",
+        "n = 10, some odd 15, p < 0.051.",
+        "n = 10 and rising, p < 0.051.",
+        "n = 10 and climbing, p < 0.051.",
+        "n = 10, on the order of 15, p < 0.051.",
+        "n = 10, dozens of cases, p < 0.051.",
+        "n = 10-fold, p < 0.051.",
+    ):
+        _boundary_fail(text, "extremum-marker")
+    # legit controls keep attesting
+    for text in (
+        "DOI: 10.5555/x.001 n = 10 on 15 sites, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, score 4 on mRS, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 manifold cases, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 unfold errors, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10. The 15 patients, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, a 15-item scale, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, all 15 enrollees, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, and a few dropped out, "
+        "p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+        assert verify_claim_verbatim(paper, claim).verified, text
+
+
+def test_boundary_armenian_homoglyphs() -> None:
+    # protects=homoglyph folding: Armenian letter lookalikes must not
+    # smuggle marker words (all ``\\w`` under NFKC).
+    for text in (
+        "n = 10, \u054fo 15, p < 0.051.",    # Տ -> T
+        "n = 10, \u0585r 15, p < 0.051.",    # օ -> o
+        "n = 10, \u0544ax 15, p < 0.051.",   # Մ -> M
+        "n = 10, \u0570igher 15, p < 0.051.",  # հ -> h
+        "n = 10, \u056bnto 15, p < 0.051.",  # ի -> i
+        "n = 10, \u0544in 15, p < 0.051.",    # Մ -> M
+    ):
+        _boundary_fail(text, "armenian-homoglyph")
+
+
+def test_doi_accent_lookalike_boundaries() -> None:
+    # protects=DOI attestation: spacing-clone accents behave like the
+    # ASCII punct they render — ``˙`` (``x˙y`` reads ``x.y``) binds the
+    # token while ``´``/``¸`` (``x´y`` reads ``x'y``) are prose.
+    assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/x˙y end")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x˙ end")
+    assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/xˍy")
+    assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/xˉy")
+    assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/x˗y")
+    assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/x˜y")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x´y end")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x¸y end")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x˚ end")

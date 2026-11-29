@@ -57,6 +57,18 @@ _GLUE_EXTRA = frozenset(
     "∕⁄"
 )
 
+# ASCII-punct lookalikes that NFKC leaves unchanged — spacing-clone
+# accents render as their base glyph (``˙`` reads ``.``, ``ˍ`` reads
+# ``_``, ``ˉ``/``¯``/``‾``/``˗`` read ``-``). The fold target's class
+# decides glue vs prose: ``._+-``/``_GLUE_EXTRA`` folds bind the token;
+# quote/comma/tilde folds are ordinary punctuation.
+_LOOKALIKE_FOLD = {
+    "\u02d9": ".", "\u02cd": "_", "\u02c9": "-", "\u00af": "-",
+    "\u02d7": "-", "\u203e": "-", "\u00b4": "'", "\u02ca": "'",
+    "\u02cb": "`", "\u00a8": '"', "\u02dd": '"', "\u00b8": ",",
+    "\u02dc": "~", "\u02da": "\u00b0",
+}
+
 
 def is_word_glue(ch: str) -> bool:
     """``\\w.+-`` plus connector punctuation (Pc — ``_`` and the tie
@@ -67,7 +79,10 @@ def is_word_glue(ch: str) -> bool:
     if ch in _GLUE_EXTRA:
         return True
     folded = unicodedata.normalize("NFKC", ch)
-    return folded in "._+-" or folded in _GLUE_EXTRA
+    if folded in "._+-" or folded in _GLUE_EXTRA:
+        return True
+    look = _LOOKALIKE_FOLD.get(ch)
+    return look is not None and (look in "._+-" or look in _GLUE_EXTRA)
 
 
 def is_punct_glue(ch: str) -> bool:
@@ -77,7 +92,10 @@ def is_punct_glue(ch: str) -> bool:
     the Pc tie class, so a trailing punct-glue can still delimit."""
     if ch in _GLUE_EXTRA:
         return True
-    return unicodedata.normalize("NFKC", ch) in _GLUE_EXTRA
+    if unicodedata.normalize("NFKC", ch) in _GLUE_EXTRA:
+        return True
+    look = _LOOKALIKE_FOLD.get(ch)
+    return look is not None and (look in _GLUE_EXTRA or look == ".")
 
 
 def strip_format_chars(text: str) -> str:

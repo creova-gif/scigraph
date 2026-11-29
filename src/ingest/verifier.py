@@ -107,7 +107,10 @@ _NUMWORD = (
     r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
     r"ninety|hundred|thousand|million|billion|trillion|lakh|crore|"
     r"dozen|score|gross|few|several|couple|handful|lot|half|quarter|"
-    r"third|fourth|fifth|thereabouts)\b"
+    r"first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|"
+    r"tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|"
+    r"sixteenth|seventeenth|eighteenth|nineteenth|twentieth|"
+    r"thirtieth|fortieth|fiftieth|hundredth|thousandth|thereabouts)\b"
 )
 _NUM = r"(?:\d|" + _NUMWORD + r")"
 # Marker->digit bridge: whitespace, connectors, comparison and
@@ -133,11 +136,15 @@ _MIDWORD = (
     r"about|around|roughly|nearly|almost|estimated|full|mere|"
     r"to|or|and|up|down|over|under|of|at|by|in|on|all|out|"
     r"close|least|most|total|couple|excess|north|order|well|"
+    r"minimum|maximum|beyond|above|below|past|short|good|cool|"
+    r"solid|odd|"
     r"exceeding|no|as|not|more|less|fewer|better|worse|higher|"
     r"lower|many|give|take|than|upwards|downwards|thereabouts|"
     r"plus|minus|approx|approximately|circa|est|ca|cir)\b"
 )
 _MID = r"(?:" + _BRIDGE + _MIDWORD + r")*"
+_MIDP = r"(?:" + _BRIDGE + _MIDWORD + r")+"
+_MID_NO_EQ = r"(?:" + _BRIDGE_NO_EQ + _MIDWORD + r")*"
 _RAW_RIGHT_CONTINUATION = re.compile(
     r"(?:\w|[^\w\s]*" + _NUM + r"|[\s,]*\d{3,}\b|"
     + r"\s*(?:[^\w\s,;(){}\[\]]\s*)+" + _NUM
@@ -154,16 +161,29 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + r"and[\s\u2010-\u2015-]+up|or[\s\u2010-\u2015-]+up[\s\u2010-\u2015-]+to|"
     + r"at[\s\u2010-\u2015-]+least|at[\s\u2010-\u2015-]+most|"
     + r"minimum|maximum|approx(?:imate(?:ly)?)?|about|around|"
-    + r"roughly|nearly|circa|cir\.|ca\.|c\.|est\.?|almost|"
-    + r"close|estimated|upwards?|downwards?|well|exceeding|"
+    + r"roughly|nearly|circa|cir\.?|ca\.?|c\.?|est\.?|almost|"
+    + r"close|estimates?|estimated|upwards?|downwards?|well|exceeding|"
     + r"no[\s\u2010-\u2015-]+(?:more|less|fewer)[\s\u2010-\u2015-]+than|"
-    + r"not|as|north|south|on|a|an|the|all|by|"
+    + r"not|as|north(?:wards?)?|south(?:wards?)?|by|"
+    + r"on[\s\u2010-\u2015-]+the[\s\u2010-\u2015-]+order[\s\u2010-\u2015-]+of|"
+    + r"min\.?|max\.?|past|approaching|nearing|pushing|ballpark|"
     + r"some|just|only|even|maybe|possibly|probably|full|mere|"
+    + r"gross|grand|times|"
     + r"more|less|fewer|better|worse|higher|lower|half|quarter))"
     + _MID + _BRIDGE + _NUM
+    # Article heads — ``a``/``an``/``the`` — are only markers when an
+    # idiom word separates them from the numeral (``a total of 15``,
+    # ``an estimated 15``, ``the full 15``) or when the target is a
+    # quantifier word (``a few``/``a dozen``/``a score``). Bare
+    # ``the 15 patients``/``a 15-item scale``/``the third patient``
+    # attest — article+numeral is ordinary prose.
+    + r"|[^\w]+(?i:(?:a|an|the)" + _MIDP + _BRIDGE + _NUM
+    + r"|(?:a|an)" + _BRIDGE
+    + r"(?i:few|couple|dozen|hundred|thousand|million|billion|score|"
+    + r"lot|handful|several)\b)"
     # ``or`` gets an ``=``-free bridge so ``or = 1.5`` (odds-ratio
     # prose) still attests while ``to =15`` blocks.
-    + r"|[^\w]+(?:or|Or|oR)" + _MID + _BRIDGE_NO_EQ + _NUM
+    + r"|[^\w]+(?:or|Or|oR)" + _MID_NO_EQ + _BRIDGE_NO_EQ + _NUM
     # ``of``/``out of``/``per``/``in``/``from``/``among``/``within``
     # get a bracket-excluding introducer: ``n = 10 of 15`` is a
     # fraction idiom but ``n = 10 (of 15 screened)``/``(out of 15
@@ -174,16 +194,21 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + _MID + _BRIDGE + _NUM
     + r"|[\s\u2010-\u2015\u2212\-:\"'()\[\]{}]+(?i:and|et)"
     + _MID + _BRIDGE + _NUM
-    + r"|[^\w]+(?i:[\w\u2010-\u2015-]*folds?|times|"
+    + r"|[^\w]+(?i:folds?|\d+[\s\u2010-\u2015-]*folds?|"
+    + r"(?:two|three|four|five|six|seven|eight|nine|ten|eleven|"
+    + r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|"
+    + r"eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|"
+    + r"eighty|ninety|hundred|thousand|million|billion|many|"
+    + r"several|multi)[\s\u2010-\u2015-]*folds?|"
     + r"percent(?:ages?|ile|s)?|"
     + r"per[\s\u2010-\u2015-]+cent(?:ile)?|per[\s\u2010-\u2015-]+mille|"
     + r"per[\s\u2010-\u2015-]+(?:thousand|million|billion|trillion|lakh|crore)|"
     + r"parts?[\s\u2010-\u2015-]+per[\s\u2010-\u2015-]+"
     + r"(?:thousand|million|billion|trillion)|pct|pp[mtb]|"
-    + r"thousand|million|billion|trillion|hundred|lakh|crore|dozen|"
-    + r"score|gross|grand|squared|cubed|doubled|tripled|quadrupled|"
+    + r"thousands?|millions?|billions?|trillions?|hundreds?|lakhs?|"
+    + r"crores?|dozens?|squared|cubed|doubled|tripled|quadrupled|"
     + r"halved)\b"
-    + r"|[^\w]+(?:(?:or|Or|oR|&|\u204a|\+|et)[\s,;\u2010-\u2015-]+"
+    + r"|[^\w]+(?:(?:or|Or|oR|&|\u204a|\+|et|times)[\s,;\u2010-\u2015-]+"
     + _MID + _BRIDGE
     + r"(?i:more|greater|fewer|less|higher|lower|so|over|under|below|"
     + r"beyond|up|larger|smaller|above|earlier|later|longer|bigger|"
@@ -193,17 +218,20 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + r"beyond|up|larger|smaller|above|earlier|later|longer|bigger|"
     + r"older|nearer|better|worse|odd|even|thereabouts))\b"
     + r"|[^\w]+(?:e[+\-\u2010-\u2015\u2212]?\d|E[+\-\u2010-\u2015\u2212]\d)"
-    # Standalone rescale/comparison idioms — no numeral required:
-    # ``10 or thereabouts``/``10 give or take``/``10 and change``/
-    # ``10 and counting``/``10 and then some``/``10 and some``/
-    # ``10 plus``/``10 more``/``10 fewer``/``10 better`` all
-    # describe a value other than the raw's.
+    # Standalone rescale/comparison idioms at clause end — ``10 or
+    # thereabouts``/``10 give or take``/``10 and change``/``10 and
+    # counting``/``10 and then some``/``10 plus``/``10 grand``/``10
+    # gross``/``10 score``/``10 times`` describe a value other than
+    # the raw's. The ``[^\w]|$`` lookahead keeps ``plus placebo``,
+    # ``and change was needed``, ``grand total`` and ``score
+    # distributions`` attesting; ``or more``/``and fewer`` live in
+    # the anchored comparative arm instead.
     + r"|[^\w]+(?i:thereabouts|"
     + r"give[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+take|"
     + r"and[\s\u2010-\u2015-]+change|and[\s\u2010-\u2015-]+counting|"
     + r"and[\s\u2010-\u2015-]+then[\s\u2010-\u2015-]+some|"
-    + r"and[\s\u2010-\u2015-]+some|plus|more|less|fewer|better|"
-    + r"worse)\b"
+    + r"and[\s\u2010-\u2015-]+(?:rising|growing|climbing)|"
+    + r"plus|score|gross|grand|times)\b(?=\s*[^\w\s]|$)"
     # Hyphenated approximators — ``10-odd``/``10-ish``/``10-something``.
     + r"|[^\w]*[-\u2010-\u2015](?:odd|ish|something)\b"
     + r"|[^\w]*[%\u2030\u2031\u066a\u2052\u00b0])"
@@ -336,6 +364,11 @@ _HOMOGLYPH_TABLE = str.maketrans(
         "\u13d4": "W", "\u13da": "V", "\u13df": "L", "\u13de": "L",
         "\u13e2": "C", "\u13e3": "C", "\u13e6": "G", "\u13e9": "W",
         "\u13f0": "Y",
+        # Armenian Latin lookalikes (letter-shaped confusables)
+        "\u0585": "o", "\u0555": "O", "\u0570": "h", "\u0540": "H",
+        "\u054f": "T", "\u0544": "M", "\u0545": "Y", "\u054d": "U",
+        "\u0550": "R", "\u0551": "C", "\u056b": "i",
+        "\u0586": "f",
     }
 )
 
