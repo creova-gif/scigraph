@@ -2405,7 +2405,7 @@ def test_boundary_armenian_homoglyphs() -> None:
         "n = 10, \u0585r 15, p < 0.051.",    # օ -> o
         "n = 10, \u0544ax 15, p < 0.051.",   # Մ -> M
         "n = 10, \u0570igher 15, p < 0.051.",  # հ -> h
-        "n = 10, \u056bnto 15, p < 0.051.",  # ի -> i
+        "n = 10, \u0586olds 15, p < 0.051.",  # ֆ -> f
         "n = 10, \u0544in 15, p < 0.051.",    # Մ -> M
     ):
         _boundary_fail(text, "armenian-homoglyph")
@@ -2424,3 +2424,298 @@ def test_doi_accent_lookalike_boundaries() -> None:
     assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x´y end")
     assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x¸y end")
     assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x˚ end")
+
+
+def test_boundary_glued_abbreviation_tokens_attest() -> None:
+    # protects=recall: letter-abbrev heads need a word boundary —
+    # ``C57BL/6``/``C18``/``c15``/``min15`` are biomedical tokens, not
+    # ``c.``/``min.``/``est.`` markers; the dotted/spaced forms still
+    # block (``ca. 15``/``c 15``/``estimate 15``).
+    for text in (
+        "DOI: 10.5555/x.001 n = 10 C57BL/6 mice, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 C18 column runs, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 c15 cohort, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 min15 task, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 estimate15 sites, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+        assert verify_claim_verbatim(paper, claim).verified, text
+    for text in (
+        "n = 10, c 15, p < 0.051.",
+        "n = 10, ca 15, p < 0.051.",
+        "n = 10, c. 15, p < 0.051.",
+        "n = 10, cir 15, p < 0.051.",
+        "n = 10, est. 15, p < 0.051.",
+        "n = 10, estimate 15, p < 0.051.",
+        "n = 10, estimates 15, p < 0.051.",
+    ):
+        _boundary_fail(text, "abbrev-marker")
+
+
+def test_boundary_ordinal_prose_attests() -> None:
+    # protects=recall: ordinals are prose, not numeral targets —
+    # ``per second``/``in first place``/``from first principles``/
+    # ``and second cohort`` must attest the raw.
+    for text in (
+        "DOI: 10.5555/x.001 n = 10 per second, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 within a second, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 in the first 15 minutes, "
+        "p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 in first place, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 from first principles, "
+        "p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 and second cohort, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, an estimated second wave, "
+        "p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to a second site, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+        assert verify_claim_verbatim(paper, claim).verified, text
+
+
+def test_boundary_clause_end_comparatives_block() -> None:
+    # protects=marker vocabulary: ``10 more.``/``10 fewer.``/
+    # ``10 and some.`` at clause end state a different value; the
+    # lookahead keeps mid-clause uses (``more patients``) attesting.
+    for text in (
+        "n = 10 more, p < 0.051.",
+        "n = 10 less. p < 0.051.",
+        "n = 10 fewer. p < 0.051.",
+        "n = 10 worse. p < 0.051.",
+        "n = 10 better. p < 0.051.",
+        "n = 10 and some. p < 0.051.",
+        "n = 10 and then some. p < 0.051.",
+    ):
+        _boundary_fail(text, "clause-end-comparative")
+    for text in (
+        "DOI: 10.5555/x.001 n = 10 more patients, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 and some patients, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+        assert verify_claim_verbatim(paper, claim).verified, text
+
+
+def test_boundary_extremum_heads() -> None:
+    # protects=marker vocabulary: bare extremum idioms state a value
+    # other than the raw — ``beyond 15``/``short of 15`` block like
+    # their ``well``-prefixed compounds.
+    for text in (
+        "n = 10, beyond 15, p < 0.051.",
+        "n = 10, above 15, p < 0.051.",
+        "n = 10, below 15, p < 0.051.",
+        "n = 10, short of 15, p < 0.051.",
+    ):
+        _boundary_fail(text, "extremum-head")
+
+
+def test_doi_lm_letter_lookalikes_fold_to_target_class() -> None:
+    # protects=DOI attestation: ``ˊ``/``ˋ`` are ``\\w`` letters (Lm) but
+    # render ``'``/````` `` `` — the lookalike fold decides the class
+    # before the isalnum check; ``˘``->``~``/``˳``->``.`` mirror the
+    # verifier table's punct-target folds.
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/xˊy end")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/xˋy end")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x˚y end")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x¨y end")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x˝y end")
+    assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/x˘y end")
+    assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/x˳y end")
+    assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/x¯y end")
+    assert not doi_is_verbatim("10.1234/x", "doi: 10.1234/x‾y end")
+    assert doi_is_verbatim("10.1234/x", "doi: 10.1234/x˘ end")
+
+
+def test_boundary_glued_word_heads_attest() -> None:
+    # protects=recall: word-char continuations after a head candidate mean
+    # the head is a word prefix (``often``=``of``+``ten``, ``pastor``=
+    # ``past``+``or``) — letter continuations free the raw, digit
+    # continuations (``x15``=``x``+``15``) keep blocking.
+    for text in (
+        "DOI: 10.5555/x.001 n = 10 often suffices, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 into two arms, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 someone enrolled, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, pastor 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 moreover, 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 xor 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 amongst 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 inside 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 Andrew enrolled, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 etcetera 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 organ donors, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 perform 15, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+        assert verify_claim_verbatim(paper, claim).verified, text
+    for text in (
+        "n = 10 x15, p < 0.051.",
+        "n = 10 to15, p < 0.051.",
+        "n = 10 of15, p < 0.051.",
+        "n = 10 and15, p < 0.051.",
+        "n = 10 or15, p < 0.051.",
+        "n = 10 per15, p < 0.051.",
+    ):
+        _boundary_fail(text, "glued-numeral")
+
+
+def test_boundary_punct_merge_preserves_brackets() -> None:
+    # protects=recall: ``, (``/``; (`` introduce parenthesized annotations —
+    # the punct-space merge must not fuse them into a stat connector.
+    for text in (
+        "DOI: 10.5555/x.001 n = 10, (3 replicates), p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10; (3 replicates), p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, [15 sites], p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10. (3 replicates), p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+        assert verify_claim_verbatim(paper, claim).verified, text
+
+
+def test_boundary_additive_and_approximator_vocab() -> None:
+    # protects=marker vocabulary: additive idioms (``a further``/
+    # ``another``/``an additional``/``a combined``) and hedge
+    # approximators (``perhaps``/``virtually``/``barely``) state or
+    # hedge a different value — they continue the boundary.
+    for text in (
+        "n = 10 and a further 5, p < 0.051.",
+        "n = 10, a further 15, p < 0.051.",
+        "n = 10 and another 5, p < 0.051.",
+        "n = 10, another 15, p < 0.051.",
+        "n = 10, or another 15, p < 0.051.",
+        "n = 10, an additional 15, p < 0.051.",
+        "n = 10, an extra 5, p < 0.051.",
+        "n = 10 plus an additional 5, p < 0.051.",
+        "n = 10, some other 5, p < 0.051.",
+        "n = 10, a combined 15, p < 0.051.",
+        "n = 10 and some 15 more, p < 0.051.",
+        "n = 10, or perhaps 15, p < 0.051.",
+        "n = 10, or rather 15, p < 0.051.",
+        "n = 10, or alternatively 15, p < 0.051.",
+        "n = 10, or else 15, p < 0.051.",
+        "n = 10, or practically 15, p < 0.051.",
+        "n = 10, or virtually 15, p < 0.051.",
+        "n = 10, perhaps 15, p < 0.051.",
+        "n = 10, barely 15, p < 0.051.",
+        "n = 10, as much as 15, p < 0.051.",
+        "n = 10, as little as 15, p < 0.051.",
+        "n = 10, as large as 15, p < 0.051.",
+        "n = 10, as small as 15, p < 0.051.",
+        "n = 10, as high as 15, p < 0.051.",
+        "n = 10, as low as 15, p < 0.051.",
+        "n = 10, as far as 15, p < 0.051.",
+        "n = 10, as early as 15, p < 0.051.",
+        "n = 10, as late as 15, p < 0.051.",
+        "n = 10, to as high as 15, p < 0.051.",
+        "n = 10, or as much as 15, p < 0.051.",
+    ):
+        _boundary_fail(text, "additive-approximator")
+
+
+def test_boundary_comparison_and_totaling_vocab() -> None:
+    # protects=marker vocabulary: comparison idioms (``toward``/
+    # ``compared to``/``as opposed to``/``against``), multipliers
+    # (``twice``/``double``/``triple``/``scores``) and totaling verbs
+    # assert a different value — they continue the boundary.
+    for text in (
+        "n = 10, toward 15, p < 0.051.",
+        "n = 10, towards 15, p < 0.051.",
+        "n = 10, compared to 15, p < 0.051.",
+        "n = 10, relative to 15, p < 0.051.",
+        "n = 10, as opposed to 15, p < 0.051.",
+        "n = 10, against 15, p < 0.051.",
+        "n = 10, twice 15, p < 0.051.",
+        "n = 10, double 15, p < 0.051.",
+        "n = 10, triple 15, p < 0.051.",
+        "n = 10 scores, p < 0.051.",
+        "n = 10, totaling 15, p < 0.051.",
+        "n = 10, totalling 15, p < 0.051.",
+        "n = 10, amounting to 15, p < 0.051.",
+        "n = 10, equaling 15, p < 0.051.",
+        "n = 10, equals 15, p < 0.051.",
+        "n = 10, up to and including 15, p < 0.051.",
+        "n = 10, 1.5-fold, p < 0.051.",
+        "n = 10, in the ballpark of 15, p < 0.051.",
+        "n = 10, or south of 15, p < 0.051.",
+        "n = 10, or pushing 15, p < 0.051.",
+        "n = 10, or upward of 15, p < 0.051.",
+    ):
+        _boundary_fail(text, "comparison-totaling")
+    # legit controls keep attesting
+    for text in (
+        "DOI: 10.5555/x.001 n = 10, score 4 on mRS, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double-blind study, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 twice weekly, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 vs5 version, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+        assert verify_claim_verbatim(paper, claim).verified, text
+
+
+def test_boundary_article_quantifier_vocab() -> None:
+    # protects=marker vocabulary: article+quantifier compounds
+    # (``a gross``/``a lakh``/``a crore``/``a half``/``a quarter``)
+    # assert quantities other than the raw.
+    for text in (
+        "n = 10, a gross, p < 0.051.",
+        "n = 10, a lakh, p < 0.051.",
+        "n = 10, a crore, p < 0.051.",
+        "n = 10, a half, p < 0.051.",
+        "n = 10, a quarter, p < 0.051.",
+    ):
+        _boundary_fail(text, "article-quantifier")
+
+
+def test_claimed_adjacent_stat_exemption() -> None:
+    # protects=attestation integrity: an adjacent stat-shaped
+    # continuation blocks only when it is *unclaimed* — a stat the
+    # claim itself attests (``p < 0.05; 1.8-fold`` with the fold
+    # claimed as the effect size) is accounted for.
+    paper = _text_paper(
+        "p1", "DOI: 10.5555/x.001 n = 100, p < 0.05; 1.8-fold reported."
+    )
+    claim = _claim_for_text(
+        paper, "c-es", p_raw="p < 0.05", p_value=0.05, n_raw="n = 100", n=100
+    )
+    with_effect = claim.model_copy(
+        update={
+            "statistics": claim.statistics.model_copy(
+                update={"effect_size_raw": "1.8-fold"}
+            )
+        }
+    )
+    assert verify_claim_verbatim(paper, with_effect).verified
+    # unclaimed fold still blocks the p-value raw
+    res = verify_claim_verbatim(paper, claim)
+    assert not res.verified
+    assert VerificationFailureReason.P_VALUE_NOT_VERBATIM in res.failures
+
+
+def test_doi_supplemental_punct_glue() -> None:
+    # protects=DOI attestation: supplemental punctuation (U+2E00 block)
+    # and U+2043 render as dash/dot word-glue on both DOI sides.
+    for text in (
+        "doi: 10.1234/x\u2043y",
+        "doi: 10.1234/x\u2e3ay",
+        "doi: 10.1234/x\u2e3by",
+        "doi: 10.1234/x\u2e31y",
+        "doi: 10.1234/x\u2e33y",
+        "doi: 10.1234/x\u2e3cy",
+        "doi: 10.1234/x\u2e3dy",
+        "a\u204310.1234/x",
+        "a\u2e1a10.1234/x",
+    ):
+        assert not doi_is_verbatim("10.1234/x", text), text
+    # U+2E03 is a closing bracket (Pf) — prose separator, not glue;
+    # a *spaced* glue char attests like spaced ``-``/``.``/``·``.
+    for text in (
+        "doi: 10.1234/x\u2043 end",
+        "doi: 10.1234/x\u2e03y end",
+        "a\u2043 10.1234/x",
+        "a\u2e03 10.1234/x",
+    ):
+        assert doi_is_verbatim("10.1234/x", text), text

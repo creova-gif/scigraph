@@ -51,8 +51,8 @@ def is_boundary_invisible(ch: str) -> bool:
 # compatibility forms; the literal set covers the rest.
 _GLUE_EXTRA = frozenset(
     "‐‑‒–—―−․‥…⋮⋯⋰⋱︙"
-    "֊᐀᠆‗⸗⸺⸻⹀゠﹘➖"
-    "··‧∙⋅・᛫"
+    "֊᐀᠆‗⸗⸺⸻⹀゠﹘➖⁃⹝⹃⸚"
+    "··‧∙⋅・᛫⸱⸳⸼⸽"
     "~∼⁓〜〰"
     "∕⁄"
 )
@@ -60,29 +60,37 @@ _GLUE_EXTRA = frozenset(
 # ASCII-punct lookalikes that NFKC leaves unchanged — spacing-clone
 # accents render as their base glyph (``˙`` reads ``.``, ``ˍ`` reads
 # ``_``, ``ˉ``/``¯``/``‾``/``˗`` read ``-``). The fold target's class
-# decides glue vs prose: ``._+-``/``_GLUE_EXTRA`` folds bind the token;
-# quote/comma/tilde folds are ordinary punctuation.
+# decides glue vs prose: ``._+-``/``_GLUE_EXTRA`` targets (including
+# ``~``/``˜``/``˘``) bind the token; quote/comma/degree targets are
+# ordinary punctuation — those entries are documentation (the char
+# would classify identically without them) except for ``ˊ``/``ˋ``,
+# where the fold is load-bearing: both are ``\\w`` letters (Lm) that
+# would otherwise glue while rendering as a quote.
 _LOOKALIKE_FOLD = {
-    "\u02d9": ".", "\u02cd": "_", "\u02c9": "-", "\u00af": "-",
-    "\u02d7": "-", "\u203e": "-", "\u00b4": "'", "\u02ca": "'",
-    "\u02cb": "`", "\u00a8": '"', "\u02dd": '"', "\u00b8": ",",
-    "\u02dc": "~", "\u02da": "\u00b0",
+    "\u02d9": ".", "\u02f3": ".", "\u02cd": "_", "\u02c9": "-",
+    "\u00af": "-", "\u02d7": "-", "\u203e": "-", "\u00b4": "'",
+    "\u02ca": "'", "\u02cb": "`", "\u00a8": '"', "\u02dd": '"',
+    "\u00b8": ",", "\u02db": ",", "\u02dc": "~", "\u02d8": "~",
+    "\u02da": "\u00b0",
 }
 
 
 def is_word_glue(ch: str) -> bool:
     """``\\w.+-`` plus connector punctuation (Pc — ``_`` and the tie
     joiners ``‿⁀⁔``) and Unicode dash/dot/sign variants — the char class
-    that binds a token to a neighbor with no rendered boundary."""
+    that binds a token to a neighbor with no rendered boundary. A
+    ``_LOOKALIKE_FOLD`` entry decides first — some lookalikes are ``\\w``
+    themselves (Lm letters like ``ˊ``) but render as their ASCII punct
+    target, so their class is the target's, not the codepoint's."""
+    look = _LOOKALIKE_FOLD.get(ch)
+    if look is not None:
+        return look in "._+-" or look in _GLUE_EXTRA
     if ch.isalnum() or ch in "._+-" or unicodedata.category(ch) == "Pc":
         return True
     if ch in _GLUE_EXTRA:
         return True
     folded = unicodedata.normalize("NFKC", ch)
-    if folded in "._+-" or folded in _GLUE_EXTRA:
-        return True
-    look = _LOOKALIKE_FOLD.get(ch)
-    return look is not None and (look in "._+-" or look in _GLUE_EXTRA)
+    return folded in "._+-" or folded in _GLUE_EXTRA
 
 
 def is_punct_glue(ch: str) -> bool:
@@ -90,12 +98,12 @@ def is_punct_glue(ch: str) -> bool:
     (dot/dash/tilde/ellipsis/slash variants) that render like prose
     punctuation. Unlike ``is_word_glue`` this excludes word chars and
     the Pc tie class, so a trailing punct-glue can still delimit."""
+    look = _LOOKALIKE_FOLD.get(ch)
+    if look is not None:
+        return look in _GLUE_EXTRA or look == "."
     if ch in _GLUE_EXTRA:
         return True
-    if unicodedata.normalize("NFKC", ch) in _GLUE_EXTRA:
-        return True
-    look = _LOOKALIKE_FOLD.get(ch)
-    return look is not None and (look in _GLUE_EXTRA or look == ".")
+    return unicodedata.normalize("NFKC", ch) in _GLUE_EXTRA
 
 
 def strip_format_chars(text: str) -> str:

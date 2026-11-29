@@ -101,16 +101,21 @@ _EFFECT_TOKEN_PATTERN = re.compile(
 # fifteen`` reads as the same range ``n = 10 to 15`` does. The marker
 # vocabulary is English-only by documented scope: non-English
 # conjunctions (``und``, ``bis``, ``y``, ``och``, ``à`` …) attest.
+# Marker heads carry a letter-free lookahead — a letter directly after
+# a head reads as a word prefix, so ``often``/``into``/``pastor``/
+# ``moreover``/``xor`` attest while digit continuations still block
+# (``x15``/``to15``/``of15``/``and15``). An adjacent stat-shaped
+# continuation does not block when its stripped text is itself another
+# stat raw the claim attests (``p < 0.05; 1.8-fold`` with the fold
+# claimed as the effect size) — an *unclaimed* adjacent stat still
+# blocks.
 _NUMWORD = (
     r"(?i:one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
     r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
     r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
     r"ninety|hundred|thousand|million|billion|trillion|lakh|crore|"
     r"dozen|score|gross|few|several|couple|handful|lot|half|quarter|"
-    r"first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|"
-    r"tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|"
-    r"sixteenth|seventeenth|eighteenth|nineteenth|twentieth|"
-    r"thirtieth|fortieth|fiftieth|hundredth|thousandth|thereabouts)\b"
+    r"thereabouts)\b"
 )
 _NUM = r"(?:\d|" + _NUMWORD + r")"
 # Marker->digit bridge: whitespace, connectors, comparison and
@@ -138,6 +143,12 @@ _MIDWORD = (
     r"close|least|most|total|couple|excess|north|order|well|"
     r"minimum|maximum|beyond|above|below|past|short|good|cool|"
     r"solid|odd|"
+    r"much|little|large|small|high|low|far|early|late|"
+    r"further|another|additional|extra|other|combined|"
+    r"perhaps|rather|else|practically|virtually|barely|"
+    r"alternatively|alternately|"
+    r"south|east|west|upward|downward|pushing|nearing|"
+    r"approaching|ballpark|toward|towards|including|"
     r"exceeding|no|as|not|more|less|fewer|better|worse|higher|"
     r"lower|many|give|take|than|upwards|downwards|thereabouts|"
     r"plus|minus|approx|approximately|circa|est|ca|cir)\b"
@@ -148,7 +159,7 @@ _MID_NO_EQ = r"(?:" + _BRIDGE_NO_EQ + _MIDWORD + r")*"
 _RAW_RIGHT_CONTINUATION = re.compile(
     r"(?:\w|[^\w\s]*" + _NUM + r"|[\s,]*\d{3,}\b|"
     + r"\s*(?:[^\w\s,;(){}\[\]]\s*)+" + _NUM
-    + r"|[^\w]+(?:(?i:versus|vs\.?|v\b|"
+    + r"|[^\w]+(?:(?i:versus|vs\b\.?|v\b|"
     + r"v[\s]*[-./·\u2010-\u2015-][\s]*s|to|x|"
     + r"and[\s\u2010-\u2015/-]+or|or[\s\u2010-\u2015/-]+and|"
     + r"plus(?:[\s\u2010-\u2015/-]+(?:or|and|minus))?|"
@@ -161,15 +172,24 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + r"and[\s\u2010-\u2015-]+up|or[\s\u2010-\u2015-]+up[\s\u2010-\u2015-]+to|"
     + r"at[\s\u2010-\u2015-]+least|at[\s\u2010-\u2015-]+most|"
     + r"minimum|maximum|approx(?:imate(?:ly)?)?|about|around|"
-    + r"roughly|nearly|circa|cir\.?|ca\.?|c\.?|est\.?|almost|"
-    + r"close|estimates?|estimated|upwards?|downwards?|well|exceeding|"
+    + r"roughly|nearly|circa|cir\b\.?|ca\b\.?|c\b\.?|est\b\.?|almost|"
+    + r"close|estimates?\b|estimated|upwards?|downwards?|well|exceeding|"
     + r"no[\s\u2010-\u2015-]+(?:more|less|fewer)[\s\u2010-\u2015-]+than|"
     + r"not|as|north(?:wards?)?|south(?:wards?)?|by|"
     + r"on[\s\u2010-\u2015-]+the[\s\u2010-\u2015-]+order[\s\u2010-\u2015-]+of|"
-    + r"min\.?|max\.?|past|approaching|nearing|pushing|ballpark|"
+    + r"min\b\.?|max\b\.?|past|beyond|above|below|short|"
+    + r"approaching|nearing|pushing|ballpark|"
+    + r"perhaps|alternativ(?:ely|ately)|practically|virtually|"
+    + r"barely|another|additional|further|"
+    + r"towards?|against|"
+    + r"compared[\s\u2010-\u2015-]+to|relative[\s\u2010-\u2015-]+to|"
+    + r"as[\s\u2010-\u2015-]+opposed[\s\u2010-\u2015-]+to|"
+    + r"twice|thrice|doubled?|tripled?|scores|totals?|"
+    + r"total(?:ing|ling)|amount(?:s|ed|ing)?[\s\u2010-\u2015-]+to|"
+    + r"equals?|equal(?:ing|ling)|"
     + r"some|just|only|even|maybe|possibly|probably|full|mere|"
     + r"gross|grand|times|"
-    + r"more|less|fewer|better|worse|higher|lower|half|quarter))"
+    + r"more|less|fewer|better|worse|higher|lower|half|quarter))(?![^\d\W])"
     + _MID + _BRIDGE + _NUM
     # Article heads — ``a``/``an``/``the`` — are only markers when an
     # idiom word separates them from the numeral (``a total of 15``,
@@ -180,21 +200,21 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + r"|[^\w]+(?i:(?:a|an|the)" + _MIDP + _BRIDGE + _NUM
     + r"|(?:a|an)" + _BRIDGE
     + r"(?i:few|couple|dozen|hundred|thousand|million|billion|score|"
-    + r"lot|handful|several)\b)"
+    + r"lot|handful|several|gross|lakh|crore|half|quarter)\b)"
     # ``or`` gets an ``=``-free bridge so ``or = 1.5`` (odds-ratio
     # prose) still attests while ``to =15`` blocks.
-    + r"|[^\w]+(?:or|Or|oR)" + _MID_NO_EQ + _BRIDGE_NO_EQ + _NUM
+    + r"|[^\w]+(?:or|Or|oR)(?![^\d\W])" + _MID_NO_EQ + _BRIDGE_NO_EQ + _NUM
     # ``of``/``out of``/``per``/``in``/``from``/``among``/``within``
     # get a bracket-excluding introducer: ``n = 10 of 15`` is a
     # fraction idiom but ``n = 10 (of 15 screened)``/``(out of 15
     # screened)``/``(per 100 screened)``/``(in 15 screened)`` are
     # annotations. ``down to``/``equal to`` keep the inclusive
     # introducer — they assert a different number even in parens.
-    + r"|[^\w(){}\[\]]+(?i:of|out[\s\u2010-\u2015-]+of|per|in|from|among|within)"
+    + r"|[^\w(){}\[\]]+(?i:of|out[\s\u2010-\u2015-]+of|per|in|from|among|within)(?![^\d\W])"
     + _MID + _BRIDGE + _NUM
-    + r"|[\s\u2010-\u2015\u2212\-:\"'()\[\]{}]+(?i:and|et)"
+    + r"|[\s\u2010-\u2015\u2212\-:\"'()\[\]{}]+(?i:and|et)(?![^\d\W])"
     + _MID + _BRIDGE + _NUM
-    + r"|[^\w]+(?i:folds?|\d+[\s\u2010-\u2015-]*folds?|"
+    + r"|[^\w]+(?i:folds?|\d+(?:\.\d+)?[\s\u2010-\u2015-]*folds?|"
     + r"(?:two|three|four|five|six|seven|eight|nine|ten|eleven|"
     + r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|"
     + r"eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|"
@@ -206,7 +226,7 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + r"parts?[\s\u2010-\u2015-]+per[\s\u2010-\u2015-]+"
     + r"(?:thousand|million|billion|trillion)|pct|pp[mtb]|"
     + r"thousands?|millions?|billions?|trillions?|hundreds?|lakhs?|"
-    + r"crores?|dozens?|squared|cubed|doubled|tripled|quadrupled|"
+    + r"crores?|dozens?|scores|squared|cubed|doubled|tripled|quadrupled|"
     + r"halved)\b"
     + r"|[^\w]+(?:(?:or|Or|oR|&|\u204a|\+|et|times)[\s,;\u2010-\u2015-]+"
     + _MID + _BRIDGE
@@ -231,6 +251,8 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + r"and[\s\u2010-\u2015-]+change|and[\s\u2010-\u2015-]+counting|"
     + r"and[\s\u2010-\u2015-]+then[\s\u2010-\u2015-]+some|"
     + r"and[\s\u2010-\u2015-]+(?:rising|growing|climbing)|"
+    + r"and[\s\u2010-\u2015-]+some|"
+    + r"more|less|fewer|better|worse|"
     + r"plus|score|gross|grand|times)\b(?=\s*[^\w\s]|$)"
     # Hyphenated approximators — ``10-odd``/``10-ish``/``10-something``.
     + r"|[^\w]*[-\u2010-\u2015](?:odd|ish|something)\b"
@@ -251,7 +273,7 @@ _BOUNDARY_RAW_SCAN = 16384
 # render identically under them). ``n = 10 - - - 5`` / ``n = 10,,,,,000``
 # / ``n = 10 tο 15`` then normalize to the continuations they visibly are.
 _WHITESPACE_RUN = re.compile(r"\s+")
-_PUNCT_SPACE_PUNCT = re.compile(r"(?<=[^\w\s]) (?=[^\w\s])")
+_PUNCT_SPACE_PUNCT = re.compile(r"(?<=[^\w\s]) (?![(\[{])(?=[^\w\s])")
 _PUNCT_RUN = re.compile(r"[^\w\s]{2,}")
 # List separators are exempt from the connector class, but an exempt lead
 # char must not shield a following connector or percent sign inside a
@@ -389,8 +411,27 @@ def _collapse_punct_run(match: "re.Match[str]") -> str:
     return run[0]
 
 
+def _normalize_boundary_text(text: str) -> str:
+    """Run the tail-normalization pipeline (homoglyph translate before NFKC
+    so separator-letters become real punct before the punct-run collapse and
+    spacing-clone accents keep their punct lookalike instead of decomposing
+    into ``<space>+mark`` -> invisible blank)."""
+    tail = text.translate(_HOMOGLYPH_TABLE)
+    tail = strip_format_chars(unicodedata.normalize("NFKC", tail))
+    # Second pass catches lookalikes NFKC produces (\u3164/\uffa0 fold to
+    # \u1160).
+    tail = tail.translate(_HOMOGLYPH_TABLE)
+    tail = _WHITESPACE_RUN.sub(" ", tail)
+    tail = _PUNCT_SPACE_PUNCT.sub("", tail)
+    return _PUNCT_RUN.sub(_collapse_punct_run, tail)
+
+
 def _raw_token_in_span(
-    raw: str, full_text: str, span_start: int, span_end: int
+    raw: str,
+    full_text: str,
+    span_start: int,
+    span_end: int,
+    claimed: frozenset[str] = frozenset(),
 ) -> bool:
     """True iff ``raw`` occurs inside ``full_text[span_start:span_end]`` at a
     real token boundary.
@@ -417,18 +458,7 @@ def _raw_token_in_span(
         # the boundary cannot be proven — fail closed.
         raw_tail = full_text[match.end() : match.end() + _BOUNDARY_RAW_SCAN]
         complete = match.end() + _BOUNDARY_RAW_SCAN >= len(full_text)
-        # Homoglyph translate runs *before* NFKC so separator-letters
-        # become real punct before the punct-run collapse and
-        # spacing-clone accents keep their punct lookalike instead
-        # of decomposing into ``<space>+mark`` -> invisible blank.
-        tail = raw_tail.translate(_HOMOGLYPH_TABLE)
-        tail = strip_format_chars(unicodedata.normalize("NFKC", tail))
-        # Second pass catches lookalikes NFKC produces (\u3164/
-        # \uffa0 fold to \u1160).
-        tail = tail.translate(_HOMOGLYPH_TABLE)
-        tail = _WHITESPACE_RUN.sub(" ", tail)
-        tail = _PUNCT_SPACE_PUNCT.sub("", tail)
-        tail = _PUNCT_RUN.sub(_collapse_punct_run, tail)
+        tail = _normalize_boundary_text(raw_tail)
         tail = tail[:_BOUNDARY_WINDOW]
         if not complete and len(tail) < _BOUNDARY_WINDOW:
             continue
@@ -443,8 +473,21 @@ def _raw_token_in_span(
             left -= 1
         if left >= 0 and is_word_glue(full_text[left]):
             continue
-        if _RAW_RIGHT_CONTINUATION.match(tail) is None:
-            return True
+        # An adjacent stat-shaped continuation normally blocks (an
+        # unclaimed quantity must not ride along silently), but a
+        # continuation whose stripped text *is* another stat the claim
+        # itself attests is accounted for — skip it and keep scanning
+        # for an unclaimed one beyond it.
+        rest = tail
+        while True:
+            cont = _RAW_RIGHT_CONTINUATION.match(rest)
+            if cont is None:
+                return True
+            seg = re.sub(r"^[^\w]+", "", cont.group(0).lstrip())
+            if seg in claimed:
+                rest = rest[cont.end() :]
+                continue
+            break
     return False
 
 
@@ -474,9 +517,21 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
             failures.append(VerificationFailureReason.SPAN_TEXT_MISMATCH)
 
     stats = claim.statistics
-    if not _raw_token_in_span(
-        stats.p_value_raw, paper.full_text, span.start_char, span.end_char
-    ):
+    stat_raws = {stats.p_value_raw, stats.sample_size_raw}
+    if stats.effect_size_raw is not None:
+        stat_raws.add(stats.effect_size_raw)
+    claimed_norm = frozenset(_normalize_boundary_text(r) for r in stat_raws)
+
+    def _in_span(raw: str) -> bool:
+        return _raw_token_in_span(
+            raw,
+            paper.full_text,
+            span.start_char,
+            span.end_char,
+            claimed_norm - {_normalize_boundary_text(raw)},
+        )
+
+    if not _in_span(stats.p_value_raw):
         failures.append(VerificationFailureReason.P_VALUE_NOT_VERBATIM)
     else:
         p_match = _P_TOKEN_PATTERN.match(stats.p_value_raw.strip())
@@ -489,9 +544,7 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
             if expected_op != stats.p_operator or parsed_val != stats.p_value:
                 failures.append(VerificationFailureReason.P_VALUE_NUMERIC_MISMATCH)
 
-    if not _raw_token_in_span(
-        stats.sample_size_raw, paper.full_text, span.start_char, span.end_char
-    ):
+    if not _in_span(stats.sample_size_raw):
         failures.append(VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM)
     else:
         n_match = _N_TOKEN_PATTERN.match(stats.sample_size_raw.strip())
@@ -500,9 +553,7 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
 
     if stats.effect_size_raw is not None and (
         _EFFECT_TOKEN_PATTERN.search(stats.effect_size_raw.strip()) is None
-        or not _raw_token_in_span(
-            stats.effect_size_raw, paper.full_text, span.start_char, span.end_char
-        )
+        or not _in_span(stats.effect_size_raw)
     ):
         failures.append(VerificationFailureReason.EFFECT_SIZE_NOT_VERBATIM)
 
