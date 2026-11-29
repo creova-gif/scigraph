@@ -14,6 +14,7 @@ from scigraph.models import (
     ScientificClaim,
     SectionKind,
     StatisticalEvidence,
+    clean_doi_token,
 )
 
 _HEADING_MAP: dict[str, SectionKind] = {
@@ -167,7 +168,7 @@ def extract_paper_from_layout(
     doi_match = re.search(r"DOI:\s*(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", full_text)
     if doi_match is None:
         raise ValueError(f"Missing verbatim DOI header in paper {paper_id}")
-    doi = doi_match.group(1)
+    doi = clean_doi_token(doi_match.group(1))
 
     title_match = re.search(r"Title:\s*(.+)", full_text)
     title = title_match.group(1).strip() if title_match else paper_id

@@ -101,6 +101,8 @@ def check_claim_set_satisfiability(
             _normalize_entity(canon.canonicalize_text(ct.condition, "condition")),
             _normalize_entity(canon.canonicalize_text(ct.outcome, "outcome")),
         )
+        if not key[0] or not key[2]:
+            continue
         val = direction_to_symbolic_int(claim.claim_tuple.direction)
         if key not in assignments:
             assignments[key] = (val, claim)
@@ -121,13 +123,13 @@ def detect_contradictions(graph: ClaimGraph) -> tuple[ContradictionPair, ...]:
     by_io: dict[tuple[str, str], list[ScientificClaim]] = {}
     for claim in graph.claims:
         ct = claim.claim_tuple
-        by_io.setdefault(
-            (
-                graph.canonical_topic_key(ct.intervention, "intervention"),
-                graph.canonical_topic_key(ct.outcome, "outcome"),
-            ),
-            [],
-        ).append(claim)
+        io_key = (
+            graph.canonical_topic_key(ct.intervention, "intervention"),
+            graph.canonical_topic_key(ct.outcome, "outcome"),
+        )
+        if not all(io_key):
+            continue
+        by_io.setdefault(io_key, []).append(claim)
 
     contradictions: list[ContradictionPair] = []
     counter = 1

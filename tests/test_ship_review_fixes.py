@@ -61,6 +61,7 @@ def test_serve_refuses_non_loopback_without_tokens(
     monkeypatch.setattr("scigraph.cli.run_server", _forbidden_bind)
     monkeypatch.setattr("scigraph.cli_handlers.run_server", _forbidden_bind)
     monkeypatch.setattr("scigraph.cli_handlers.create_http_server", _forbidden_bind)
+    monkeypatch.setattr("scigraph.cli.create_http_server", _forbidden_bind)
     assert main(["serve", "--host", "0.0.0.0"]) == 2
     assert main(["serve", "--host", "8.8.8.8", "--port", "9999"]) == 2
 
@@ -473,9 +474,11 @@ def test_serve_rejects_out_of_range_port(tmp_path: Path, monkeypatch: pytest.Mon
     assert main(["serve", "--host", "127.0.0.1", "--port", "65536"]) == 2
 
 
-def test_ge_unicode_operator_extracts(tmp_path: Path) -> None:
-    # protects=operator parity: p >= claims the extractor emits after unicode
-    # normalization verify as GE (not silently dropped, not inverted to LE).
+def test_ge_operator_extracts() -> None:
+    # protects=operator parity: p >= claims the extractor emits verify as GE
+    # (not silently dropped, not inverted to LE). Unicode ≥ is normalized to
+    # >= only on the PDF path (normalize_pdf_text); corpus full_text is used
+    # verbatim, so this exercises the ASCII form end-to-end.
     paper = Paper(
         paper_id="p-ge-u",
         doi="10.5555/ge.001",
@@ -485,13 +488,13 @@ def test_ge_unicode_operator_extracts(tmp_path: Path) -> None:
         venue="J",
         full_text=(
             "Treatment with Metformin under normoxia decreased blood glucose "
-            "compared with placebo (n = 100, p ≥ 0.05)."
+            "compared with placebo (n = 100, p >= 0.05)."
         ),
         sections=(),
     )
     claims = extract_claims_from_paper(paper)
-    if claims:
-        assert claims[0].statistics.p_operator is ComparisonOperator.GE
+    assert len(claims) >= 1
+    assert claims[0].statistics.p_operator is ComparisonOperator.GE
 
 
 def test_workspace_slug_rejects_uppercase(tmp_path: Path) -> None:

@@ -4,6 +4,7 @@ import fcntl
 import os
 import re
 import uuid
+import warnings
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -60,7 +61,7 @@ def _validate_slug(value: str, field_name: str) -> str:
         or not _SLUG_PATTERN.match(value)
     ):
         raise ValueError(
-            f"Invalid {field_name} '{value}': must match ^[a-zA-Z0-9][a-zA-Z0-9._-]{{1,63}}$ "
+            f"Invalid {field_name} '{value}': must match ^[a-z0-9][a-z0-9._-]{{1,63}}$ "
             "and must not contain '..', '/', '\\\\', or whitespace"
         )
     return value
@@ -388,15 +389,22 @@ class WorkspaceManager:
         try:
             dispatcher(flips)
         except Exception as exc:
-            self.record_event(
-                org_id=org_id,
-                workspace_id=workspace_id,
-                action="dispatch_failed",
-                paper_count=paper_count,
-                claim_count=claim_count,
-                status="error",
-                detail=f"Consensus-flip dispatch failed: {exc}",
-            )
+            try:
+                self.record_event(
+                    org_id=org_id,
+                    workspace_id=workspace_id,
+                    action="dispatch_failed",
+                    paper_count=paper_count,
+                    claim_count=claim_count,
+                    status="error",
+                    detail=f"Consensus-flip dispatch failed: {exc}",
+                )
+            except Exception as audit_exc:
+                warnings.warn(
+                    f"Could not record dispatch_failed audit event: {audit_exc}",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
 
     def record_event(
         self,
@@ -484,7 +492,7 @@ class WorkspaceManager:
         # Windows); on case-sensitive filesystems it errs toward refusing.
         root_cf = str(resolved_root).casefold().rstrip("/")
         out_cf = str(resolved_out).casefold()
-        if out_cf == root_cf or out_cf.startswith(root_cf + "/"):
+        if out_cf == root_cf or out_cf.startswith(root_cf + os.sep):
             raise ValueError(
                 "Export output_dir must be outside the workspace root directory"
             )

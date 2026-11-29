@@ -946,7 +946,8 @@ def create_http_server(
     the invariant lives here, not in the CLI, so programmatic callers
     (``run_server``, library use) cannot bypass it.
     """
-    if app.auth_gate is None and not _is_loopback_host(host):
+    auth_enabled = app.auth_gate is not None and app.auth_gate.enabled
+    if not auth_enabled and not _is_loopback_host(host):
         raise ValueError(
             f"Refusing to bind non-loopback host {host!r} without an "
             "AuthGate (all routes would be unauthenticated; see SECURITY.md)."

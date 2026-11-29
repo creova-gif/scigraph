@@ -19,6 +19,12 @@ _DOI_SEARCH_PATTERN = re.compile(r"10\.\d{4,9}/[-._;()/:A-Za-z0-9]+")
 _DOI_TRAILING_PROSE = ".,;:)]}"
 
 
+def clean_doi_token(token: str) -> str:
+    """Strip trailing prose punctuation from a raw DOI capture so stored DOIs
+    match attestation semantics (``doi_is_verbatim`` rstrips the same set)."""
+    return token.rstrip(_DOI_TRAILING_PROSE)
+
+
 def doi_is_verbatim(doi: str, text: str) -> bool:
     """True iff ``doi`` appears in ``text`` as a complete DOI token.
 

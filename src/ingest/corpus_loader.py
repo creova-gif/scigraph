@@ -7,7 +7,12 @@ from pydantic import ValidationError
 
 from ingest.extractor import extract_text_from_pdf_bytes
 from ingest.tabular import load_papers_from_csv, parse_pubmed_efetch_xml
-from scigraph.models import DoiProvenance, Paper, derive_doi_provenance
+from scigraph.models import (
+    DoiProvenance,
+    Paper,
+    clean_doi_token,
+    derive_doi_provenance,
+)
 
 _DOI_SEARCH_PATTERN = re.compile(r"10\.\d{4,9}/[-._;()/:A-Za-z0-9]+")
 _FALLBACK_STEM_SANITIZE = re.compile(r"[^-._;()/:A-Za-z0-9]")
@@ -71,7 +76,7 @@ def _load_paper_from_pdf(path: Path) -> Paper:
 
     doi_match = _DOI_SEARCH_PATTERN.search(full_text)
     if doi_match is not None:
-        doi = doi_match.group(0)
+        doi = clean_doi_token(doi_match.group(0))
         doi_provenance = DoiProvenance.PARSED
     else:
         safe_stem = _FALLBACK_STEM_SANITIZE.sub("_", path.stem) or "paper"
