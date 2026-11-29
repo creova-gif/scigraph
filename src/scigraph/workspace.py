@@ -3,9 +3,7 @@ from __future__ import annotations
 import fcntl
 import os
 import re
-import sys
 import uuid
-import warnings
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -18,7 +16,7 @@ from graph.claim_graph import ClaimGraph
 from graph.store import GraphSQLiteStore, save_graph_json
 from ingest.extractor import extract_claims_from_paper
 from ingest.verifier import verify_paper_claims
-from scigraph.io_utils import atomic_write_text
+from scigraph.io_utils import atomic_write_text, safe_warn
 from scigraph.models import Paper, PaperVerificationReport
 from scigraph.watch import (
     ConsensusFlip,
@@ -50,15 +48,6 @@ WorkspaceAction = Literal[
 AuditStatus = Literal["ok", "rejected", "error"]
 
 _SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
-
-
-def _safe_warn(message: str) -> None:
-    """Emit a warning that cannot propagate as an exception under
-    ``python -W error`` — audit/dispatch paths must never raise."""
-    try:
-        warnings.warn(message, RuntimeWarning, stacklevel=3)
-    except Exception:
-        sys.stderr.write(f"warning: {message}\n")
 
 
 def _validate_slug(value: str, field_name: str) -> str:
@@ -307,7 +296,7 @@ class WorkspaceManager:
                                 detail=f"Ingest rejected: {exc}",
                             )
                         except Exception as audit_exc:
-                            _safe_warn(
+                            safe_warn(
                                 f"audit event write failed: {audit_exc}"
                             )
                         raise
@@ -427,8 +416,9 @@ class WorkspaceManager:
                     detail=f"Consensus-flip dispatch failed: {exc}",
                 )
             except Exception as audit_exc:
-                _safe_warn(
-                    f"Could not record dispatch_failed audit event: {audit_exc}"
+                safe_warn(
+                    f"Could not record dispatch_failed audit event: {audit_exc}",
+                    stacklevel=4,
                 )
 
     def record_event(

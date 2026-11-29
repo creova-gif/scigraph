@@ -3,8 +3,24 @@
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
+import warnings
 from pathlib import Path
+
+
+def safe_warn(message: str, stacklevel: int = 3) -> None:
+    """Emit a warning that cannot propagate as an exception under
+    ``python -W error`` — audit/dispatch/corpus-skip paths must never
+    raise."""
+    try:
+        warnings.warn(message, RuntimeWarning, stacklevel=stacklevel)
+    except Exception:
+        try:
+            if sys.stderr is not None:
+                sys.stderr.write(f"warning: {message}\n")
+        except Exception:
+            pass
 
 
 def atomic_write_text(

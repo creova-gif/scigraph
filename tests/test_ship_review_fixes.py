@@ -1458,3 +1458,36 @@ def test_admit_paper_evicts_claims_on_provenance_flip() -> None:
     )
     graph.add_paper(flipped)
     assert len(graph.claims) == 0
+
+
+def test_boundary_blocks_cf_split_marker_and_allows_cf_annotation() -> None:
+    # protects=attestation integrity: invisible format chars (Cf) can
+    # neither hide a range marker nor fabricate a blocked continuation.
+    zwsp = "​"
+    for text in (
+        f"n = 10 t{zwsp}o 15 per arm, p < 0.051.",
+        f"n = 10 to{zwsp} 15 per arm, p < 0.051.",
+        f"n = 10 versu{zwsp}s 15 per arm, p < 0.051.",
+        f"n = 10 an{zwsp}d 15 per arm, p < 0.051.",
+        f"n = 10 v{zwsp}s 15 per arm, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        result = verify_claim_verbatim(paper, claim)
+        assert not result.verified, f"prefix raw attested inside: {text!r}"
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            in result.failures
+        )
+
+    # A ZWSP before a parenthesized annotation does not fabricate a block.
+    ok = _text_paper(
+        "p2",
+        f"n = 10{zwsp} (3 replicates), p < 0.051. doi: 10.5555/x.001",
+    )
+    claim_ok = _claim_for_text(
+        ok, "c1", p_raw="p < 0.051", p_value=0.051
+    )
+    assert verify_claim_verbatim(ok, claim_ok).verified

@@ -1,12 +1,12 @@
 import json
 import re
-import warnings
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from ingest.extractor import extract_text_from_pdf_bytes
 from ingest.tabular import load_papers_from_csv, parse_pubmed_efetch_xml
+from scigraph.io_utils import safe_warn
 from scigraph.models import (
     DOI_PATTERN,
     DOI_SEARCH_PATTERN,
@@ -157,10 +157,9 @@ def load_papers_from_path(
             matched_files += 1
             papers.extend(loaded)
         if errors:
-            warnings.warn(
+            safe_warn(
                 f"Skipped {len(errors)} corpus file(s) in {path}: "
                 + "; ".join(errors),
-                RuntimeWarning,
                 stacklevel=2,
             )
         if matched_files == 0 or not papers:

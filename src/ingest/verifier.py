@@ -1,5 +1,6 @@
 import re
 import time
+import unicodedata
 from collections.abc import Sequence
 
 from scigraph.models import (
@@ -41,17 +42,25 @@ _EFFECT_TOKEN_PATTERN = re.compile(
 # list separators ``,``/``;`` excluded so parenthesized and listed
 # annotations still attest (``n = 10 (3 replicates)``,
 # ``p = 0.05 (±0.01 SE)``, ``p < 0.05; 1.8-fold``); a case-insensitive
-# word-marker range/comparison (``n = 10 to 15``, ``n = 10 versus 15``,
-# ``n = 10 or 15``); and percent/per-mille signs with optional interposed
+# word-marker range/comparison — unambiguous range markers tolerate any
+# non-word introducer (``n = 10 to 15``, ``n = 10, to 15``, ``n = 10; vs 15``)
+# while the ambiguous conjunctions ``and``/``or`` require whitespace/dash
+# only (``p < 0.05, and 95% CI`` stays attested); and percent/per-mille
+# signs with optional interposed
 # spacing (``n = 10%``, ``n = 10 %``, ``n = 10‰``). Comma+space into
 # 1-2 digits stays allowed (``n = 40, 20 males``; ``p = 0.01, 95% CI``).
-_RAW_RIGHT_BOUNDARY = (
-    r"(?!\w|[^\w\s]*\d|[\s,]*\d{3,}\b|\s*(?:[^\w\s,;(){}\[\]]\s*)+\d"
-    r"|[^\w]+(?i:versus|vs\.?|v\.?|to|and|or|and\s*/\s*or|plus(?:\s+or\s+minus)?|"
+# Unicode format chars (category Cf — ZWSP etc.) are stripped from the
+# evaluated tail, so ``n = 10 t​o 15`` still fails and
+# ``n = 10​(3 replicates)`` still attests.
+_RAW_RIGHT_CONTINUATION = re.compile(
+    r"(?:\w|[^\w\s]*\d|[\s,]*\d{3,}\b|\s*(?:[^\w\s,;(){}\[\]]\s*)+\d"
+    r"|[^\w]+(?i:versus|vs\.?|v\.?|to|and\s*/\s*or|plus(?:\s+or\s+minus)?|"
     r"minus(?:\s+or\s+plus)?|give\s+or\s+take|through|thru|until|till|'?til|"
     r"upto|over|per|up\s+to)[\s\-–—+±~.]*\d"
+    r"|[\s\-–—]+(?i:and|or)[\s\-–—+±~.]*\d"
     r"|[^\w]*[%‰‱])"
 )
+_BOUNDARY_WINDOW = 64
 
 
 def _raw_token_in_span(
@@ -62,17 +71,24 @@ def _raw_token_in_span(
 
     Boundaries are judged against the full text, not the span slice, so a
     forged span cannot end mid-token to hide a continuing digit
-    (``p < 0.05`` carved out of ``p < 0.051``)."""
+    (``p < 0.05`` carved out of ``p < 0.051``). The right boundary is
+    evaluated on a Cf-stripped tail window so invisible format chars can
+    neither hide a continuation marker nor fabricate one."""
     stripped = raw.strip()
     if not stripped:
         return False
-    pattern = re.compile(
-        r"(?<![\w.+-])" + re.escape(stripped) + _RAW_RIGHT_BOUNDARY
-    )
-    return any(
-        span_start <= match.start() and match.end() <= span_end
-        for match in pattern.finditer(full_text)
-    )
+    pattern = re.compile(r"(?<![\w.+-])" + re.escape(stripped))
+    for match in pattern.finditer(full_text):
+        if not (span_start <= match.start() and match.end() <= span_end):
+            continue
+        tail = "".join(
+            ch
+            for ch in full_text[match.end() : match.end() + _BOUNDARY_WINDOW]
+            if unicodedata.category(ch) != "Cf"
+        )
+        if _RAW_RIGHT_CONTINUATION.match(tail) is None:
+            return True
+    return False
 
 
 def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerificationResult:
