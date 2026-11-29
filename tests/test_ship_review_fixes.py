@@ -1298,3 +1298,112 @@ def test_from_dict_rejects_cased_doi_replay() -> None:
                 "edges": [],
             }
         )
+
+
+def test_admit_paper_evicts_claims_on_byte_exact_content_change() -> None:
+    # protects=store boundary: normalized-key equality is NOT attestation
+    # equality — a case-only DOI or whitespace-only text rewrite must evict
+    # claims, or the persisted graph fails its own byte-exact load check.
+    graph = ClaimGraph()
+    text = "Alpha arm enrolled n = 10, p < 0.05, d = 0.50. doi: 10.5555/x.001"
+    paper = _text_paper("p1", text)
+    graph.add_paper(paper)
+    claim = _claim_for_text(paper, "c1")
+    graph.add_verified_claim(paper, claim)
+    assert len(graph.claims) == 1
+
+    # Metadata-only rewrite keeps claims.
+    meta_only = paper.model_copy(update={"title": "Retracted: Alpha"})
+    graph.add_paper(meta_only)
+    assert len(graph.claims) == 1
+
+    # Case-only DOI rewrite evicts (claim.doi is byte-compared on load).
+    cased = paper.model_copy(update={"doi": "10.5555/X.001"})
+    graph.add_paper(cased)
+    assert len(graph.claims) == 0
+
+    # Whitespace-only text rewrite evicts (spans are byte-compared).
+    graph2 = ClaimGraph()
+    paper2 = _text_paper("p1", text)
+    graph2.add_paper(paper2)
+    graph2.add_verified_claim(paper2, _claim_for_text(paper2, "c1"))
+    respaced = paper2.model_copy(update={"full_text": text.replace("enrolled n", "enrolled  n")})
+    graph2.add_paper(respaced)
+    assert len(graph2.claims) == 0
+
+    # The post-eviction state round-trips cleanly.
+    ClaimGraph.from_dict(graph.to_dict())
+    ClaimGraph.from_dict(graph2.to_dict())
+
+
+def test_replace_paper_claims_atomic_on_replay_guard_raise() -> None:
+    # protects=atomicity: a rejected replace must leave the graph byte-
+    # identical — no stale eviction before the admission guards run.
+    graph = ClaimGraph()
+    text_a = "Alpha arm enrolled n = 10, p < 0.05, d = 0.50. doi: 10.5555/x.001"
+    text_b = "Beta arm enrolled n = 12, p < 0.01, d = 0.30. doi: 10.5555/x.001"
+    paper_a = _text_paper("p1", text_a)
+    paper_b = _text_paper("p2", text_b).model_copy(update={"doi": "10.5555/y.002"})
+    graph.add_paper(paper_a)
+    graph.add_paper(paper_b)
+    claim_a = _claim_for_text(paper_a, "c1")
+    graph.add_verified_claim(paper_a, claim_a)
+    before_papers = dict(graph._papers)
+    before_claims = dict(graph._claims)
+
+    # A forged p1 carrying p2's DOI verifies its claims but collides on
+    # DOI — the raise must not have evicted c1.
+    forged = paper_a.model_copy(
+        update={
+            "doi": "10.5555/y.002",
+            "full_text": "Forged alpha text n = 10, p < 0.05, d = 0.50. doi: 10.5555/y.002",
+        }
+    )
+    claim_forged = _claim_for_text(forged, "c2")
+    with pytest.raises(ValueError, match="already held by paper"):
+        graph.replace_paper_claims(forged, [claim_forged])
+    assert graph._papers == before_papers
+    assert graph._claims == before_claims
+
+
+def test_ingest_replay_rejection_writes_error_audit_event(tmp_path: Path) -> None:
+    # protects=audit trail: an ingest that dies on the replay guard records
+    # an ingest event with status=error and leaves the store unchanged.
+    from scigraph.workspace import WorkspaceManager
+
+    manager = WorkspaceManager(tmp_path / "ws")
+    manager.init_workspace("org-a", "ws-a", "A")
+    base = (
+        "Treatment with Metformin under normoxia decreased blood glucose "
+        "compared with placebo (n = 40, p < 0.01). doi: 10.5555/a.1"
+    )
+    paper_a = _text_paper("p1", base)
+    paper_a = paper_a.model_copy(update={"doi": "10.5555/a.1"})
+    manager.ingest_papers("org-a", "ws-a", [paper_a])
+
+    paper_b = _text_paper("p2", base + " Follow-up unblinded.")
+    paper_b = paper_b.model_copy(update={"doi": "10.5555/a.1"})
+    with pytest.raises(ValueError):
+        manager.ingest_papers("org-a", "ws-a", [paper_b])
+    events = manager.read_audit_log("org-a", "ws-a")
+    error_events = [e for e in events if e.status == "error"]
+    assert any(e.action == "ingest" for e in error_events)
+
+
+def test_boundary_blocks_extended_word_marker_forms() -> None:
+    # protects=attestation integrity: hyphen-joined, compound and synonym
+    # range/comparison markers must block prefix-raw attestation.
+    for text in (
+        "n = 10-to-15 per arm, p < 0.051.",
+        "n = 10 till 15 per arm, p < 0.051.",
+        "n = 10 'til 15 per arm, p < 0.051.",
+        "n = 10 upto 15 per arm, p < 0.051.",
+        "n = 10 v 15 per arm, p < 0.051.",
+        "n = 10 plus or minus 5 enrolled, p < 0.051.",
+        "n = 10 give or take 5 enrolled, p < 0.051.",
+        "n = 10 and/or 15 per arm, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(paper, "c1")
+        result = verify_claim_verbatim(paper, claim)
+        assert not result.verified, f"prefix raw attested inside: {text!r}"

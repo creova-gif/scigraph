@@ -71,9 +71,11 @@ class ClaimGraph:
         loader rejects (a poisoned store would fail every subsequent load).
 
         Replaces the paper in place when ``paper_id`` is already held: if
-        the attestation-relevant content (``doi`` or ``full_text``)
-        changed, its old claims can no longer be guaranteed to verify
-        against the new text, so they are evicted.
+        the attestation-relevant bytes (``doi`` or ``full_text``) changed
+        — byte-exact, since verification compares bytes — its old claims
+        can no longer be guaranteed to verify against the new text, so
+        they are evicted. A metadata-only rewrite (title, authors) keeps
+        its claims.
 
         The ``paper`` argument is trusted: ``doi_provenance`` is stored
         as declared (the graph cannot re-adjudicate producer attestation
@@ -102,9 +104,8 @@ class ClaimGraph:
                 )
         existing = self._papers.get(paper.paper_id)
         if existing is not None and (
-            _paper_doi_key(existing.doi) != _paper_doi_key(paper.doi)
-            or _paper_text_key(existing.full_text)
-            != _paper_text_key(paper.full_text)
+            existing.doi != paper.doi
+            or existing.full_text != paper.full_text
         ):
             stale_ids = [
                 claim_id

@@ -286,15 +286,21 @@ class WorkspaceManager:
                     try:
                         graph.replace_paper_claims(paper, report.verified_claims)
                     except ValueError as exc:
-                        self.record_event(
-                            org_id=org_id,
-                            workspace_id=workspace_id,
-                            action="ingest",
-                            paper_count=len(papers),
-                            claim_count=verified_count,
-                            status="error",
-                            detail=f"Ingest rejected: {exc}",
-                        )
+                        try:
+                            self.record_event(
+                                org_id=org_id,
+                                workspace_id=workspace_id,
+                                action="ingest",
+                                paper_count=len(papers),
+                                claim_count=verified_count,
+                                status="error",
+                                detail=f"Ingest rejected: {exc}",
+                            )
+                        except Exception as audit_exc:
+                            warnings.warn(
+                                f"audit event write failed: {audit_exc}",
+                                stacklevel=2,
+                            )
                         raise
 
             graph.build_edges()
