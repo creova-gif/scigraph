@@ -116,7 +116,7 @@ def run_pipeline(config: PipelineConfig) -> PipelineSummary:
         report = verify_paper_claims(paper, extracted)
         reports.append(report)
 
-        if report.provenance_verified or report.verified_claims:
+        if report.admitted:
             papers_verified += 1
             graph.add_paper(paper)
             for claim in report.verified_claims:

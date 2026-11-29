@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 
 from pydantic import BaseModel, ConfigDict
@@ -19,6 +20,22 @@ _LATEX_SPECIAL_CHARS: tuple[tuple[str, str], ...] = (
     ("{", r"\{"),
     ("}", r"\}"),
 )
+
+_BIBTEX_KEY_SANITIZE = re.compile(r"[^A-Za-z0-9:._-]+")
+_LINE_BREAK = re.compile(r"[\r\n]+")
+
+
+def _bibtex_key(paper_id: str) -> str:
+    """BibTeX citation keys admit only [A-Za-z0-9:._-] — anything else is
+    replaced so a hostile paper_id cannot inject new fields or entries."""
+    return _BIBTEX_KEY_SANITIZE.sub("_", paper_id) or "ref"
+
+
+def _collapse_breaks(value: object) -> str:
+    """Collapse line breaks so a value cannot inject new fields or records
+    (RIS is one-field-per-line; BibTeX braces are escaped but breaks are
+    still collapsed for hygiene)."""
+    return _LINE_BREAK.sub(" ", str(value)).strip()
 
 
 class GraphDiff(BaseModel):
@@ -82,12 +99,14 @@ def export_bibtex(papers: Sequence[Paper]) -> str:
 
     entries: list[str] = []
     for paper in sorted(papers, key=lambda p: p.paper_id):
-        authors = " and ".join(_escape_latex(author) for author in paper.authors)
-        title = _escape_latex(paper.title)
-        journal = _escape_latex(paper.venue)
+        authors = " and ".join(
+            _escape_latex(_collapse_breaks(author)) for author in paper.authors
+        )
+        title = _escape_latex(_collapse_breaks(paper.title))
+        journal = _escape_latex(_collapse_breaks(paper.venue))
         entry = "\n".join(
             [
-                f"@article{{{paper.paper_id},",
+                f"@article{{{_bibtex_key(paper.paper_id)},",
                 f"  title = {{{title}}},",
                 f"  author = {{{authors}}},",
                 f"  journal = {{{journal}}},",
@@ -110,16 +129,16 @@ def export_ris(papers: Sequence[Paper]) -> str:
     for paper in sorted(papers, key=lambda p: p.paper_id):
         lines: list[str] = [
             "TY  - JOUR",
-            f"ID  - {paper.paper_id}",
-            f"TI  - {paper.title}",
+            f"ID  - {_bibtex_key(paper.paper_id)}",
+            f"TI  - {_collapse_breaks(paper.title)}",
         ]
         for author in paper.authors:
-            lines.append(f"AU  - {author}")
+            lines.append(f"AU  - {_collapse_breaks(author)}")
         lines.extend(
             [
-                f"JO  - {paper.venue}",
-                f"PY  - {paper.publication_year}",
-                f"DO  - {paper.doi}",
+                f"JO  - {_collapse_breaks(paper.venue)}",
+                f"PY  - {_collapse_breaks(paper.publication_year)}",
+                f"DO  - {_collapse_breaks(paper.doi)}",
                 "ER  - ",
             ]
         )

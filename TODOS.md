@@ -78,3 +78,12 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Effort estimate:** human S.
 - **Priority:** P3 — next design pass.
 - **Depends on / blocked by:** none.
+
+## TODO-9: Pass-2 residual items (design calls)
+
+- **What:** (a) Provenance tiers are invisible to claim consumers — `doi_provenance` lives on the paper; `GET /api/v1/claims` cannot distinguish a verified claim on connector-trusted DOI vs record-declared. Consider propagating tier into claim-facing responses or requiring `provenance_verified` for workspace persist. (b) Re-ingesting a previously-admitted paper that now fails the admit gate leaves its stale claims in the graph silently — document or clean. (c) `watch_fire`, `watch_suppress`, `adjudicate`, `needs_review` action literals are declared but never emitted — schema ahead of emitters. (d) `_is_loopback_host` name-trusts `localhost` — a poisoned local resolver could rebind (requires local admin; informational).
+- **Why:** Ship-pass-2 findings (adversarial #4, fix-delta #16/#13, both INFOs).
+- **Context:** workspace.py:285 admit gate; server.py claim responses; WorkspaceAction literal.
+- **Effort estimate:** human S / CC S.
+- **Priority:** P3.
+- **Depends on / blocked by:** none.

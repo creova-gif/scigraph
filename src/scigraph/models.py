@@ -13,6 +13,53 @@ from pydantic import (
 
 DOI_PATTERN = re.compile(r"^10\.\d{4,9}/[-._;()/:A-Za-z0-9]+$")
 
+_DOI_SEARCH_PATTERN = re.compile(r"10\.\d{4,9}/[-._;()/:A-Za-z0-9]+")
+# Trailing prose punctuation never counts as part of an attested DOI —
+# "doi: 10.x/y." at sentence end still attests 10.x/y.
+_DOI_TRAILING_PROSE = ".,;:)]}"
+
+
+def doi_is_verbatim(doi: str, text: str) -> bool:
+    """True iff ``doi`` appears in ``text`` as a complete DOI token.
+
+    DOI candidates are extracted with longest-match semantics, so a declared
+    "10.1234/a" cannot attest inside text containing "10.1234/abc" — the
+    extracted token is the longer DOI and the comparison is exact.
+    """
+    if not doi or not text:
+        return False
+    return any(
+        match.group(0).rstrip(_DOI_TRAILING_PROSE) == doi
+        for match in _DOI_SEARCH_PATTERN.finditer(text)
+    )
+
+
+def derive_doi_provenance(doi: str, full_text: str) -> "DoiProvenance":
+    """Evidence-derived DOI provenance — never trusts a declared tier.
+
+    A DOI attested verbatim in the source text is ``PARSED``; a DOI that
+    exists only as a record field is ``RECORD_DECLARED`` (unverified).
+    The ``10.0000/*`` reserved namespace always stays ``FABRICATED``.
+    """
+    if doi.startswith("10.0000/"):
+        return DoiProvenance.FABRICATED
+    if doi_is_verbatim(doi, full_text):
+        return DoiProvenance.PARSED
+    return DoiProvenance.RECORD_DECLARED
+
+
+def rederive_untrusted_doi_provenance(paper: "Paper") -> "Paper":
+    """Re-derive ``doi_provenance`` on a Paper built from untrusted bytes.
+
+    Used at every deserialization boundary (JSON corpus, HTTP body, store
+    files) so a record cannot self-assert ``CONNECTOR_METADATA`` trust or a
+    ``PARSED`` tier its own text does not attest.
+    """
+    derived = derive_doi_provenance(paper.doi, paper.full_text)
+    if paper.doi_provenance is derived:
+        return paper
+    return paper.model_copy(update={"doi_provenance": derived})
+
 
 class SectionKind(StrEnum):
     TITLE = "title"
@@ -244,6 +291,11 @@ class PaperVerificationReport(BaseModel):
     verified_claims: tuple[ScientificClaim, ...]
     rejected_claim_ids: tuple[str, ...]
     elapsed_ms: float = Field(ge=0.0)
+
+    @property
+    def admitted(self) -> bool:
+        """Single admit-gate predicate shared by ingest, pipeline, workspace, watch."""
+        return self.provenance_verified or bool(self.verified_claims)
 
     @field_validator("doi_provenance", mode="after")
     @classmethod

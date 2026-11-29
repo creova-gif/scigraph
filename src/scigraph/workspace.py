@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import fcntl
-import http.client
 import os
 import re
 import uuid
@@ -48,7 +47,7 @@ WorkspaceAction = Literal[
 ]
 AuditStatus = Literal["ok", "rejected", "error"]
 
-_SLUG_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}$")
+_SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
 
 
 def _validate_slug(value: str, field_name: str) -> str:
@@ -282,7 +281,7 @@ class WorkspaceManager:
             before = snapshot_topic_consensus(graph, touched)
 
             for paper, report in verified_entries:
-                if report.provenance_verified or report.verified_claims:
+                if report.admitted:
                     graph.replace_paper_claims(paper, report.verified_claims)
 
             graph.build_edges()
@@ -388,7 +387,7 @@ class WorkspaceManager:
             return
         try:
             dispatcher(flips)
-        except (ValueError, OSError, http.client.HTTPException) as exc:
+        except Exception as exc:
             self.record_event(
                 org_id=org_id,
                 workspace_id=workspace_id,
@@ -474,17 +473,21 @@ class WorkspaceManager:
 
         self.get_workspace(org_id, workspace_id)
         ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
-        resolved_out = output_dir.resolve()
-        resolved_ws = ws_dir.resolve()
+        resolved_out = Path(os.path.realpath(output_dir))
+        resolved_ws = Path(os.path.realpath(ws_dir))
         if resolved_out.is_relative_to(resolved_ws):
             raise ValueError("Export output_dir must not be inside the source workspace directory")
-        resolved_root = self.root_dir.resolve()
-        if resolved_out.is_relative_to(resolved_root):
-            rel = resolved_out.relative_to(resolved_root)
-            if len(rel.parts) >= 2:
-                raise ValueError(
-                    "Export output_dir must not be inside another workspace directory"
-                )
+        resolved_root = Path(os.path.realpath(self.root_dir))
+        # Reject the whole workspace root, not just tenant dirs: anything
+        # under root is shared tenant space (org dirs, other workspaces).
+        # Casefold comparison closes case-insensitive-FS bypasses (APFS,
+        # Windows); on case-sensitive filesystems it errs toward refusing.
+        root_cf = str(resolved_root).casefold().rstrip("/")
+        out_cf = str(resolved_out).casefold()
+        if out_cf == root_cf or out_cf.startswith(root_cf + "/"):
+            raise ValueError(
+                "Export output_dir must be outside the workspace root directory"
+            )
 
         with _workspace_lock(ws_dir):
             config = self.get_workspace(org_id, workspace_id)

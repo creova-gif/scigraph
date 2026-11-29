@@ -114,6 +114,8 @@ def compute_topic_consensus(graph: ClaimGraph) -> tuple[TopicConsensus, ...]:
             graph.canonical_topic_key(ct.intervention, "intervention"),
             graph.canonical_topic_key(ct.outcome, "outcome"),
         )
+        if not all(key):
+            continue
         groups.setdefault(key, []).append(claim)
 
     results: list[TopicConsensus] = []

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 import signal
@@ -28,7 +29,7 @@ from scigraph.exporters import (
     export_sarif_v210,
     render_markdown_report,
 )
-from scigraph.models import EffectDirection, Paper
+from scigraph.models import EffectDirection, Paper, rederive_untrusted_doi_provenance
 from scigraph.security import ApiRole, AuthGate, SlidingWindowRateLimiter, TokenPolicy
 from scigraph.workspace import WorkspaceAction, WorkspaceManager
 from solver.prioritizer import prioritize_experiments
@@ -829,7 +830,11 @@ class SciGraphApp:
         papers: list[Paper] = []
         for raw_paper in raw_papers:
             try:
-                papers.append(Paper.model_validate(raw_paper, strict=False))
+                papers.append(
+                    rederive_untrusted_doi_provenance(
+                        Paper.model_validate(raw_paper, strict=False)
+                    )
+                )
             except ValidationError as exc:
                 return _error_response(HTTPStatus.BAD_REQUEST, f"Paper validation error: {exc}")
 
@@ -920,12 +925,32 @@ class _SciGraphHTTPServer(ThreadingHTTPServer):
     request_queue_size = 64
 
 
+def _is_loopback_host(host: str) -> bool:
+    normalized = host.strip().lower().strip("[]")
+    if normalized in {"localhost", "localhost."}:
+        return True
+    try:
+        return ipaddress.ip_address(normalized).is_loopback
+    except ValueError:
+        return False
+
+
 def create_http_server(
     host: str,
     port: int,
     app: SciGraphApp,
 ) -> ThreadingHTTPServer:
-    """Create a ThreadingHTTPServer wired to a SciGraphApp instance."""
+    """Create a ThreadingHTTPServer wired to a SciGraphApp instance.
+
+    Invariant: a server with no AuthGate may only bind a loopback host —
+    the invariant lives here, not in the CLI, so programmatic callers
+    (``run_server``, library use) cannot bypass it.
+    """
+    if app.auth_gate is None and not _is_loopback_host(host):
+        raise ValueError(
+            f"Refusing to bind non-loopback host {host!r} without an "
+            "AuthGate (all routes would be unauthenticated; see SECURITY.md)."
+        )
 
     class _Handler(BaseHTTPRequestHandler):
         _current_request_id: str = ""

@@ -117,6 +117,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Destination store path (.json, .db, .sqlite, or .sqlite3).",
     )
     ingest_p.add_argument("--json", action="store_true", help="Emit ingestion summary as JSON.")
+    ingest_p.add_argument(
+        "--trust-connector-provenance",
+        action="store_true",
+        help="Honor declared connector_metadata DOI provenance in JSON corpora "
+        "(only for corpora produced by trusted connectors, e.g. scigraph fetch).",
+    )
 
     query_p = sub.add_parser(
         "query",
@@ -274,6 +280,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to .json, .pdf, or corpus directory.",
     )
     ws_ingest.add_argument("--json", action="store_true", help="Emit ingestion summary as JSON.")
+    ws_ingest.add_argument(
+        "--trust-connector-provenance",
+        action="store_true",
+        help="Honor declared connector_metadata DOI provenance in JSON corpora "
+        "(only for corpora produced by trusted connectors, e.g. scigraph fetch).",
+    )
 
     ws_audit = ws_sub.add_parser("audit", help="Read a tenant workspace audit log.")
     ws_audit.add_argument("--root", type=str, required=True, help="Workspace root directory.")
@@ -587,6 +599,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             input_path=str(args.input_path),
             store=str(args.store),
             as_json=bool(args.json),
+            trust_connector_provenance=bool(args.trust_connector_provenance),
         )
     if args.command == "query":
         return _cmd_query(

@@ -99,6 +99,7 @@ def normalize_pdf_text(text: str) -> str:
         .replace("\u2212", "-")
         .replace("\u2013", "-")
         .replace("\u2264", "<=")
+        .replace("\u2265", ">=")
     )
     return replaced.strip()
 

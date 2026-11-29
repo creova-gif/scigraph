@@ -2,7 +2,6 @@
 
 import argparse
 import http.client
-import ipaddress
 import json
 import sqlite3
 import sys
@@ -49,6 +48,7 @@ from scigraph.provenance import (
 from scigraph.security import AuthGate, SlidingWindowRateLimiter
 from scigraph.server import (
     SciGraphApp,
+    _is_loopback_host,
     create_http_server,
     load_token_policies,
     run_server,
@@ -160,7 +160,7 @@ def _ingest_papers_into_graph(
         claims = extract_claims_from_paper(paper)
         report = verify_paper_claims(paper, claims)
         reports.append(report)
-        if report.provenance_verified or report.verified_claims:
+        if report.admitted:
             graph.add_paper(paper)
             for verified_claim in report.verified_claims:
                 graph.add_verified_claim(paper, verified_claim)
@@ -290,10 +290,18 @@ def _cmd_report(
     return 0
 
 
-def _cmd_ingest(input_path: str, store: str, as_json: bool) -> int:
+def _cmd_ingest(
+    input_path: str,
+    store: str,
+    as_json: bool,
+    trust_connector_provenance: bool = False,
+) -> int:
     store_path = Path(store)
     try:
-        papers = load_papers_from_path(Path(input_path))
+        papers = load_papers_from_path(
+            Path(input_path),
+            trust_connector_provenance=trust_connector_provenance,
+        )
         graph, _ = _ingest_papers_into_graph(papers)
         _save_graph_to_store(graph, store_path)
     except (ValueError, OSError, sqlite3.Error) as exc:
@@ -375,16 +383,6 @@ def _cmd_query(
     return 0
 
 
-def _is_loopback_host(host: str) -> bool:
-    normalized = host.strip().lower().strip("[]")
-    if normalized in {"localhost", "localhost."}:
-        return True
-    try:
-        return ipaddress.ip_address(normalized).is_loopback
-    except ValueError:
-        return False
-
-
 def _cmd_serve(
     host: str | None,
     port: int | None,
@@ -400,6 +398,11 @@ def _cmd_serve(
         cfg = load_scigraph_config()
         resolved_host = cfg.server_host if host is None else host
         resolved_port = cfg.server_port if port is None else port
+        if not 1 <= resolved_port <= 65535:
+            sys.stderr.write(
+                f"Failed to start server: port {resolved_port} out of range (1-65535).\n"
+            )
+            return 2
         if tokens is None and not _is_loopback_host(resolved_host):
             sys.stderr.write(
                 "Failed to start server: refusing to bind non-loopback host "
@@ -604,7 +607,12 @@ def _cmd_workspace(args: argparse.Namespace) -> int:
             return 0
 
         if action == "ingest":
-            papers = load_papers_from_path(Path(str(args.input)))
+            papers = load_papers_from_path(
+                Path(str(args.input)),
+                trust_connector_provenance=bool(
+                    getattr(args, "trust_connector_provenance", False)
+                ),
+            )
             ingest = manager.ingest_papers(
                 org_id=org_id,
                 workspace_id=workspace_id,

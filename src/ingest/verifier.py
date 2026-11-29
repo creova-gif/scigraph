@@ -11,6 +11,7 @@ from scigraph.models import (
     PaperVerificationReport,
     ScientificClaim,
     VerificationFailureReason,
+    doi_is_verbatim,
 )
 
 _P_TOKEN_PATTERN = re.compile(r"^p\s*(<=|>=|<|=)\s*(0?\.\d+)$")
@@ -30,7 +31,7 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
         failures.append(VerificationFailureReason.DOI_NOT_VERBATIM_IN_SOURCE)
     elif (
         paper.doi_provenance is DoiProvenance.PARSED
-        and claim.doi not in paper.full_text
+        and not doi_is_verbatim(claim.doi, paper.full_text)
     ):
         failures.append(VerificationFailureReason.DOI_NOT_VERBATIM_IN_SOURCE)
 
@@ -79,7 +80,7 @@ def verify_paper_claims(
     provenance = paper.doi_provenance
     if provenance is DoiProvenance.PARSED:
         provenance_verified = bool(DOI_PATTERN.match(paper.doi)) and (
-            paper.doi in paper.full_text
+            doi_is_verbatim(paper.doi, paper.full_text)
         )
     elif provenance is DoiProvenance.CONNECTOR_METADATA:
         provenance_verified = bool(DOI_PATTERN.match(paper.doi))
@@ -111,11 +112,16 @@ def verify_paper_claims(
     )
 
 
+_OPERATOR_MAP: dict[str, ComparisonOperator] = {
+    "=": ComparisonOperator.EQ,
+    "<": ComparisonOperator.LT,
+    "<=": ComparisonOperator.LE,
+    ">=": ComparisonOperator.GE,
+}
+
+
 def _parse_operator(op_raw: str) -> ComparisonOperator:
-    if op_raw == "=":
-        return ComparisonOperator.EQ
-    if op_raw == "<":
-        return ComparisonOperator.LT
-    if op_raw == ">=":
-        return ComparisonOperator.GE
-    return ComparisonOperator.LE
+    try:
+        return _OPERATOR_MAP[op_raw]
+    except KeyError:
+        raise ValueError(f"Unsupported comparison operator {op_raw!r}") from None

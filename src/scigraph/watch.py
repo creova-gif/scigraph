@@ -63,7 +63,7 @@ def touched_topics_for_batch(
     admitted = [
         (paper, report)
         for paper, report in entries
-        if report.provenance_verified or report.verified_claims
+        if report.admitted
     ]
     if not admitted:
         return set()
@@ -71,21 +71,26 @@ def touched_topics_for_batch(
     touched: set[TopicKey] = set()
     for _, report in admitted:
         for claim in report.verified_claims:
-            touched.add(_claim_topic_key(graph, claim.claim_tuple))
+            key = _claim_topic_key(graph, claim.claim_tuple)
+            if all(key):
+                touched.add(key)
 
     admitted_paper_ids = {paper.paper_id for paper, _ in admitted}
     for claim in graph.claims:
         if claim.paper_id in admitted_paper_ids:
-            touched.add(_claim_topic_key(graph, claim.claim_tuple))
+            key = _claim_topic_key(graph, claim.claim_tuple)
+            if all(key):
+                touched.add(key)
     return touched
 
 
 def touched_topics_for_paper(graph: ClaimGraph, paper_id: str) -> set[TopicKey]:
     """Topics touched by removing ``paper_id``: topics of its existing claims."""
     return {
-        _claim_topic_key(graph, claim.claim_tuple)
+        key
         for claim in graph.claims
         if claim.paper_id == paper_id
+        and all(key := _claim_topic_key(graph, claim.claim_tuple))
     }
 
 

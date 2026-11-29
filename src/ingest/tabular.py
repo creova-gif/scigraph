@@ -3,7 +3,14 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from scigraph.models import DOI_PATTERN, DoiProvenance, Paper, PaperSection, SectionKind
+from scigraph.models import (
+    DOI_PATTERN,
+    DoiProvenance,
+    Paper,
+    PaperSection,
+    SectionKind,
+    doi_is_verbatim,
+)
 
 _FALLBACK_ID_SANITIZE = re.compile(r"[^-._;()/:A-Za-z0-9]")
 _REQUIRED_CSV_COLUMNS = frozenset({"paper_id", "title", "abstract"})
@@ -58,7 +65,7 @@ def _build_abstract_paper(
             if doi.startswith("10.0000/")
             else (
                 DoiProvenance.PARSED
-                if doi in full_text
+                if doi_is_verbatim(doi, full_text)
                 else DoiProvenance.RECORD_DECLARED
             )
         ),

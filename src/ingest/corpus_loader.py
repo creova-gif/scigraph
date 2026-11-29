@@ -7,13 +7,15 @@ from pydantic import ValidationError
 
 from ingest.extractor import extract_text_from_pdf_bytes
 from ingest.tabular import load_papers_from_csv, parse_pubmed_efetch_xml
-from scigraph.models import DoiProvenance, Paper
+from scigraph.models import DoiProvenance, Paper, derive_doi_provenance
 
 _DOI_SEARCH_PATTERN = re.compile(r"10\.\d{4,9}/[-._;()/:A-Za-z0-9]+")
 _FALLBACK_STEM_SANITIZE = re.compile(r"[^-._;()/:A-Za-z0-9]")
 
 
-def _load_papers_from_json(path: Path) -> list[Paper]:
+def _load_papers_from_json(
+    path: Path, *, trust_connector_provenance: bool = False
+) -> list[Paper]:
     try:
         raw_text = path.read_text(encoding="utf-8")
         payload: object = json.loads(raw_text)
@@ -45,15 +47,20 @@ def _load_papers_from_json(path: Path) -> list[Paper]:
         # doi_provenance is derived, never trusted from the record: a DOI
         # attested verbatim in full_text is PARSED; a record-supplied DOI
         # absent from the text is RECORD_DECLARED (unverified tier). The
-        # 10.0000/* reserved namespace always stays FABRICATED.
-        if not paper.doi.startswith("10.0000/"):
-            derived = (
-                DoiProvenance.PARSED
-                if paper.doi in paper.full_text
-                else DoiProvenance.RECORD_DECLARED
+        # 10.0000/* reserved namespace always stays FABRICATED. Only an
+        # explicit operator flag honors a declared CONNECTOR_METADATA tier —
+        # a file cannot self-assert connector trust.
+        if not (
+            trust_connector_provenance
+            and paper.doi_provenance is DoiProvenance.CONNECTOR_METADATA
+        ):
+            paper = paper.model_copy(
+                update={
+                    "doi_provenance": derive_doi_provenance(
+                        paper.doi, paper.full_text
+                    )
+                }
             )
-            if paper.doi_provenance is not derived:
-                paper = paper.model_copy(update={"doi_provenance": derived})
         papers.append(paper)
     return papers
 
@@ -91,10 +98,14 @@ def _load_paper_from_pdf(path: Path) -> Paper:
     )
 
 
-def _load_papers_from_supported_file(file_path: Path) -> list[Paper] | None:
+def _load_papers_from_supported_file(
+    file_path: Path, *, trust_connector_provenance: bool = False
+) -> list[Paper] | None:
     suffix = file_path.suffix.lower()
     if suffix == ".json":
-        return _load_papers_from_json(file_path)
+        return _load_papers_from_json(
+            file_path, trust_connector_provenance=trust_connector_provenance
+        )
     if suffix == ".pdf":
         return [_load_paper_from_pdf(file_path)]
     if suffix in {".csv", ".tsv"}:
@@ -104,12 +115,18 @@ def _load_papers_from_supported_file(file_path: Path) -> list[Paper] | None:
     return None
 
 
-def load_papers_from_path(path: Path) -> list[Paper]:
+def load_papers_from_path(
+    path: Path, *, trust_connector_provenance: bool = False
+) -> list[Paper]:
     """Load Paper records from a corpus file or top-level directory.
 
     Supports ``.json``, ``.pdf``, ``.csv``, ``.tsv``, and PubMed ``.xml`` files.
     When ``path`` is a directory, iterates top-level entries via
     ``sorted(path.iterdir())`` and loads all supported files.
+    ``trust_connector_provenance`` honors declared ``connector_metadata``
+    provenance in JSON corpora — pass it only for corpora the operator
+    produced via trusted connectors (e.g., a ``scigraph fetch`` snapshot);
+    an arbitrary file cannot self-assert connector trust.
     """
     if not path.exists():
         raise ValueError(f"Corpus path does not exist: {path}")
@@ -122,7 +139,10 @@ def load_papers_from_path(path: Path) -> list[Paper]:
             if not entry.is_file():
                 continue
             try:
-                loaded = _load_papers_from_supported_file(entry)
+                loaded = _load_papers_from_supported_file(
+                    entry,
+                    trust_connector_provenance=trust_connector_provenance,
+                )
             except (OSError, ValueError) as exc:
                 errors.append(f"{entry.name}: {exc}")
                 continue
@@ -145,7 +165,9 @@ def load_papers_from_path(path: Path) -> list[Paper]:
         return papers
 
     if path.is_file():
-        loaded = _load_papers_from_supported_file(path)
+        loaded = _load_papers_from_supported_file(
+            path, trust_connector_provenance=trust_connector_provenance
+        )
         if loaded is not None:
             return loaded
         raise ValueError(f"Unsupported corpus file extension {path.suffix!r} for {path}")

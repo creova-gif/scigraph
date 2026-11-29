@@ -52,9 +52,13 @@ Pick one; all copy the same set: `workspace.json`, `graph.db`, `audit.jsonl`.
 
 - **From `graph.db` backup:** stop the process, place the backed-up `graph.db`
   (and `workspace.json`/`audit.jsonl`) in the workspace directory, restart.
-- **From bundle:** `workspace init` a fresh workspace, then `scigraph ingest`
-  the bundle's `graph.json` papers (or load it as a corpus file). Re-ingestion
-  re-derives claims and edges deterministically; the bundle's `audit.jsonl` and
+- **From bundle:** `workspace init` a fresh workspace, then `scigraph workspace
+  ingest` the bundle's `graph.json` papers into it. Two caveats: (1) provenance
+  re-derives from evidence — connector-sourced papers whose DOI is absent from
+  their own `full_text` land as `record_declared` and are rejected by the admit
+  gate unless you pass `--trust-connector-provenance` (the operator's explicit
+  assertion that the file came from trusted connectors); (2) claims and edges
+  are re-derived deterministically — the bundle's `audit.jsonl` and
   `provenance.json` are retained alongside for evidence continuity.
 
 ## SPOF posture

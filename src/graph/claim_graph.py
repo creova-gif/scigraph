@@ -14,6 +14,7 @@ from scigraph.models import (
     Paper,
     ScientificClaim,
     _normalize_entity,
+    rederive_untrusted_doi_provenance,
 )
 
 
@@ -116,6 +117,8 @@ class ClaimGraph:
                 self.canonical_topic_key(ct.intervention, "intervention"),
                 self.canonical_topic_key(ct.outcome, "outcome"),
             )
+            if not all(key):
+                continue
             groups.setdefault(key, []).append(claim)
 
         edge_counter = 1
@@ -234,7 +237,7 @@ class ClaimGraph:
         graph = cls()
         for raw_paper in raw_papers:
             paper = Paper.model_validate(raw_paper, strict=False)
-            graph._papers[paper.paper_id] = paper
+            graph._papers[paper.paper_id] = rederive_untrusted_doi_provenance(paper)
         for raw_claim in raw_claims:
             claim = ScientificClaim.model_validate(raw_claim, strict=False)
             graph._claims[claim.claim_id] = claim

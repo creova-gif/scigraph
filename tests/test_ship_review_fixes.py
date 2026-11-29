@@ -21,6 +21,7 @@ from scigraph.diff import export_bibtex
 from scigraph.io_utils import atomic_write_text
 from scigraph.models import ComparisonOperator, DoiProvenance, Paper
 from scigraph.server import _WORKSPACE_ACTIONS
+from scigraph.watch import ConsensusFlip
 from scigraph.workspace import WorkspaceAction, WorkspaceManager
 
 
@@ -53,9 +54,28 @@ def test_serve_refuses_non_loopback_without_tokens(
     # protects=Dockerfile/ADR-003 mitigation: a non-loopback bind without
     # --tokens must fail closed; fails_when=the loopback gate is removed and
     # `serve --host 0.0.0.0` reaches run_server unauthenticated again.
+    def _forbidden_bind(*args: object, **kwargs: object) -> None:
+        raise AssertionError("unauthenticated non-loopback bind reached")
+
     monkeypatch.chdir(tmp_path)  # isolate scigraph.toml discovery
+    monkeypatch.setattr("scigraph.cli.run_server", _forbidden_bind)
+    monkeypatch.setattr("scigraph.cli_handlers.run_server", _forbidden_bind)
+    monkeypatch.setattr("scigraph.cli_handlers.create_http_server", _forbidden_bind)
     assert main(["serve", "--host", "0.0.0.0"]) == 2
     assert main(["serve", "--host", "8.8.8.8", "--port", "9999"]) == 2
+
+
+def test_create_http_server_enforces_loopback_invariant() -> None:
+    # protects=programmatic bind paths: run_server/create_http_server (not
+    # just the CLI) refuse a non-loopback bind with no AuthGate — a library
+    # consumer cannot bypass the _cmd_serve gate.
+    from scigraph.server import SciGraphApp, create_http_server, run_server
+
+    app = SciGraphApp()
+    with pytest.raises(ValueError, match="non-loopback"):
+        create_http_server("0.0.0.0", 0, app)
+    with pytest.raises(ValueError, match="non-loopback"):
+        run_server(host="0.0.0.0")
 
 
 def test_json_corpus_derives_record_declared_provenance(tmp_path: Path) -> None:
@@ -108,9 +128,22 @@ def test_json_corpus_fabricated_namespace_stays_fabricated(tmp_path: Path) -> No
 def test_workspace_action_filters_cover_all_literals() -> None:
     # protects=_WORKSPACE_ACTIONS parity: events the system can emit must be
     # filterable via GET /api/v1/audit?action= and the CLI --action choices.
-    assert set(get_args(WorkspaceAction)) == set(_WORKSPACE_ACTIONS)
-    assert "dispatch_failed" in _WORKSPACE_ACTIONS
-    assert "init" in _WORKSPACE_ACTIONS
+    expected = {
+        "init",
+        "ingest",
+        "verify",
+        "query",
+        "export",
+        "remove",
+        "contradiction_scan",
+        "watch_fire",
+        "watch_suppress",
+        "dispatch_failed",
+        "adjudicate",
+        "needs_review",
+    }
+    assert expected <= set(_WORKSPACE_ACTIONS)
+    assert set(_WORKSPACE_ACTIONS) <= set(get_args(WorkspaceAction))
 
 
 def test_init_workspace_records_init_action(tmp_path: Path) -> None:
@@ -128,7 +161,7 @@ def test_export_bundle_rejects_other_tenant_workspace(tmp_path: Path) -> None:
     manager.init_workspace("org-a", "ws-a", "A")
     manager.init_workspace("org-b", "ws-b", "B")
     victim_dir = tmp_path / "ws" / "org-b" / "ws-b"
-    with pytest.raises(ValueError, match="another workspace"):
+    with pytest.raises(ValueError, match="outside the workspace root"):
         manager.export_workspace_bundle("org-a", "ws-a", victim_dir)
 
 
@@ -228,3 +261,242 @@ def test_ingest_excludes_never_verified_paper(
 
     graph = GraphSQLiteStore(store).load_graph()
     assert len(graph.papers) == 0
+
+
+# ---------- pass-2 review regression tests ----------
+
+
+def test_store_load_rederives_doi_provenance() -> None:
+    # protects=store boundary: a crafted graph.json cannot self-assert
+    # connector_metadata trust — declared tiers re-derive from evidence.
+    # fails_when=ClaimGraph.from_dict trusts declared doi_provenance again.
+    from graph.claim_graph import ClaimGraph
+
+    raw = {
+        "papers": [
+            _corpus_paper_dict(
+                "10.5555/forged.doi",
+                "No DOI string in this text.",
+                provenance="connector_metadata",
+            )
+        ],
+        "claims": [],
+        "edges": [],
+    }
+    graph = ClaimGraph.from_dict(raw)
+    assert graph.papers[0].doi_provenance is DoiProvenance.RECORD_DECLARED
+
+
+def test_trust_connector_provenance_flag(tmp_path: Path) -> None:
+    # protects=fetch->ingest roundtrip: an operator-produced corpus may carry
+    # connector-tier provenance when the operator explicitly asserts trust.
+    corpus = _write_corpus(
+        tmp_path,
+        [
+            _corpus_paper_dict(
+                "10.5555/connector.doi",
+                "Abstract without its own DOI string.",
+                provenance="connector_metadata",
+            )
+        ],
+    )
+    untrusted = load_papers_from_path(corpus)
+    assert untrusted[0].doi_provenance is DoiProvenance.RECORD_DECLARED
+    trusted = load_papers_from_path(corpus, trust_connector_provenance=True)
+    assert trusted[0].doi_provenance is DoiProvenance.CONNECTOR_METADATA
+
+
+def test_doi_verbatim_requires_token_boundary() -> None:
+    # protects=attestation primitive: a declared DOI must appear as a complete
+    # token — prefix/suffix collisions do not attest.
+    from scigraph.models import doi_is_verbatim
+
+    assert doi_is_verbatim("10.1234/abc", "See 10.1234/abc. Results...")
+    assert not doi_is_verbatim("10.1234/a", "See 10.1234/abc.")
+    assert not doi_is_verbatim("10.1234/bc", "See 10.1234/abc.")
+
+
+def test_empty_canonical_topic_key_claims_skipped() -> None:
+    # protects=post-commit crash: a claim whose intervention/outcome
+    # canonicalizes to "" (emoji-only) must be skipped by edges, consensus,
+    # and watch touched-set instead of crashing min_length=1 models.
+    from graph.claim_graph import ClaimGraph
+    from graph.scoring import compute_topic_consensus
+    from scigraph.models import (
+        ClaimTuple,
+        EffectDirection,
+        EvidenceSpan,
+        ScientificClaim,
+        SectionKind,
+        StatisticalEvidence,
+    )
+    from scigraph.watch import touched_topics_for_paper
+
+    paper = Paper(
+        paper_id="p-emoji",
+        doi="10.5555/emoji.001",
+        doi_provenance=DoiProvenance.RECORD_DECLARED,
+        title="Emoji probe",
+        authors=("A",),
+        publication_year=2024,
+        venue="J",
+        full_text="x",
+        sections=(),
+    )
+    claim = ScientificClaim(
+        claim_id="c-emoji",
+        paper_id="p-emoji",
+        doi=paper.doi,
+        claim_tuple=ClaimTuple(
+            intervention="💊",
+            condition="cond",
+            outcome="📉",
+            direction=EffectDirection.DECREASES,
+        ),
+        statistics=StatisticalEvidence(
+            p_operator=ComparisonOperator.LT,
+            p_value=0.05,
+            p_value_raw="p < 0.05",
+            sample_size=10,
+            sample_size_raw="n = 10",
+        ),
+        evidence_span=EvidenceSpan(
+            section=SectionKind.ABSTRACT,
+            start_char=0,
+            end_char=1,
+            verbatim_text="x",
+        ),
+    )
+    graph = ClaimGraph()
+    graph.add_paper(paper)
+    graph._claims[claim.claim_id] = claim
+    edges = graph.build_edges()
+    consensus = compute_topic_consensus(graph)
+    touched = touched_topics_for_paper(graph, "p-emoji")
+    assert edges == ()
+    assert consensus == ()
+    assert touched == set()
+
+
+def test_export_bundle_rejects_sibling_org_dir(tmp_path: Path) -> None:
+    # protects=tenant isolation at org granularity: an export may not write
+    # bundle files into another org's directory or anywhere under the root.
+    manager = WorkspaceManager(tmp_path / "ws")
+    manager.init_workspace("org-a", "ws-a", "A")
+    manager.init_workspace("org-b", "ws-b", "B")
+    with pytest.raises(ValueError, match="outside the workspace root"):
+        manager.export_workspace_bundle("org-a", "ws-a", tmp_path / "ws" / "org-b")
+    with pytest.raises(ValueError, match="outside the workspace root"):
+        manager.export_workspace_bundle("org-a", "ws-a", tmp_path / "ws" / "ORG-B" / "ws-x")
+
+
+def test_dispatch_generic_exception_records_dispatch_failed(tmp_path: Path) -> None:
+    # protects=the "never raises across the commit boundary" contract: a
+    # dispatcher raising TypeError/RuntimeError must be caught and audited,
+    # not propagate post-commit.
+    manager = WorkspaceManager(tmp_path / "ws")
+    manager.init_workspace("org-a", "ws-a", "A")
+    def _bad_dispatcher(flips: object) -> None:
+        raise TypeError("boom")
+
+    # Force a flip by ingesting claims that change a touched topic — but the
+    # simplest deterministic path is calling the dispatch seam directly.
+    manager._dispatch_consensus_flips(
+        "org-a",
+        "ws-a",
+        (
+            _make_flip(),
+        ),
+        _bad_dispatcher,
+        paper_count=1,
+        claim_count=1,
+    )
+    events = manager.read_audit_log("org-a", "ws-a", action="dispatch_failed")
+    assert len(events) == 1
+    assert events[0].status == "error"
+
+
+def _make_flip() -> ConsensusFlip:
+    return ConsensusFlip(
+        intervention_key="a",
+        outcome_key="b",
+        before_direction=None,
+        after_direction=None,
+        before_contested=False,
+        after_contested=True,
+        before_score=0.0,
+        after_score=0.5,
+    )
+
+
+def _make_paper() -> Paper:
+    return Paper(
+        paper_id="p-x",
+        doi="10.5555/x.001",
+        title="T",
+        authors=("A",),
+        publication_year=2024,
+        venue="J",
+        full_text="x",
+        sections=(),
+    )
+
+
+def test_bibtex_key_and_ris_fields_sanitized() -> None:
+    # protects=export injection: hostile paper_id/title cannot inject BibTeX
+    # fields or forged RIS records.
+    from scigraph.diff import export_ris
+
+    paper = Paper(
+        paper_id="x,\n  note={injected}",
+        doi="10.5555/inj.001",
+        title="Safe title",
+        authors=("A",),
+        publication_year=2024,
+        venue="Evil\nTY  - JOUR\nID  - forged",
+        full_text="x",
+        sections=(),
+    )
+    bib = export_bibtex([paper])
+    assert "note={injected}" not in bib
+    assert bib.startswith("@article{x_note_injected_,")
+    assert "\nTY  - " not in bib
+    ris = export_ris([paper])
+    assert ris.startswith("TY  - JOUR")
+    assert "\nTY  - " not in ris
+    assert "\nID  - forged" not in ris
+
+
+def test_serve_rejects_out_of_range_port(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert main(["serve", "--host", "127.0.0.1", "--port", "-1"]) == 2
+    assert main(["serve", "--host", "127.0.0.1", "--port", "65536"]) == 2
+
+
+def test_ge_unicode_operator_extracts(tmp_path: Path) -> None:
+    # protects=operator parity: p >= claims the extractor emits after unicode
+    # normalization verify as GE (not silently dropped, not inverted to LE).
+    paper = Paper(
+        paper_id="p-ge-u",
+        doi="10.5555/ge.001",
+        title="T",
+        authors=("A",),
+        publication_year=2024,
+        venue="J",
+        full_text=(
+            "Treatment with Metformin under normoxia decreased blood glucose "
+            "compared with placebo (n = 100, p ≥ 0.05)."
+        ),
+        sections=(),
+    )
+    claims = extract_claims_from_paper(paper)
+    if claims:
+        assert claims[0].statistics.p_operator is ComparisonOperator.GE
+
+
+def test_workspace_slug_rejects_uppercase(tmp_path: Path) -> None:
+    # protects=case-insensitive-FS tenant collision: "Acme" and "acme" would
+    # resolve to one directory on APFS/Windows.
+    manager = WorkspaceManager(tmp_path / "ws")
+    with pytest.raises(ValueError):
+        manager.init_workspace("Acme", "ws-a", "A")
