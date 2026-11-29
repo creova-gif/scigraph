@@ -1,9 +1,15 @@
 # SciGraph: Neuro-Symbolic Scientific Discovery and Reasoning Engine
 
+[![CI](https://github.com/creova-gif/scigraph/actions/workflows/ci.yml/badge.svg)](https://github.com/creova-gif/scigraph/actions/workflows/ci.yml)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.1.0-informational.svg)](pyproject.toml)
+[![Pydantic v2](https://img.shields.io/badge/Pydantic-v2-E92063?logo=pydantic&logoColor=white)](src/scigraph/models.py)
+[![mypy strict](https://img.shields.io/badge/mypy-strict-blue.svg)](pyproject.toml)
+
 SciGraph ingests multi-column scientific PDFs and layout blocks, extracts typed `(Intervention, Condition, Outcome)` claim tuples with verbatim evidence spans, verifies that every DOI, quote, p-value, and sample size exists verbatim in the source text, and resolves cross-paper contradictions into falsifiable experiments through a symbolic constraint solver.
 
-- **Spec and GTM doc:** [SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine](https://docs.google.com/document/d/19a1Bk0TOTjHZRyQtQwKP8O--Cq8Vs4Ke2eob2Gc389M/edit?usp=drivesdk&ouid=110227624285917376281)
-- **Portfolio strategy:** [Startup & Open-Source Cross-Project Strategy](https://docs.google.com/document/d/12Wpg5mMGnjnl2uhMBTOR0QqRzQj8kwfzTLpvLoRuB5Q/edit?usp=drivesdk&ouid=110227624285917376281)
+- **Spec and GTM doc:** SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine (private document, available on request)
+- **Portfolio strategy:** Startup & Open-Source Cross-Project Strategy (private document, available on request)
 - **Architecture and threat model:** See `AGENTS.md`, `docs/adr/001-typed-claim-tuples-and-verbatim-evidence-verification.md`, and `docs/THREAT_MODEL.md`.
 
 ## Architecture
