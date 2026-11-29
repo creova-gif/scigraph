@@ -1404,6 +1404,57 @@ def test_boundary_blocks_extended_word_marker_forms() -> None:
         "n = 10 and/or 15 per arm, p < 0.051.",
     ):
         paper = _text_paper("p1", text)
-        claim = _claim_for_text(paper, "c1")
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
         result = verify_claim_verbatim(paper, claim)
         assert not result.verified, f"prefix raw attested inside: {text!r}"
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            in result.failures
+        )
+
+
+def test_boundary_blocks_separator_bridged_marker_forms() -> None:
+    # protects=attestation integrity: a separator (`,` `;` `:` symbol) before
+    # a marker word must not let a range/comparison continuation attest.
+    for text in (
+        "n = 10, to 15 per arm, p < 0.051.",
+        "n = 10; vs 15 per arm, p < 0.051.",
+        "n = 10: to 15 per arm, p < 0.051.",
+        "n = 10 → to 15 per arm, p < 0.051.",
+        "n = 10 to +15 per arm, p < 0.051.",
+        "n = 10 to ~15 per arm, p < 0.051.",
+        "n = 10 (to 15) per arm, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        result = verify_claim_verbatim(paper, claim)
+        assert not result.verified, f"prefix raw attested inside: {text!r}"
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            in result.failures
+        )
+
+
+def test_admit_paper_evicts_claims_on_provenance_flip() -> None:
+    # protects=attestation integrity: doi_provenance gates the PARSED
+    # verbatim check — a RECORD_DECLARED → PARSED rewrite must evict claims
+    # that would now fail verification in-memory.
+    graph = ClaimGraph()
+    text = "Narrative with no DOI token. Results: n = 10, p < 0.05, d = 0.50."
+    paper = _text_paper("p1", text)
+    paper = paper.model_copy(
+        update={"doi_provenance": DoiProvenance.RECORD_DECLARED}
+    )
+    graph.add_paper(paper)
+    graph.add_verified_claim(paper, _claim_for_text(paper, "c1"))
+    assert len(graph.claims) == 1
+
+    flipped = paper.model_copy(
+        update={"doi_provenance": DoiProvenance.PARSED}
+    )
+    graph.add_paper(flipped)
+    assert len(graph.claims) == 0

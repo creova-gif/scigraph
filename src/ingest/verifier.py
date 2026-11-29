@@ -47,9 +47,9 @@ _EFFECT_TOKEN_PATTERN = re.compile(
 # 1-2 digits stays allowed (``n = 40, 20 males``; ``p = 0.01, 95% CI``).
 _RAW_RIGHT_BOUNDARY = (
     r"(?!\w|[^\w\s]*\d|[\s,]*\d{3,}\b|\s*(?:[^\w\s,;(){}\[\]]\s*)+\d"
-    r"|[\s\-–—]+(?i:versus|vs\.?|v\.?|to|and|or|and\s*/\s*or|plus(?:\s+or\s+minus)?|"
+    r"|[^\w]+(?i:versus|vs\.?|v\.?|to|and|or|and\s*/\s*or|plus(?:\s+or\s+minus)?|"
     r"minus(?:\s+or\s+plus)?|give\s+or\s+take|through|thru|until|till|'?til|"
-    r"upto|over|per|up\s+to)[\s\-–—]*\d"
+    r"upto|over|per|up\s+to)[\s\-–—+±~.]*\d"
     r"|[^\w]*[%‰‱])"
 )
 

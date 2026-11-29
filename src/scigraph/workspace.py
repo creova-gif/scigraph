@@ -3,6 +3,7 @@ from __future__ import annotations
 import fcntl
 import os
 import re
+import sys
 import uuid
 import warnings
 from collections.abc import Callable, Iterator, Sequence
@@ -49,6 +50,15 @@ WorkspaceAction = Literal[
 AuditStatus = Literal["ok", "rejected", "error"]
 
 _SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
+
+
+def _safe_warn(message: str) -> None:
+    """Emit a warning that cannot propagate as an exception under
+    ``python -W error`` — audit/dispatch paths must never raise."""
+    try:
+        warnings.warn(message, RuntimeWarning, stacklevel=3)
+    except Exception:
+        sys.stderr.write(f"warning: {message}\n")
 
 
 def _validate_slug(value: str, field_name: str) -> str:
@@ -297,9 +307,8 @@ class WorkspaceManager:
                                 detail=f"Ingest rejected: {exc}",
                             )
                         except Exception as audit_exc:
-                            warnings.warn(
-                                f"audit event write failed: {audit_exc}",
-                                stacklevel=2,
+                            _safe_warn(
+                                f"audit event write failed: {audit_exc}"
                             )
                         raise
 
@@ -418,10 +427,8 @@ class WorkspaceManager:
                     detail=f"Consensus-flip dispatch failed: {exc}",
                 )
             except Exception as audit_exc:
-                warnings.warn(
-                    f"Could not record dispatch_failed audit event: {audit_exc}",
-                    RuntimeWarning,
-                    stacklevel=2,
+                _safe_warn(
+                    f"Could not record dispatch_failed audit event: {audit_exc}"
                 )
 
     def record_event(

@@ -9,6 +9,7 @@ from graph.canonicalizer import EntityCanonicalizer, EntityCategory
 from ingest.verifier import verify_claim_verbatim
 from scigraph.models import (
     ClaimVerificationResult,
+    DoiProvenance,
     EdgeRelation,
     EffectDirection,
     EvidenceEdge,
@@ -106,6 +107,8 @@ class ClaimGraph:
         if existing is not None and (
             existing.doi != paper.doi
             or existing.full_text != paper.full_text
+            or (existing.doi_provenance is DoiProvenance.PARSED)
+            != (paper.doi_provenance is DoiProvenance.PARSED)
         ):
             stale_ids = [
                 claim_id
