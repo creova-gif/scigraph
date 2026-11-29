@@ -173,7 +173,10 @@ class GraphSQLiteStore:
         consumers — consensus snapshots, watch diffs, claim queries. Unlike
         ``load_graph``/``ClaimGraph.from_dict`` there is no paper-ref check:
         claims keep their ``paper_id`` unvalidated and callers that need paper
-        metadata join through ``load_graph``.
+        metadata join through ``load_graph``. Edges are returned as stored —
+        this is a trusted-data projection for internal consumers; anything
+        that must not trust the graph.db payload goes through ``load_graph``,
+        which recomputes edges from re-verified claims.
         """
         with self._connection() as conn:
             claims = tuple(

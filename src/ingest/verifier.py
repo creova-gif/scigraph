@@ -16,21 +16,40 @@ from scigraph.models import (
 
 _P_TOKEN_PATTERN = re.compile(r"^p\s*(<=|>=|<|=)\s*(0?\.\d+)$")
 _N_TOKEN_PATTERN = re.compile(r"^[nN]\s*=\s*(\d{1,12})$")
+# An effect-size raw must look like a metric token (``d = 0.50``,
+# ``fade = 0.028%/cycle``, ``mean diff -1.4 mmol/L``, ``1.8-fold``), not any
+# substring of the span — ``0.05`` lifted from the p-value or ``n = 100``
+# must not attest.
+_EFFECT_TOKEN_PATTERN = re.compile(
+    r"(?:\b(?![np]\b)[a-z][\w.%/-]*\s*=?\s*[+-]?\d"
+    r"|\d(?:\.\d+)?\s*-?\s*(?:fold\b|x\b|%|/))",
+    re.IGNORECASE,
+)
+
+# A claimed raw must end at a real token boundary: no word character right
+# after it, no punctuation chain that runs into a digit (``n = 1`` inside
+# ``n = 1,000`` / ``n = 1'000`` / ``n = 10-15`` / ``n = 10/15`` / ``n = 10±5``),
+# no space-separated digit group (``n = 10`` inside ``n = 10 000``) and no
+# trailing percent sign (``n = 10`` inside ``n = 10%``).
+_RAW_RIGHT_BOUNDARY = r"(?!\w|[^\w\s]*\d|\s\d{3}\b|%)"
 
 
-def _raw_token_in_text(raw: str, text: str) -> bool:
-    """True iff ``raw`` occurs in ``text`` with no adjoining word or dot
-    characters, so a claimed raw cannot verify as a prefix substring of a
-    longer token (``p < 0.05`` inside ``p < 0.051``)."""
+def _raw_token_in_span(
+    raw: str, full_text: str, span_start: int, span_end: int
+) -> bool:
+    """True iff ``raw`` occurs inside ``full_text[span_start:span_end]`` at a
+    real token boundary.
+
+    Boundaries are judged against the full text, not the span slice, so a
+    forged span cannot end mid-token to hide a continuing digit
+    (``p < 0.05`` carved out of ``p < 0.051``)."""
     stripped = raw.strip()
     if not stripped:
         return False
-    return (
-        re.search(
-            r"(?<![\w.])" + re.escape(stripped) + r"(?![\w]|[.,;:\-–—]?\s*\d)",
-            text,
-        )
-        is not None
+    pattern = re.compile(r"(?<![\w.])" + re.escape(stripped) + _RAW_RIGHT_BOUNDARY)
+    return any(
+        span_start <= match.start() and match.end() <= span_end
+        for match in pattern.finditer(full_text)
     )
 
 
@@ -60,7 +79,9 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
             failures.append(VerificationFailureReason.SPAN_TEXT_MISMATCH)
 
     stats = claim.statistics
-    if not _raw_token_in_text(stats.p_value_raw, span.verbatim_text):
+    if not _raw_token_in_span(
+        stats.p_value_raw, paper.full_text, span.start_char, span.end_char
+    ):
         failures.append(VerificationFailureReason.P_VALUE_NOT_VERBATIM)
     else:
         p_match = _P_TOKEN_PATTERN.match(stats.p_value_raw.strip())
@@ -73,15 +94,20 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
             if expected_op != stats.p_operator or abs(parsed_val - stats.p_value) > 1e-9:
                 failures.append(VerificationFailureReason.P_VALUE_NUMERIC_MISMATCH)
 
-    if not _raw_token_in_text(stats.sample_size_raw, span.verbatim_text):
+    if not _raw_token_in_span(
+        stats.sample_size_raw, paper.full_text, span.start_char, span.end_char
+    ):
         failures.append(VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM)
     else:
         n_match = _N_TOKEN_PATTERN.match(stats.sample_size_raw.strip())
         if n_match is None or int(n_match.group(1)) != stats.sample_size:
             failures.append(VerificationFailureReason.SAMPLE_SIZE_NUMERIC_MISMATCH)
 
-    if stats.effect_size_raw is not None and not _raw_token_in_text(
-        stats.effect_size_raw, span.verbatim_text
+    if stats.effect_size_raw is not None and (
+        _EFFECT_TOKEN_PATTERN.search(stats.effect_size_raw.strip()) is None
+        or not _raw_token_in_span(
+            stats.effect_size_raw, paper.full_text, span.start_char, span.end_char
+        )
     ):
         failures.append(VerificationFailureReason.EFFECT_SIZE_NOT_VERBATIM)
 

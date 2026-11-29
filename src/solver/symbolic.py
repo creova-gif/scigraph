@@ -135,7 +135,8 @@ def detect_contradictions(graph: ClaimGraph) -> tuple[ContradictionPair, ...]:
     counter = 1
 
     for (norm_i, norm_o), group in sorted(by_io.items()):
-        for claim_a, claim_b in combinations(group, 2):
+        ordered = sorted(group, key=lambda claim: claim.claim_id)
+        for claim_a, claim_b in combinations(ordered, 2):
             val_a = direction_to_symbolic_int(claim_a.claim_tuple.direction)
             val_b = direction_to_symbolic_int(claim_b.claim_tuple.direction)
             if val_a == val_b:

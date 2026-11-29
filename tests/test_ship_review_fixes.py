@@ -25,7 +25,9 @@ from scigraph.models import (
     ComparisonOperator,
     ContradictionKind,
     DoiProvenance,
+    EdgeRelation,
     EffectDirection,
+    EvidenceEdge,
     EvidenceSpan,
     Paper,
     ScientificClaim,
@@ -651,8 +653,6 @@ def test_empty_canonical_conditions_compare_raw_not_identical() -> None:
 def test_from_dict_recomputes_edges_not_payload() -> None:
     # protects=store boundary: a serialized graph may not self-assert edge
     # relations — edges are recomputed from verified claims on load.
-    from scigraph.models import EdgeRelation, EvidenceEdge
-
     paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051.")
     claim_a = _claim_for_text(
         paper, "c-a", p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100
@@ -704,6 +704,10 @@ def test_stat_raws_reject_digit_grouping_continuations() -> None:
         ("n = 1,000 enrolled, p < 0.051.", "n = 1", 1),
         ("n = 10 000 enrolled, p < 0.051.", "n = 10", 10),
         ("n = 10-15 enrolled, p < 0.051.", "n = 10", 10),
+        ("n = 1'000 enrolled, p < 0.051.", "n = 1", 1),
+        ("n = 10/15 enrolled, p < 0.051.", "n = 10", 10),
+        ("n = 10±5 enrolled, p < 0.051.", "n = 10", 10),
+        ("n = 10% of cohort, p < 0.051.", "n = 10", 10),
     )
     for text, n_raw, n in cases:
         paper = _text_paper("p1", f"DOI: 10.5555/x.001 Results: {text}")
@@ -711,3 +715,175 @@ def test_stat_raws_reject_digit_grouping_continuations() -> None:
             paper, "c-g", p_raw="p < 0.051", p_value=0.051, n_raw=n_raw, n=n
         )
         assert not verify_claim_verbatim(paper, claim).verified
+
+
+# --- Step-11 adversarial pass-3 (span boundary, canonical edges) ---
+
+
+def test_carved_span_cannot_fabricate_token_boundary() -> None:
+    # protects=attestation integrity: boundaries are judged in the full text,
+    # so a span cut mid-token cannot attest a prefix raw ("p < 0.05" carved
+    # out of "p < 0.051", "n = 1" carved out of "n = 1,000").
+    text = "DOI: 10.5555/x.001 Results: n = 100, p < 0.051 overall."
+    paper = _text_paper("p1", text)
+    claim = _claim_for_text(
+        paper, "c-carve", p_raw="p < 0.05", p_value=0.05, n_raw="n = 100", n=100
+    )
+    start = text.index("p < 0.051")
+    carved = claim.model_copy(
+        update={
+            "evidence_span": EvidenceSpan(
+                section=SectionKind.RESULTS,
+                start_char=start,
+                end_char=start + len("p < 0.05"),
+                verbatim_text="p < 0.05",
+            )
+        }
+    )
+    res = verify_claim_verbatim(paper, carved)
+    assert not res.verified
+    assert VerificationFailureReason.P_VALUE_NOT_VERBATIM in res.failures
+
+    text = "DOI: 10.5555/x.001 Results: n = 1,000 enrolled, p < 0.051."
+    paper = _text_paper("p1", text)
+    claim = _claim_for_text(
+        paper, "c-carve-n", p_raw="p < 0.051", p_value=0.051, n_raw="n = 1", n=1
+    )
+    start = text.index("n = 1")
+    carved = claim.model_copy(
+        update={
+            "evidence_span": EvidenceSpan(
+                section=SectionKind.RESULTS,
+                start_char=start,
+                end_char=start + len("n = 1"),
+                verbatim_text="n = 1",
+            )
+        }
+    )
+    res = verify_claim_verbatim(paper, carved)
+    assert not res.verified
+    assert VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM in res.failures
+
+
+def test_raw_boundary_allows_trailing_prose_punctuation() -> None:
+    # protects=attestation recall: "p = 0.01" inside "p = 0.01, 95% CI ..." is
+    # a complete token and must attest; only digit continuations are blocked.
+    text = (
+        "DOI: 10.5555/x.001 Results: p = 0.01, 95% CI [0.2, 0.8]; "
+        "n = 40, 20 males."
+    )
+    paper = _text_paper("p1", text)
+    claim = _claim_for_text(
+        paper, "c-ci", p_raw="p = 0.01", p_value=0.01, n_raw="n = 40", n=40
+    )
+    claim = claim.model_copy(
+        update={
+            "statistics": claim.statistics.model_copy(
+                update={"p_operator": ComparisonOperator.EQ}
+            )
+        }
+    )
+    assert verify_claim_verbatim(paper, claim).verified
+
+
+def test_effect_size_raw_requires_metric_shape() -> None:
+    # protects=evidence_strength integrity: effect_size_raw must carry a real
+    # effect-size token, not any substring of the span ("0.05" lifted from the
+    # p-value earns the +0.15 weight only if it is an attested metric).
+    text = "DOI: 10.5555/x.001 Results: n = 100, p < 0.05 overall."
+    paper = _text_paper("p1", text)
+    claim = _claim_for_text(paper, "c-es-shape")
+    forged = claim.model_copy(
+        update={
+            "statistics": claim.statistics.model_copy(
+                update={"effect_size_raw": "0.05"}
+            )
+        }
+    )
+    res = verify_claim_verbatim(paper, forged)
+    assert not res.verified
+    assert VerificationFailureReason.EFFECT_SIZE_NOT_VERBATIM in res.failures
+
+    paper = _text_paper(
+        "p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.05, d = 0.50."
+    )
+    claim = _claim_for_text(paper, "c-es-ok", n_raw="n = 100", n=100)
+    legit = claim.model_copy(
+        update={
+            "statistics": claim.statistics.model_copy(
+                update={"effect_size_raw": "d = 0.50"}
+            )
+        }
+    )
+    assert verify_claim_verbatim(paper, legit).verified
+
+
+def test_from_dict_rejects_duplicate_ids() -> None:
+    # protects=store boundary: a payload listing one id twice must not load a
+    # silently deduplicated graph.
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051.")
+    claim = _claim_for_text(
+        paper, "c-dup", p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100
+    )
+    with pytest.raises(ValueError, match="Duplicate claim_id"):
+        ClaimGraph.from_dict(
+            {
+                "papers": [paper.model_dump(mode="json")],
+                "claims": [
+                    claim.model_dump(mode="json"),
+                    claim.model_dump(mode="json"),
+                ],
+                "edges": [],
+            }
+        )
+    with pytest.raises(ValueError, match="Duplicate paper_id"):
+        ClaimGraph.from_dict(
+            {
+                "papers": [
+                    paper.model_dump(mode="json"),
+                    paper.model_dump(mode="json"),
+                ],
+                "claims": [],
+                "edges": [],
+            }
+        )
+
+
+def test_from_dict_edge_ids_canonical_under_claim_reordering() -> None:
+    # protects=edge-id stability: edge-NNNN ids bind claim pairs in sorted
+    # claim_id order, so a payload that permutes the claims list cannot
+    # cross-wire edge ids between different claim pairs.
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051.")
+    directions = (
+        EffectDirection.DECREASES,
+        EffectDirection.DECREASES,
+        EffectDirection.INCREASES,
+    )
+    claims = [
+        _claim_for_text(
+            paper,
+            f"c-{i}",
+            direction=direction,
+            p_raw="p < 0.051",
+            p_value=0.051,
+            n_raw="n = 100",
+            n=100,
+        )
+        for i, direction in enumerate(directions, start=1)
+    ]
+    forward = {
+        "papers": [paper.model_dump(mode="json")],
+        "claims": [c.model_dump(mode="json") for c in claims],
+        "edges": [],
+    }
+    permuted = {
+        "papers": [paper.model_dump(mode="json")],
+        "claims": [c.model_dump(mode="json") for c in reversed(claims)],
+        "edges": [],
+    }
+    edges_forward = ClaimGraph.from_dict(forward).edges
+    edges_permuted = ClaimGraph.from_dict(permuted).edges
+    assert len(edges_forward) == 3
+    assert [e.model_dump(mode="json") for e in edges_forward] == [
+        e.model_dump(mode="json") for e in edges_permuted
+    ]

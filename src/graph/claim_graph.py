@@ -123,7 +123,8 @@ class ClaimGraph:
 
         edge_counter = 1
         for (norm_intervention, norm_outcome), group in sorted(groups.items()):
-            for claim_a, claim_b in combinations(group, 2):
+            ordered = sorted(group, key=lambda claim: claim.claim_id)
+            for claim_a, claim_b in combinations(ordered, 2):
                 cond_a = self.canonical_topic_key(
                     claim_a.claim_tuple.condition, "condition"
                 )
@@ -243,9 +244,13 @@ class ClaimGraph:
         graph = cls()
         for raw_paper in raw_papers:
             paper = Paper.model_validate(raw_paper, strict=False)
+            if paper.paper_id in graph._papers:
+                raise ValueError(f"Duplicate paper_id '{paper.paper_id}' in payload")
             graph._papers[paper.paper_id] = rederive_untrusted_doi_provenance(paper)
         for raw_claim in raw_claims:
             claim = ScientificClaim.model_validate(raw_claim, strict=False)
+            if claim.claim_id in graph._claims:
+                raise ValueError(f"Duplicate claim_id '{claim.claim_id}' in payload")
             graph._claims[claim.claim_id] = claim
         for claim in graph._claims.values():
             joined_paper = graph._papers.get(claim.paper_id)
@@ -263,19 +268,7 @@ class ClaimGraph:
 
         # Edges are derived data — recompute from the verified claims rather
         # than trusting the payload's relation/rationale fields.
-        for edge in graph.build_edges():
-            graph._edges[edge.edge_id] = edge
-        for edge in graph._edges.values():
-            if edge.source_claim_id not in graph._claims:
-                raise ValueError(
-                    f"Edge '{edge.edge_id}' references unknown "
-                    f"source_claim_id '{edge.source_claim_id}'"
-                )
-            if edge.target_claim_id not in graph._claims:
-                raise ValueError(
-                    f"Edge '{edge.edge_id}' references unknown "
-                    f"target_claim_id '{edge.target_claim_id}'"
-                )
+        graph.build_edges()
         return graph
 
     def edges_for_claim(self, claim_id: str) -> tuple[EvidenceEdge, ...]:
