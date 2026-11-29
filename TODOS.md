@@ -96,3 +96,12 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Effort estimate:** human S / CC S.
 - **Priority:** P3.
 - **Depends on / blocked by:** none.
+
+## TODO-11: Adversarial-pass deferred findings (Step 11, F5-F13)
+
+- **What:** (a) `record_event` call sites inside `_workspace_lock` raise post-commit → committed mutation reported as failure, retried ops hit inconsistent state; divergent from the dispatcher's never-propagate contract (workspace.py). (b) `AuthGate.enabled` is a writable attribute — post-bind swap voids the loopback invariant; make it a derived property (security.py). (c) First-DOI-token capture can adopt a cited/reference DOI as self-identity; prefer `DOI:`-labeled occurrence (corpus_loader.py). (d) Slow-drip request bodies pin handler threads — needs an overall request deadline, not per-read (server.py; relate to TODO-6). (e) `read_audit_log` corrupt-line failure maps to HTTP 400 not 500 (server.py; relates to TODO-5). (f) Export manifest `audit_chain_head` excludes the export event itself — verifier replaying live log sees mismatch; correct-by-construction but undocumented (workspace.py). (g) init_workspace check-then-create TOCTOU (workspace.py).
+- **Why:** Ship Step-11 adversarial findings F5-F13; MEDIUM/LOW, none blocking after F1-F4 fixes.
+- **Context:** src/scigraph/workspace.py, src/scigraph/server.py, src/scigraph/security.py, src/ingest/corpus_loader.py.
+- **Effort estimate:** human M / CC M.
+- **Priority:** P2.
+- **Depends on / blocked by:** none.

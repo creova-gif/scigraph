@@ -9,13 +9,13 @@ from ingest.extractor import extract_text_from_pdf_bytes
 from ingest.tabular import load_papers_from_csv, parse_pubmed_efetch_xml
 from scigraph.models import (
     DOI_PATTERN,
+    DOI_SEARCH_PATTERN,
     DoiProvenance,
     Paper,
     clean_doi_token,
     derive_doi_provenance,
 )
 
-_DOI_SEARCH_PATTERN = re.compile(r"10\.\d{4,9}/[-._;()/:A-Za-z0-9]+")
 _FALLBACK_STEM_SANITIZE = re.compile(r"[^-._;()/:A-Za-z0-9]")
 
 
@@ -75,7 +75,7 @@ def _load_paper_from_pdf(path: Path) -> Paper:
     pdf_bytes = path.read_bytes()
     full_text = extract_text_from_pdf_bytes(pdf_bytes)
 
-    doi_match = _DOI_SEARCH_PATTERN.search(full_text)
+    doi_match = DOI_SEARCH_PATTERN.search(full_text)
     doi = clean_doi_token(doi_match.group(0)) if doi_match is not None else ""
     if DOI_PATTERN.match(doi):
         doi_provenance = DoiProvenance.PARSED

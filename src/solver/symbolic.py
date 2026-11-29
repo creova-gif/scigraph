@@ -101,7 +101,7 @@ def check_claim_set_satisfiability(
             _normalize_entity(canon.canonicalize_text(ct.condition, "condition")),
             _normalize_entity(canon.canonicalize_text(ct.outcome, "outcome")),
         )
-        if not key[0] or not key[2]:
+        if not all(key):
             continue
         val = direction_to_symbolic_int(claim.claim_tuple.direction)
         if key not in assignments:
@@ -149,7 +149,12 @@ def detect_contradictions(graph: ClaimGraph) -> tuple[ContradictionPair, ...]:
             )
 
             unsat: tuple[str, ...]
-            if cond_a == cond_b:
+            same_condition = (
+                cond_a == cond_b
+                if cond_a and cond_b
+                else claim_a.claim_tuple.condition == claim_b.claim_tuple.condition
+            )
+            if same_condition:
                 if val_a != 0 and val_b != 0:
                     kind = ContradictionKind.DIRECT_DIRECTION_CONFLICT
                     discriminating = (

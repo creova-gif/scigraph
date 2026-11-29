@@ -13,16 +13,34 @@ from typing import get_args
 
 import pytest
 
+from graph.claim_graph import ClaimGraph
 from ingest.corpus_loader import load_papers_from_path
 from ingest.extractor import extract_claims_from_paper
-from ingest.verifier import verify_paper_claims
+from ingest.verifier import verify_claim_verbatim, verify_paper_claims
 from scigraph.cli import main
 from scigraph.diff import export_bibtex
 from scigraph.io_utils import atomic_write_text
-from scigraph.models import ComparisonOperator, DoiProvenance, Paper
+from scigraph.models import (
+    ClaimTuple,
+    ComparisonOperator,
+    ContradictionKind,
+    DoiProvenance,
+    EffectDirection,
+    EvidenceSpan,
+    Paper,
+    ScientificClaim,
+    SectionKind,
+    StatisticalEvidence,
+    VerificationFailureReason,
+    doi_is_verbatim,
+)
 from scigraph.server import _WORKSPACE_ACTIONS
 from scigraph.watch import ConsensusFlip
 from scigraph.workspace import WorkspaceAction, WorkspaceManager
+from solver.symbolic import (
+    check_claim_set_satisfiability,
+    detect_contradictions,
+)
 
 
 def _corpus_paper_dict(
@@ -310,8 +328,6 @@ def test_trust_connector_provenance_flag(tmp_path: Path) -> None:
 def test_doi_verbatim_requires_token_boundary() -> None:
     # protects=attestation primitive: a declared DOI must appear as a complete
     # token — prefix/suffix collisions do not attest.
-    from scigraph.models import doi_is_verbatim
-
     assert doi_is_verbatim("10.1234/abc", "See 10.1234/abc. Results...")
     assert not doi_is_verbatim("10.1234/a", "See 10.1234/abc.")
     assert not doi_is_verbatim("10.1234/bc", "See 10.1234/abc.")
@@ -503,3 +519,130 @@ def test_workspace_slug_rejects_uppercase(tmp_path: Path) -> None:
     manager = WorkspaceManager(tmp_path / "ws")
     with pytest.raises(ValueError):
         manager.init_workspace("Acme", "ws-a", "A")
+
+
+# --- Step-11 adversarial delta (F1-F4) regression tests ---
+
+
+def _text_paper(paper_id: str, text: str) -> Paper:
+    return Paper(
+        paper_id=paper_id,
+        doi="10.5555/x.001",
+        title="T",
+        authors=("A",),
+        publication_year=2024,
+        venue="J",
+        full_text=text,
+        sections=(),
+    )
+
+
+def _claim_for_text(
+    paper: Paper, claim_id: str, *, condition: str = "cond",
+    direction: EffectDirection = EffectDirection.DECREASES, p_raw: str = "p < 0.05",
+    p_value: float = 0.05, n_raw: str = "n = 10", n: int = 10,
+) -> ScientificClaim:
+    return ScientificClaim(
+        claim_id=claim_id,
+        paper_id=paper.paper_id,
+        doi=paper.doi,
+        claim_tuple=ClaimTuple(
+            intervention="drug",
+            condition=condition,
+            outcome="outcome",
+            direction=direction,
+        ),
+        statistics=StatisticalEvidence(
+            p_operator=ComparisonOperator.LT,
+            p_value=p_value,
+            p_value_raw=p_raw,
+            sample_size=n,
+            sample_size_raw=n_raw,
+        ),
+        evidence_span=EvidenceSpan(
+            section=SectionKind.RESULTS,
+            start_char=0,
+            end_char=len(paper.full_text),
+            verbatim_text=paper.full_text,
+        ),
+    )
+
+
+def test_stat_raws_reject_prefix_substring_attestation() -> None:
+    # protects=attestation integrity: a claimed raw that is a prefix of the
+    # real token must not verify ("p < 0.05" inside "p < 0.051").
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051 overall.")
+    bad_p = _claim_for_text(
+        paper, "c-p", p_raw="p < 0.05", p_value=0.05, n_raw="n = 100", n=100
+    )
+    res = verify_claim_verbatim(paper, bad_p)
+    assert not res.verified
+    assert VerificationFailureReason.P_VALUE_NOT_VERBATIM in res.failures
+
+    bad_n = _claim_for_text(
+        paper, "c-n", p_raw="p < 0.051", p_value=0.051, n_raw="n = 1", n=1
+    )
+    res = verify_claim_verbatim(paper, bad_n)
+    assert not res.verified
+    assert VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM in res.failures
+
+    good = _claim_for_text(
+        paper, "c-ok", p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100
+    )
+    assert verify_claim_verbatim(paper, good).verified
+
+
+def test_from_dict_reverifies_claims_against_joined_paper() -> None:
+    # protects=store boundary: a serialized graph may not self-assert claims
+    # whose statistics never appear in the parent paper's text.
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051 overall.")
+    claim = _claim_for_text(
+        paper, "c-forged", p_raw="p < 0.05", p_value=0.05, n_raw="n = 100", n=100
+    )
+    payload = {
+        "papers": [paper.model_dump(mode="json")],
+        "claims": [claim.model_dump(mode="json")],
+        "edges": [],
+    }
+    with pytest.raises(ValueError, match="failed verbatim re-verification"):
+        ClaimGraph.from_dict(payload)
+
+    honest = ClaimGraph()
+    honest.add_paper(paper)
+    honest.add_verified_claim(
+        paper,
+        _claim_for_text(paper, "c-ok", p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100),
+    )
+    assert len(ClaimGraph.from_dict(honest.to_dict()).claims) == 1
+
+
+def test_doi_attestation_requires_left_token_boundary() -> None:
+    # protects=attestation integrity: a DOI embedded in a longer token is not
+    # a verbatim occurrence ("pmid=9910.1234/x" must not attest "10.1234/x").
+    assert not doi_is_verbatim("10.1234/x", "pmid=9910.1234/x")
+    assert not doi_is_verbatim("10.1234/x", "v1.10.1234/x")
+    assert doi_is_verbatim("10.1234/x", "see DOI: 10.1234/x.")
+
+
+def test_empty_canonical_conditions_compare_raw_not_identical() -> None:
+    # protects=consensus integrity: two different raw conditions that both
+    # canonicalize to "" must not merge into one "identical condition" key.
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051 overall.")
+    claim_a = _claim_for_text(
+        paper, "c-a", condition="🧪",
+        p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100,
+    )
+    claim_b = _claim_for_text(
+        paper, "c-b", condition="🧫", direction=EffectDirection.INCREASES,
+        p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100,
+    )
+
+    satisfiable, unsat_core = check_claim_set_satisfiability((claim_a, claim_b))
+    assert satisfiable and unsat_core == ()
+
+    graph = ClaimGraph()
+    graph.add_paper(paper)
+    graph._claims[claim_a.claim_id] = claim_a
+    graph._claims[claim_b.claim_id] = claim_b
+    kinds = {c.kind for c in detect_contradictions(graph)}
+    assert ContradictionKind.DIRECT_DIRECTION_CONFLICT not in kinds

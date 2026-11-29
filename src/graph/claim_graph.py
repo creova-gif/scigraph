@@ -133,7 +133,13 @@ class ClaimGraph:
                 dir_a = claim_a.claim_tuple.direction
                 dir_b = claim_b.claim_tuple.direction
 
-                if cond_a == cond_b:
+                same_condition = (
+                    cond_a == cond_b
+                    if cond_a and cond_b
+                    else claim_a.claim_tuple.condition
+                    == claim_b.claim_tuple.condition
+                )
+                if same_condition:
                     if dir_a == dir_b:
                         relation = (
                             EdgeRelation.REPLICATES
@@ -246,9 +252,17 @@ class ClaimGraph:
             graph._edges[edge.edge_id] = edge
 
         for claim in graph._claims.values():
-            if claim.paper_id not in graph._papers:
+            joined_paper = graph._papers.get(claim.paper_id)
+            if joined_paper is None:
                 raise ValueError(
                     f"Claim '{claim.claim_id}' references unknown paper_id '{claim.paper_id}'"
+                )
+            result = verify_claim_verbatim(joined_paper, claim)
+            if not result.verified:
+                reasons = ", ".join(r.value for r in result.failures)
+                raise ValueError(
+                    f"Claim '{claim.claim_id}' failed verbatim re-verification "
+                    f"on load: {reasons}"
                 )
         for edge in graph._edges.values():
             if edge.source_claim_id not in graph._claims:

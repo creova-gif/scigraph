@@ -18,6 +18,19 @@ _P_TOKEN_PATTERN = re.compile(r"^p\s*(<=|>=|<|=)\s*(0?\.\d+)$")
 _N_TOKEN_PATTERN = re.compile(r"^[nN]\s*=\s*(\d+)$")
 
 
+def _raw_token_in_text(raw: str, text: str) -> bool:
+    """True iff ``raw`` occurs in ``text`` with no adjoining word or dot
+    characters, so a claimed raw cannot verify as a prefix substring of a
+    longer token (``p < 0.05`` inside ``p < 0.051``)."""
+    stripped = raw.strip()
+    if not stripped:
+        return False
+    return (
+        re.search(r"(?<![\w.])" + re.escape(stripped) + r"(?![\w.])", text)
+        is not None
+    )
+
+
 def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerificationResult:
     failures: list[VerificationFailureReason] = []
 
@@ -44,7 +57,7 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
             failures.append(VerificationFailureReason.SPAN_TEXT_MISMATCH)
 
     stats = claim.statistics
-    if stats.p_value_raw not in span.verbatim_text:
+    if not _raw_token_in_text(stats.p_value_raw, span.verbatim_text):
         failures.append(VerificationFailureReason.P_VALUE_NOT_VERBATIM)
     else:
         p_match = _P_TOKEN_PATTERN.match(stats.p_value_raw.strip())
@@ -57,7 +70,7 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
             if expected_op != stats.p_operator or abs(parsed_val - stats.p_value) > 1e-9:
                 failures.append(VerificationFailureReason.P_VALUE_NUMERIC_MISMATCH)
 
-    if stats.sample_size_raw not in span.verbatim_text:
+    if not _raw_token_in_text(stats.sample_size_raw, span.verbatim_text):
         failures.append(VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM)
     else:
         n_match = _N_TOKEN_PATTERN.match(stats.sample_size_raw.strip())

@@ -13,7 +13,9 @@ from pydantic import (
 
 DOI_PATTERN = re.compile(r"^10\.\d{4,9}/[-._;()/:A-Za-z0-9]+$")
 
-_DOI_SEARCH_PATTERN = re.compile(r"10\.\d{4,9}/[-._;()/:A-Za-z0-9]+")
+# Left-boundary guarded: a DOI embedded in a longer token (``9910.1234/x``,
+# ``v1.10.1234/x``) is not a verbatim occurrence.
+DOI_SEARCH_PATTERN = re.compile(r"(?<![\w.])10\.\d{4,9}/[-._;()/:A-Za-z0-9]+")
 # Trailing prose punctuation never counts as part of an attested DOI —
 # "doi: 10.x/y." at sentence end still attests 10.x/y.
 _DOI_TRAILING_PROSE = ".,;:)]}"
@@ -36,7 +38,7 @@ def doi_is_verbatim(doi: str, text: str) -> bool:
         return False
     return any(
         match.group(0).rstrip(_DOI_TRAILING_PROSE) == doi
-        for match in _DOI_SEARCH_PATTERN.finditer(text)
+        for match in DOI_SEARCH_PATTERN.finditer(text)
     )
 
 
