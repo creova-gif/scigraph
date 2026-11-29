@@ -887,3 +887,181 @@ def test_from_dict_edge_ids_canonical_under_claim_reordering() -> None:
     assert [e.model_dump(mode="json") for e in edges_forward] == [
         e.model_dump(mode="json") for e in edges_permuted
     ]
+
+
+# --- Step-11 adversarial pass-4 (spaced continuations, replay guards) ---
+
+
+def test_stat_raws_reject_whitespace_bridged_continuations() -> None:
+    # protects=attestation integrity: a boundary may not be fabricated by a
+    # whitespace bridge ("n = 10" inside "n = 10, 000" / "n = 10 %")
+    # ( French-style "10 %" / NBSP) / "n = 100 ± 5" / "n = 10 - 15").
+    n_cases = (
+        "n = 10, 000 enrolled, p < 0.051.",
+        "n = 10 % of screened, p < 0.051.",
+        "n = 10\u00a0% of screened, p < 0.051.",
+        "n = 10\u2007% of screened, p < 0.051.",
+        "n = 10 / 15 responded, p < 0.051.",
+        "n = 10 - 15 per arm, p < 0.051.",
+        "n = 10 , 500 enrolled, p < 0.051.",
+        "n = 10 ‰ attrition, p < 0.051.",
+        "n = 10\u00a0000 enrolled, p < 0.051.",
+    )
+    for text in n_cases:
+        paper = _text_paper("p1", f"DOI: 10.5555/x.001 Results: {text}")
+        claim = _claim_for_text(
+            paper, "c-ws", p_raw="p < 0.051", p_value=0.051, n_raw="n = 10", n=10
+        )
+        assert not verify_claim_verbatim(paper, claim).verified, text
+
+    paper = _text_paper(
+        "p1", "DOI: 10.5555/x.001 Results: n = 100 ± 5 enrolled, p < 0.051."
+    )
+    claim = _claim_for_text(
+        paper, "c-pm", p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100
+    )
+    assert not verify_claim_verbatim(paper, claim).verified
+
+    paper = _text_paper(
+        "p1", "DOI: 10.5555/x.001 Results: n = 40, p = 0.05 - 0.09 window."
+    )
+    claim = _claim_for_text(
+        paper, "c-range", p_raw="p = 0.05", p_value=0.05, n_raw="n = 40", n=40
+    )
+    claim = claim.model_copy(
+        update={
+            "statistics": claim.statistics.model_copy(
+                update={"p_operator": ComparisonOperator.EQ}
+            )
+        }
+    )
+    assert not verify_claim_verbatim(paper, claim).verified
+
+
+def test_effect_size_raw_requires_metric_separator() -> None:
+    # protects=evidence_strength integrity: bare "<word> <digit>" or a
+    # number-unit substring must not attest as an effect size — the +0.15
+    # weight needs a real metric token (label = number, label <signed
+    # number>, or number-fold/x).
+    rejects = ("week 12", "arm 2", "table 1", "section 5", "95%", "patients 100")
+    for effect_raw in rejects:
+        paper = _text_paper(
+            "p1",
+            f"DOI: 10.5555/x.001 Results: n = 100, p < 0.05, {effect_raw} noted.",
+        )
+        claim = _claim_for_text(paper, "c-es", n_raw="n = 100", n=100)
+        forged = claim.model_copy(
+            update={
+                "statistics": claim.statistics.model_copy(
+                    update={"effect_size_raw": effect_raw}
+                )
+            }
+        )
+        res = verify_claim_verbatim(paper, forged)
+        assert not res.verified, effect_raw
+        assert VerificationFailureReason.EFFECT_SIZE_NOT_VERBATIM in res.failures
+
+    accepts = (
+        "d = 0.50",
+        "or = 1.5",
+        "delta = -12%",
+        "beta -0.3",
+        "smd: 0.4",
+        "mean diff -1.4 mmol/L",
+        "fade = 0.028%/cycle",
+        "1.8-fold",
+        "1.8x",
+    )
+    for effect_raw in accepts:
+        paper = _text_paper(
+            "p1",
+            f"DOI: 10.5555/x.001 Results: n = 100, p < 0.05; {effect_raw} reported.",
+        )
+        claim = _claim_for_text(paper, "c-es-ok", n_raw="n = 100", n=100)
+        legit = claim.model_copy(
+            update={
+                "statistics": claim.statistics.model_copy(
+                    update={"effect_size_raw": effect_raw}
+                )
+            }
+        )
+        assert verify_claim_verbatim(paper, legit).verified, effect_raw
+
+
+def test_from_dict_rejects_replayed_papers() -> None:
+    # protects=store boundary: replaying one source as N papers (shared DOI
+    # or identical text) mints fake cross-paper REPLICATES edges, the
+    # highest-trust edge relation.
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051.")
+    twin = paper.model_copy(update={"paper_id": "p2"})
+    with pytest.raises(ValueError, match="shared by papers"):
+        ClaimGraph.from_dict(
+            {
+                "papers": [
+                    paper.model_dump(mode="json"),
+                    twin.model_dump(mode="json"),
+                ],
+                "claims": [],
+                "edges": [],
+            }
+        )
+
+    rekeyed = paper.model_copy(
+        update={"paper_id": "p2", "doi": "10.5555/x.002", "full_text": "  " + paper.full_text + " "}
+    )
+    with pytest.raises(ValueError, match="identical full text"):
+        ClaimGraph.from_dict(
+            {
+                "papers": [
+                    paper.model_dump(mode="json"),
+                    rekeyed.model_dump(mode="json"),
+                ],
+                "claims": [],
+                "edges": [],
+            }
+        )
+
+    # Repeated same-content claims on one paper are legitimate (the
+    # extractor's ordinal ids cover repeated statements) — they only mint
+    # same-paper SUPPORTS edges, so they must still load.
+    claim_a = _claim_for_text(
+        paper, "c-a", p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100
+    )
+    claim_b = claim_a.model_copy(update={"claim_id": "c-b"})
+    loaded = ClaimGraph.from_dict(
+        {
+            "papers": [paper.model_dump(mode="json")],
+            "claims": [
+                claim_a.model_dump(mode="json"),
+                claim_b.model_dump(mode="json"),
+            ],
+            "edges": [],
+        }
+    )
+    assert len(loaded.claims) == 2
+
+
+def test_add_verified_claim_rejects_cross_paper_id_collision() -> None:
+    # protects=claim admission: reusing a claim_id owned by a different
+    # claim must raise instead of silently overwriting (parity with
+    # from_dict's duplicate-id rejection). Idempotent re-adds still pass.
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051.")
+    graph = ClaimGraph()
+    graph.add_paper(paper)
+    claim = _claim_for_text(
+        paper, "c-1", p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100
+    )
+    graph.add_verified_claim(paper, claim)
+    graph.add_verified_claim(paper, claim)
+
+    other = claim.model_copy(
+        update={
+            "claim_tuple": claim.claim_tuple.model_copy(
+                update={"direction": EffectDirection.INCREASES}
+            )
+        }
+    )
+    with pytest.raises(ValueError, match="already held by a different claim"):
+        graph.add_verified_claim(paper, other)
+    with pytest.raises(ValueError, match="already held by a different claim"):
+        graph.replace_paper_claims(paper, [other])

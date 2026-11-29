@@ -60,6 +60,11 @@ class ClaimGraph:
             raise ValueError(
                 f"Claim {claim.claim_id} failed verbatim verification: {reasons}"
             )
+        existing = self._claims.get(claim.claim_id)
+        if existing is not None and existing != claim:
+            raise ValueError(
+                f"Claim id '{claim.claim_id}' is already held by a different claim"
+            )
         self._papers[paper.paper_id] = paper
         self._claims[claim.claim_id] = claim
         return result
@@ -79,6 +84,13 @@ class ClaimGraph:
                     f"Claim {claim.claim_id} failed verbatim verification: {reasons}"
                 )
             results.append(result)
+
+        for claim in claims:
+            existing = self._claims.get(claim.claim_id)
+            if existing is not None and existing != claim:
+                raise ValueError(
+                    f"Claim id '{claim.claim_id}' is already held by a different claim"
+                )
 
         stale_ids = [
             claim_id
@@ -242,10 +254,31 @@ class ClaimGraph:
             )
 
         graph = cls()
+        # Reject replayed source material: two papers sharing a real DOI or
+        # identical normalized text would mint REPLICATES edges between
+        # "independent" papers that are really one source.
+        seen_dois: dict[str, str] = {}
+        seen_texts: dict[str, str] = {}
         for raw_paper in raw_papers:
             paper = Paper.model_validate(raw_paper, strict=False)
             if paper.paper_id in graph._papers:
                 raise ValueError(f"Duplicate paper_id '{paper.paper_id}' in payload")
+            if not paper.doi.startswith("10.0000/"):
+                prior = seen_dois.get(paper.doi)
+                if prior is not None:
+                    raise ValueError(
+                        f"DOI '{paper.doi}' shared by papers '{prior}' and "
+                        f"'{paper.paper_id}' in payload"
+                    )
+                seen_dois[paper.doi] = paper.paper_id
+            text_key = " ".join(paper.full_text.split())
+            prior_text = seen_texts.get(text_key)
+            if prior_text is not None:
+                raise ValueError(
+                    f"Papers '{prior_text}' and '{paper.paper_id}' carry "
+                    f"identical full text in payload"
+                )
+            seen_texts[text_key] = paper.paper_id
             graph._papers[paper.paper_id] = rederive_untrusted_doi_provenance(paper)
         for raw_claim in raw_claims:
             claim = ScientificClaim.model_validate(raw_claim, strict=False)

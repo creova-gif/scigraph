@@ -17,21 +17,31 @@ from scigraph.models import (
 _P_TOKEN_PATTERN = re.compile(r"^p\s*(<=|>=|<|=)\s*(0?\.\d+)$")
 _N_TOKEN_PATTERN = re.compile(r"^[nN]\s*=\s*(\d{1,12})$")
 # An effect-size raw must look like a metric token (``d = 0.50``,
-# ``fade = 0.028%/cycle``, ``mean diff -1.4 mmol/L``, ``1.8-fold``), not any
-# substring of the span — ``0.05`` lifted from the p-value or ``n = 100``
+# ``fade = 0.028%/cycle``, ``mean diff -1.4 mmol/L``, ``1.8-fold``): a
+# non-n/p label joined to a number by ``=``/``:`` or by whitespace plus an
+# explicit sign, or a bare number with a fold/x marker. Bare ``<word>
+# <number>`` substrings (``week 12``, ``table 1``, ``95%`` carved from a CI)
 # must not attest.
 _EFFECT_TOKEN_PATTERN = re.compile(
-    r"(?:\b(?![np]\b)[a-z][\w.%/-]*\s*=?\s*[+-]?\d"
-    r"|\d(?:\.\d+)?\s*-?\s*(?:fold\b|x\b|%|/))",
+    r"(?:\b(?![np]\b)[a-z][\w.%/-]*\s*[=:]\s*[+\-±]?\d"
+    r"|\b(?![np]\b)[a-z][\w.%/-]*\s+[+\-±]\d"
+    r"|\b\d(?:\.\d+)?\s*-?\s*(?:fold|x)\b)",
     re.IGNORECASE,
 )
 
-# A claimed raw must end at a real token boundary: no word character right
-# after it, no punctuation chain that runs into a digit (``n = 1`` inside
-# ``n = 1,000`` / ``n = 1'000`` / ``n = 10-15`` / ``n = 10/15`` / ``n = 10±5``),
-# no space-separated digit group (``n = 10`` inside ``n = 10 000``) and no
-# trailing percent sign (``n = 10`` inside ``n = 10%``).
-_RAW_RIGHT_BOUNDARY = r"(?!\w|[^\w\s]*\d|\s+\d{3,}\b|%)"
+# A claimed raw must end at a real token boundary. Blocked continuations:
+# a word character right after the raw; a punctuation chain into a digit
+# (``n = 1`` inside ``n = 1,000`` / ``n = 1'000`` / ``n = 10-15`` /
+# ``n = 10/15`` / ``n = 10±5``); whitespace-and/or-comma into a >=3-digit
+# group (``n = 10 000``, ``n = 10, 000``, ``n = 10 , 500``); a spaced or
+# glued range/ratio/plus-minus marker into any digit (``n = 10 - 15``,
+# ``n = 10 / 15``, ``n = 100 ± 5``); and percent/per-mille signs with
+# optional interposed spacing (``n = 10%``, ``n = 10 %``, ``n = 10‰``).
+# Comma+space into 1-2 digits stays allowed (``n = 40, 20 males``;
+# ``p = 0.01, 95% CI``).
+_RAW_RIGHT_BOUNDARY = (
+    r"(?!\w|[^\w\s]*\d|[\s,]*\d{3,}\b|\s*[-–—/±×]\s*\d|[^\w]*[%‰‱±])"
+)
 
 
 def _raw_token_in_span(
