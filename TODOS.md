@@ -41,6 +41,7 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Why:** Residual after the proxy-env bypass fix (ProxyHandler({}) now disables env proxies); documented TOCTOU in ADR-004/005. Bounded: connectors hardcode arxiv/europepmc; webhook URLs are operator-supplied.
 - **Context:** Ship-pass-1 findings (adversarial F2, red-team alerts.py:108, batched-security net_guard:47). Fix = connect to the validated IP (pinned resolver / URL rewrite with Host+SNI preserved) or a resolver-pinning opener.
 - **Effort estimate:** human M / CC M.
+- **Pass-2 residuals also deferred here:** (h) `same_condition` predicate duplicated with byte-exact raw fallback — casefold/strip it and share one predicate; `propose_falsifiable_experiments` uses bare `_normalize_entity` and disagrees with `detect_contradictions` (symbolic.py:221). (i) `load_claims_and_edges` is a permanently unverified projection — keep internal-only or re-verify lazily (store.py:166). (j) `from_dict` re-verification is O(claims × full_text) — cache per-paper DOI attestation and cap span sizes (claim_graph.py:254). (k) `doi_is_verbatim` is case-sensitive while real DOIs are not — canonical-case records vs lowercase text demote to RECORD_DECLARED (models.py). (l) empty-canonical claims are skipped in satisfiability but still compared in detect_contradictions — kind/UNSAT asymmetry (symbolic.py:104 vs 152).
 - **Priority:** P2.
 - **Depends on / blocked by:** none.
 
@@ -59,6 +60,7 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Why:** With token auth now required beyond loopback, exposure is reduced but any authenticated client can still pin the server.
 - **Context:** Ship-pass-1 red-team finding (server.py:564). Related: per-read 30s socket timeout allows slow-drip thread pinning; keep-alive 413 path doesn't drain the declared body (misaligned pipelined parse).
 - **Effort estimate:** human M / CC M.
+- **Pass-2 residuals also deferred here:** (h) `same_condition` predicate duplicated with byte-exact raw fallback — casefold/strip it and share one predicate; `propose_falsifiable_experiments` uses bare `_normalize_entity` and disagrees with `detect_contradictions` (symbolic.py:221). (i) `load_claims_and_edges` is a permanently unverified projection — keep internal-only or re-verify lazily (store.py:166). (j) `from_dict` re-verification is O(claims × full_text) — cache per-paper DOI attestation and cap span sizes (claim_graph.py:254). (k) `doi_is_verbatim` is case-sensitive while real DOIs are not — canonical-case records vs lowercase text demote to RECORD_DECLARED (models.py). (l) empty-canonical claims are skipped in satisfiability but still compared in detect_contradictions — kind/UNSAT asymmetry (symbolic.py:104 vs 152).
 - **Priority:** P2.
 - **Depends on / blocked by:** none.
 
@@ -103,5 +105,6 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Why:** Ship Step-11 adversarial findings F5-F13; MEDIUM/LOW, none blocking after F1-F4 fixes.
 - **Context:** src/scigraph/workspace.py, src/scigraph/server.py, src/scigraph/security.py, src/ingest/corpus_loader.py.
 - **Effort estimate:** human M / CC M.
+- **Pass-2 residuals also deferred here:** (h) `same_condition` predicate duplicated with byte-exact raw fallback — casefold/strip it and share one predicate; `propose_falsifiable_experiments` uses bare `_normalize_entity` and disagrees with `detect_contradictions` (symbolic.py:221). (i) `load_claims_and_edges` is a permanently unverified projection — keep internal-only or re-verify lazily (store.py:166). (j) `from_dict` re-verification is O(claims × full_text) — cache per-paper DOI attestation and cap span sizes (claim_graph.py:254). (k) `doi_is_verbatim` is case-sensitive while real DOIs are not — canonical-case records vs lowercase text demote to RECORD_DECLARED (models.py). (l) empty-canonical claims are skipped in satisfiability but still compared in detect_contradictions — kind/UNSAT asymmetry (symbolic.py:104 vs 152).
 - **Priority:** P2.
 - **Depends on / blocked by:** none.

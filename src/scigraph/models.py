@@ -116,6 +116,7 @@ class VerificationFailureReason(StrEnum):
     P_VALUE_NUMERIC_MISMATCH = "p_value_numeric_mismatch"
     SAMPLE_SIZE_NOT_VERBATIM = "sample_size_not_verbatim"
     SAMPLE_SIZE_NUMERIC_MISMATCH = "sample_size_numeric_mismatch"
+    EFFECT_SIZE_NOT_VERBATIM = "effect_size_not_verbatim"
 
 
 class ContradictionKind(StrEnum):

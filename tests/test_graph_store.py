@@ -38,7 +38,8 @@ def _make_paper_and_claim(
     sample_size: int = 120,
 ) -> tuple[Paper, ScientificClaim]:
     statement = (
-        f"Under {condition}, {intervention} affects {outcome} ({p_value_raw}, {sample_size_raw})."
+        f"Under {condition}, {intervention} affects {outcome} "
+        f"({p_value_raw}, {sample_size_raw}, d = 0.52)."
     )
     full_text = f"DOI: {doi}\nResults: {statement}"
     start_char = full_text.index(statement)
@@ -291,17 +292,13 @@ def test_claim_graph_from_dict_rejects_orphan_claims_and_dangling_edges() -> Non
     with pytest.raises(ValueError, match="unknown paper_id 'paper-missing'"):
         ClaimGraph.from_dict(orphan_payload)
 
-    # Dangling edge: source_claim_id missing from claims
-    dangling_source_payload = json.loads(json.dumps(base_payload))
-    dangling_source_payload["edges"][0]["source_claim_id"] = "claim-missing-src"
-    with pytest.raises(ValueError, match="unknown source_claim_id 'claim-missing-src'"):
-        ClaimGraph.from_dict(dangling_source_payload)
-
-    # Dangling edge: target_claim_id missing from claims
-    dangling_target_payload = json.loads(json.dumps(base_payload))
-    dangling_target_payload["edges"][0]["target_claim_id"] = "claim-missing-tgt"
-    with pytest.raises(ValueError, match="unknown target_claim_id 'claim-missing-tgt'"):
-        ClaimGraph.from_dict(dangling_target_payload)
+    # Payload edges are ignored wholesale — edges are recomputed from the
+    # verified claims, so dangling or forged references can never load.
+    forged_edges_payload = json.loads(json.dumps(base_payload))
+    forged_edges_payload["edges"][0]["source_claim_id"] = "claim-missing-src"
+    forged_edges_payload["edges"][0]["target_claim_id"] = "claim-missing-tgt"
+    reloaded = ClaimGraph.from_dict(forged_edges_payload)
+    assert {e.edge_id for e in reloaded.edges} == {e.edge_id for e in graph.edges}
 
 
 def test_sqlite_store_wal_and_busy_timeout(tmp_path: Path) -> None:

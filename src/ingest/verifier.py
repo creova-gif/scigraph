@@ -15,7 +15,7 @@ from scigraph.models import (
 )
 
 _P_TOKEN_PATTERN = re.compile(r"^p\s*(<=|>=|<|=)\s*(0?\.\d+)$")
-_N_TOKEN_PATTERN = re.compile(r"^[nN]\s*=\s*(\d+)$")
+_N_TOKEN_PATTERN = re.compile(r"^[nN]\s*=\s*(\d{1,12})$")
 
 
 def _raw_token_in_text(raw: str, text: str) -> bool:
@@ -26,7 +26,10 @@ def _raw_token_in_text(raw: str, text: str) -> bool:
     if not stripped:
         return False
     return (
-        re.search(r"(?<![\w.])" + re.escape(stripped) + r"(?![\w.])", text)
+        re.search(
+            r"(?<![\w.])" + re.escape(stripped) + r"(?![\w]|[.,;:\-–—]?\s*\d)",
+            text,
+        )
         is not None
     )
 
@@ -76,6 +79,11 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
         n_match = _N_TOKEN_PATTERN.match(stats.sample_size_raw.strip())
         if n_match is None or int(n_match.group(1)) != stats.sample_size:
             failures.append(VerificationFailureReason.SAMPLE_SIZE_NUMERIC_MISMATCH)
+
+    if stats.effect_size_raw is not None and not _raw_token_in_text(
+        stats.effect_size_raw, span.verbatim_text
+    ):
+        failures.append(VerificationFailureReason.EFFECT_SIZE_NOT_VERBATIM)
 
     return ClaimVerificationResult(
         claim_id=claim.claim_id,

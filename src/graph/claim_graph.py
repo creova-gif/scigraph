@@ -247,10 +247,6 @@ class ClaimGraph:
         for raw_claim in raw_claims:
             claim = ScientificClaim.model_validate(raw_claim, strict=False)
             graph._claims[claim.claim_id] = claim
-        for raw_edge in raw_edges:
-            edge = EvidenceEdge.model_validate(raw_edge, strict=False)
-            graph._edges[edge.edge_id] = edge
-
         for claim in graph._claims.values():
             joined_paper = graph._papers.get(claim.paper_id)
             if joined_paper is None:
@@ -264,6 +260,11 @@ class ClaimGraph:
                     f"Claim '{claim.claim_id}' failed verbatim re-verification "
                     f"on load: {reasons}"
                 )
+
+        # Edges are derived data — recompute from the verified claims rather
+        # than trusting the payload's relation/rationale fields.
+        for edge in graph.build_edges():
+            graph._edges[edge.edge_id] = edge
         for edge in graph._edges.values():
             if edge.source_claim_id not in graph._claims:
                 raise ValueError(

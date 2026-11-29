@@ -50,7 +50,7 @@ def _build_500_claim_fixture() -> tuple[
         )
         quote = (
             f"Treatment with drug-{pair_idx} under {condition} "
-            f"{direction.value} biomarker-{pair_idx} (n = 40, p = 0.01)."
+            f"{direction.value} biomarker-{pair_idx} (n = 40, p = 0.01, d = 0.50)."
         )
         full_text = f"Title: Paper {idx}\nDOI: {doi}\nResults: {quote}"
         start_char = full_text.index(quote)

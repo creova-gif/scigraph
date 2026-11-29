@@ -41,8 +41,10 @@ def _make_paper_and_claim(
     sample_size: int,
     effect_size_raw: str | None = "d = 0.50",
 ) -> tuple[Paper, ScientificClaim]:
+    effect_clause = f", {effect_size_raw}" if effect_size_raw else ""
     statement = (
-        f"Under {condition}, {intervention} affects {outcome} ({p_value_raw}, {sample_size_raw})."
+        f"Under {condition}, {intervention} affects {outcome} "
+        f"({p_value_raw}, {sample_size_raw}{effect_clause})."
     )
     full_text = f"DOI: {doi}\nResults: {statement}"
     start_char = full_text.index(statement)

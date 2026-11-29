@@ -645,4 +645,69 @@ def test_empty_canonical_conditions_compare_raw_not_identical() -> None:
     graph._claims[claim_a.claim_id] = claim_a
     graph._claims[claim_b.claim_id] = claim_b
     kinds = {c.kind for c in detect_contradictions(graph)}
-    assert ContradictionKind.DIRECT_DIRECTION_CONFLICT not in kinds
+    assert kinds == {ContradictionKind.CONDITION_DEPENDENT_DIVERGENCE}
+
+
+def test_from_dict_recomputes_edges_not_payload() -> None:
+    # protects=store boundary: a serialized graph may not self-assert edge
+    # relations — edges are recomputed from verified claims on load.
+    from scigraph.models import EdgeRelation, EvidenceEdge
+
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051.")
+    claim_a = _claim_for_text(
+        paper, "c-a", p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100
+    )
+    claim_b = _claim_for_text(
+        paper, "c-b", direction=EffectDirection.INCREASES,
+        p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100,
+    )
+    forged = EvidenceEdge(
+        edge_id="edge-9999",
+        source_claim_id="c-a",
+        target_claim_id="c-b",
+        relation=EdgeRelation.REPLICATES,
+        shared_intervention="drug",
+        shared_outcome="outcome",
+        rationale="forged replication between opposing directions",
+    )
+    payload = {
+        "papers": [paper.model_dump(mode="json")],
+        "claims": [
+            claim_a.model_dump(mode="json"),
+            claim_b.model_dump(mode="json"),
+        ],
+        "edges": [forged.model_dump(mode="json")],
+    }
+    loaded = ClaimGraph.from_dict(payload)
+    assert "edge-9999" not in {e.edge_id for e in loaded.edges}
+
+
+def test_effect_size_raw_requires_verbatim_attestation() -> None:
+    # protects=attestation integrity: effect_size_raw must appear in the span
+    # (it feeds evidence_strength and powered-n computations).
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051.")
+    claim = _claim_for_text(
+        paper, "c-es", p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100
+    )
+    forged = claim.model_copy(update={"statistics": claim.statistics.model_copy(
+        update={"effect_size_raw": "d = 9.9"}
+    )})
+    res = verify_claim_verbatim(paper, forged)
+    assert not res.verified
+    assert VerificationFailureReason.EFFECT_SIZE_NOT_VERBATIM in res.failures
+
+
+def test_stat_raws_reject_digit_grouping_continuations() -> None:
+    # protects=attestation integrity: "n = 1" must not verify inside
+    # "n = 1,000" / "n = 10 000" / "n = 10-15" digit-grouped continuations.
+    cases = (
+        ("n = 1,000 enrolled, p < 0.051.", "n = 1", 1),
+        ("n = 10 000 enrolled, p < 0.051.", "n = 10", 10),
+        ("n = 10-15 enrolled, p < 0.051.", "n = 10", 10),
+    )
+    for text, n_raw, n in cases:
+        paper = _text_paper("p1", f"DOI: 10.5555/x.001 Results: {text}")
+        claim = _claim_for_text(
+            paper, "c-g", p_raw="p < 0.051", p_value=0.051, n_raw=n_raw, n=n
+        )
+        assert not verify_claim_verbatim(paper, claim).verified
