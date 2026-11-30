@@ -2991,6 +2991,57 @@ def test_boundary_multiplier_magnitudes() -> None:
         ), (text, effect)
 
 
+def test_boundary_glued_midword_numword_fail() -> None:
+    # Midwords that head quantity phrases stay decomposable when the glued
+    # remainder ends in a numword: ``afew`` = a+few, never a real word.
+    for cont in (
+        "to afew", "of afew", "or afew", "and afew", "in afew",
+        "per afew", "vs afew", "x afew", "to acouple", "to adozen",
+        "to ascore", "to ahundred", "to ahandful", "to alot",
+        "to ahalf", "to aquarter", "to aone", "to aten",
+        "to amillion", "to alakh", "to anotherfew", "to thefew",
+        "to thedozen", "to morefew", "to justfew", "to onlyfew",
+        "to evenfew", "to fullfew", "to merefew", "to allfew",
+        "to allthedozen", "to moreafew", "to at least afew",
+        "to afew more", "to afew 15",
+    ):
+        text = f"n = 10 {cont}, p < 0.051."
+        paper = _text_paper("p", text)
+        res = verify_claim_verbatim(
+            paper, _claim_for_text(paper, "c", p_raw="p < 0.051", p_value=0.051)
+        )
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM in res.failures
+        ), f"{text} should fail: glued midword+numword quantity phrase"
+
+
+def test_boundary_loose_midword_real_words_attest() -> None:
+    # Real words whose tail happens to end in a numword still free the raw
+    # (strict midwords) or never decompose (loose midwords need a numword
+    # AT the boundary: ``allow``=al+low has no numword split, ``thesis`` has
+    # no numword at all).
+    for cont in (
+        "to someone", "to anyone", "to everyone", "to noone",
+        "to often", "to atone", "to alone", "to stone", "to ozone",
+        "to outscore", "to underscore", "to overscore",
+        "to allow", "to allot", "to thesis", "to theme", "to then",
+        "to them", "to they", "to there", "to their", "to theory",
+        "to orange", "to android", "to anderson", "to person",
+        "to notion", "to likewise", "to otherwise", "to justice",
+        "to evening", "to merely", "to fully", "to mostly",
+        "to thanks", "to otherworld", "to asymptote", "to abalone",
+        "to asinine", "to oratorio",
+    ):
+        text = f"n = 10 {cont}, p < 0.051."
+        paper = _text_paper("p", text)
+        res = verify_claim_verbatim(
+            paper, _claim_for_text(paper, "c", p_raw="p < 0.051", p_value=0.051)
+        )
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM not in res.failures
+        ), f"{text} should attest: real word, not a glued quantity phrase"
+
+
 def test_boundary_glued_compound_heads() -> None:
     # protects=fail-closed: compound heads tolerate glued spelling —
     # ``downto15``/``giveortake15``/``tothepowerof15`` assert the same

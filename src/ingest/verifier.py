@@ -137,27 +137,38 @@ _BRIDGE_NO_EQ = _BRIDGE.replace("=", "")
 # ``or no more than 15``, ``in excess of 15``, ``on the order of 15``,
 # ``a total of 15``, ``well over 15``, ``an estimated 15`` all read as
 # the same rescaled value their numeral states.
+# Loose midwords head quantity phrases whose glued remainder can end in a
+# numword (``afew``/``acouple``/``ahundred``/``thescore``/``anotherfew`` —
+# never real words); strict midwords need a digit inside the glued run so
+# real words (``some``+``one``, ``of``+``ten``, ``under``+``score``,
+# ``at``+``one``) still free the raw.
+_MIDWORD_LOOSE = (
+    r"(?:a|an|the|another|more|most|just|only|even|full|mere|all|"
+    r"least|many|much|other|as|such|than|or|and|per|not|like|up|down)"
+    r"(?=\d|[^\w]|[^\d\W]*\d|[^\d\W]*" + _NUMWORD + r")"
+)
 _MIDWORD = (
-    r"(?i:a|an|the|some|just|only|even|maybe|possibly|probably|"
-    r"about|around|roughly|nearly|almost|estimated|full|mere|"
-    r"to|or|and|up|down|over|under|of|at|by|in|on|all|out|"
-    r"close|least|most|total|couple|excess|north|order|well|"
+    r"(?i:(?:some|maybe|possibly|probably|about|around|roughly|"
+    r"nearly|almost|estimated|"
+    r"to|over|under|of|at|by|in|on|out|"
+    r"close|total|couple|excess|north|order|well|"
     r"minimum|maximum|beyond|above|below|past|short|good|cool|"
     r"solid|odd|"
-    r"much|little|large|small|high|low|far|early|late|"
-    r"further|another|additional|extra|other|combined|"
+    r"little|large|small|high|low|far|early|late|"
+    r"further|additional|extra|combined|"
     r"perhaps|rather|else|practically|virtually|barely|"
     r"alternatively|alternately|"
     r"south|east|west|upward|downward|pushing|nearing|"
     r"approaching|ballpark|toward|towards|including|"
-    r"but|shy|like|such|say|outside|near|nearer|beneath|except|"
+    r"but|shy|say|outside|near|nearer|beneath|except|"
     r"save|together|overall|comprising|something|anything|"
     r"somewhere|anywhere|subtotal|"
-    r"exceeding|no|as|not|more|less|fewer|better|worse|higher|"
-    r"lower|many|give|take|than|upwards|downwards|thereabouts|"
+    r"exceeding|no|less|fewer|better|worse|higher|"
+    r"lower|give|take|upwards|downwards|thereabouts|"
     r"from|between|for|inside|everywhere|exactly|precisely|"
     r"plus|minus|approx|approximately|circa|est|ca|cir)"
     r"(?=\d|[^\w]|[^\d\W]*\d)"
+    r"|" + _MIDWORD_LOOSE + r")"
 )
 _MID = r"(?:" + _BRIDGE + _MIDWORD + r")*"
 _MIDP = r"(?:" + _BRIDGE + _MIDWORD + r")+"
