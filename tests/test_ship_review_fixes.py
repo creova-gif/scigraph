@@ -2532,7 +2532,9 @@ def test_boundary_glued_word_heads_attest() -> None:
     # protects=recall: word-char continuations after a head candidate mean
     # the head is a word prefix (``often``=``of``+``ten``, ``pastor``=
     # ``past``+``or``) — letter continuations free the raw, digit
-    # continuations (``x15``=``x``+``15``) keep blocking.
+    # continuations (``x15``=``x``+``15``) keep blocking. ``amongst``/
+    # ``inside`` are not prefix accidents — quantity-scoping prepositions
+    # like ``within``/``among``, they block (pass-21).
     for text in (
         "DOI: 10.5555/x.001 n = 10 often suffices, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 into two arms, p < 0.051.",
@@ -2540,8 +2542,6 @@ def test_boundary_glued_word_heads_attest() -> None:
         "DOI: 10.5555/x.001 n = 10, pastor 15, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 moreover, 15, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 xor 15, p < 0.051.",
-        "DOI: 10.5555/x.001 n = 10 amongst 15, p < 0.051.",
-        "DOI: 10.5555/x.001 n = 10 inside 15, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 Andrew enrolled, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 etcetera 15, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 organ donors, p < 0.051.",
@@ -2896,3 +2896,182 @@ def test_doi_dot_family_glue() -> None:
     ):
         assert not doi_is_verbatim("10.1234/x", text), text
     assert doi_is_verbatim("10.1234/x", "x⁗10.1234/x")
+
+
+def test_boundary_terminal_rescale_targets() -> None:
+    # protects=fail-closed: rescale heads take ``the``/``as much``/``thrice``
+    # targets too — ``twice the rate``/``half the patients``/``thrice that``
+    # assert a quantity the numeral alone never stated.
+    for text in (
+        "n = 10, twice the rate, p < 0.051.",
+        "n = 10, twice the size, p < 0.051.",
+        "n = 10, half the patients, p < 0.051.",
+        "n = 10, half the cohort, p < 0.051.",
+        "n = 10, double the dose, p < 0.051.",
+        "n = 10, triple the dose, p < 0.051.",
+        "n = 10, twice as much, p < 0.051.",
+        "n = 10, half as much, p < 0.051.",
+        "n = 10, thrice that, p < 0.051.",
+    ):
+        _boundary_fail(text, "terminal-rescale")
+
+
+def test_boundary_approximator_inflections() -> None:
+    # protects=fail-closed: the pass-20 approximator stems take their
+    # inflections — ``says``/``comprises``/``saved``/``except for``/
+    # ``nearest``/``likes``/``shyly`` all assert quantities.
+    for text in (
+        "n = 10 says 15, p < 0.051.",
+        "n = 10 saying 15, p < 0.051.",
+        "n = 10 comprised 15, p < 0.051.",
+        "n = 10 comprises 15, p < 0.051.",
+        "n = 10 saved 15, p < 0.051.",
+        "n = 10 saving 15, p < 0.051.",
+        "n = 10 savings 15, p < 0.051.",
+        "n = 10 excepted 15, p < 0.051.",
+        "n = 10 excepting 15, p < 0.051.",
+        "n = 10 except for 15, p < 0.051.",
+        "n = 10 nears 15, p < 0.051.",
+        "n = 10 neared 15, p < 0.051.",
+        "n = 10 nearest 15, p < 0.051.",
+        "n = 10 likes 15, p < 0.051.",
+        "n = 10 liked 15, p < 0.051.",
+        "n = 10 shyly 15, p < 0.051.",
+        "n = 10 shying 15, p < 0.051.",
+        "n = 10 everywhere 15, p < 0.051.",
+        "n = 10 exactly 15, p < 0.051.",
+        "n = 10 precisely 15, p < 0.051.",
+        "n = 10 amongst 15, p < 0.051.",
+        "n = 10 inside 15, p < 0.051.",
+    ):
+        _boundary_fail(text, "approx-inflections")
+
+
+def test_boundary_range_idioms() -> None:
+    # protects=fail-closed: ``between``/``range``/``ranging`` idioms assert
+    # bounded quantities — ``between 15 and 20`` claims a range the numeral
+    # ``15`` alone did not state.
+    for text in (
+        "n = 10, between 15 and 20, p < 0.051.",
+        "n = 10, ranging between 15 and 20, p < 0.051.",
+        "n = 10, ranging from 15 to 20, p < 0.051.",
+        "n = 10, range 15 to 20, p < 0.051.",
+        "n = 10, ranging 15-20, p < 0.051.",
+        "n = 10, anywhere between 15 and 20, p < 0.051.",
+    ):
+        _boundary_fail(text, "range-idioms")
+
+
+def test_boundary_multiplier_magnitudes() -> None:
+    # protects=fail-closed: ``Nx`` multipliers assert magnitudes — an
+    # unclaimed ``2x``/``15x`` blocks; claimed ``10-fold``/``15x`` effect
+    # raws are exempt like ``1.8-fold``.
+    for text in (
+        "n = 10, 2x increase, p < 0.051.",
+        "n = 10, 15x, placebo 1x, p < 0.051.",
+        "n = 10, 10-fold increase, p < 0.051.",
+    ):
+        _boundary_fail(text, "multiplier-magnitude")
+    for effect in ("10-fold", "15x", "2x"):
+        text = f"n = 10, {effect} increase, p < 0.051."
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        ).model_copy(
+            update={
+                "statistics": _claim_for_text(
+                    paper, "c1", p_raw="p < 0.051", p_value=0.051
+                ).statistics.model_copy(update={"effect_size_raw": effect})
+            }
+        )
+        res = verify_claim_verbatim(paper, claim)
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            not in res.failures
+        ), (text, effect)
+
+
+def test_boundary_glued_compound_heads() -> None:
+    # protects=fail-closed: compound heads tolerate glued spelling —
+    # ``downto15``/``giveortake15``/``tothepowerof15`` assert the same
+    # quantity their spaced forms do.
+    for text in (
+        "n = 10 downto15, p < 0.051.",
+        "n = 10 downto 15, p < 0.051.",
+        "n = 10 equalto15, p < 0.051.",
+        "n = 10 raisedto15, p < 0.051.",
+        "n = 10 andup15, p < 0.051.",
+        "n = 10 orupto15, p < 0.051.",
+        "n = 10 atleast15, p < 0.051.",
+        "n = 10 atmost15, p < 0.051.",
+        "n = 10 giveortake15, p < 0.051.",
+        "n = 10 tothepowerof15, p < 0.051.",
+        "n = 10 butnot15, p < 0.051.",
+        "n = 10 alltold15, p < 0.051.",
+        "n = 10 comparedto15, p < 0.051.",
+        "n = 10 amountto15, p < 0.051.",
+        "n = 10 outof15, p < 0.051.",
+        "n = 10 toafew15, p < 0.051.",
+        "n = 10 toahundred15, p < 0.051.",
+        "n = 10 up 15, p < 0.051.",
+        "n = 10 down 15, p < 0.051.",
+        "n = 10 up to 15, p < 0.051.",
+    ):
+        _boundary_fail(text, "glued-compound")
+
+
+def test_boundary_midword_lookahead_real_words() -> None:
+    # protects=pinned legits: midwords keep their digit-run lookahead — a
+    # midword glued to a letter tail (``some``+``one``, ``of``+``ten``,
+    # ``under``+``score``, ``at``+``one``) is a real word and frees the
+    # raw; the same pieces glue into markers only when a digit lives in
+    # the run (``of``+``more``+``15``, ``in``+``to``+``15``).
+    for text in (
+        "DOI: 10.5555/x.001 n = 10 to someone, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to often, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to underscore, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to atone, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to noone, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to outscore, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to outgross, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 or often, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 by someone, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 compared to someone, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 downtown, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 up to par, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        res = verify_claim_verbatim(paper, claim)
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            not in res.failures
+        ), text
+    for text in (
+        "n = 10 ofmore15, p < 0.051.",
+        "n = 10 toatleast15, p < 0.051.",
+        "n = 10 into15, p < 0.051.",
+        "n = 10 often15, p < 0.051.",
+        "n = 10 toscore15, p < 0.051.",
+        "n = 10 toatone15, p < 0.051.",
+        "n = 10 tothe15, p < 0.051.",
+        "n = 10 andup15, p < 0.051.",
+    ):
+        _boundary_fail(text, "midword-digit-run")
+
+
+def test_doi_supplemental_dot_glue() -> None:
+    # protects=DOI attestation: the U+2E06-2E08/U+2E16/U+2E2C-2E30 dotted
+    # punctuation family glues like ``⋮`` — none is a boundary.
+    for text in (
+        "x⸆10.1234/x",
+        "x⸇10.1234/x",
+        "x⸈10.1234/x",
+        "x⸖10.1234/x",
+        "x⸬10.1234/x",
+        "x⸭10.1234/x",
+        "x⸰10.1234/x",
+    ):
+        assert not doi_is_verbatim("10.1234/x", text), text

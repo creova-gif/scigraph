@@ -31,7 +31,7 @@ _N_TOKEN_PATTERN = re.compile(r"^[nN]\s*=\s*(\d{1,12})$")
 _EFFECT_TOKEN_PATTERN = re.compile(
     r"(?:\b(?![np]\b)[a-z][\w.%/-]*\s*[=:]\s*[+\-±−]?\d"
     r"|\b(?![np]\b)[a-z][\w.%/-]*\s+[+\-±−]\d"
-    r"|\b\d(?:\.\d+)?\s*-?\s*(?:fold|x)\b)",
+    r"|\b\d+(?:\.\d+)?\s*-?\s*(?:fold|x)\b)",
     re.IGNORECASE,
 )
 
@@ -118,7 +118,7 @@ _NUMWORD = (
     r"dozen|score|gross|few|several|couple|handful|lot|half|quarter|"
     r"thereabouts)\b"
 )
-_NUM = r"(?:\d|" + _NUMWORD + r")"
+_NUM = r"(?:\d|" + _NUMWORD + r"|" + _NUMWORD[:-2] + r"\d)"
 # Marker->digit bridge: whitespace, connectors, comparison and
 # grouping glyphs — ``n = 10 to =15``/``or >= 5``/``to "15"``/
 # ``to (15)`` all continue the raw.
@@ -155,7 +155,9 @@ _MIDWORD = (
     r"somewhere|anywhere|subtotal|"
     r"exceeding|no|as|not|more|less|fewer|better|worse|higher|"
     r"lower|many|give|take|than|upwards|downwards|thereabouts|"
-    r"from|plus|minus|approx|approximately|circa|est|ca|cir)"
+    r"from|between|for|inside|everywhere|exactly|precisely|"
+    r"plus|minus|approx|approximately|circa|est|ca|cir)"
+    r"(?=\d|[^\w]|[^\d\W]*\d)"
 )
 _MID = r"(?:" + _BRIDGE + _MIDWORD + r")*"
 _MIDP = r"(?:" + _BRIDGE + _MIDWORD + r")+"
@@ -168,29 +170,34 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + r"and[\s\u2010-\u2015/-]+or|or[\s\u2010-\u2015/-]+and|"
     + r"plus(?:[\s\u2010-\u2015/-]+(?:or|and|minus))?|"
     + r"minus(?:[\s\u2010-\u2015/-]+(?:or|and|plus))?|"
-    + r"give[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+take|through|thru|"
-    + r"until|till|til|upto|up[\s\u2010-\u2015-]+to|"
-    + r"down[\s\u2010-\u2015-]+to|equal[\s\u2010-\u2015-]+to|"
-    + r"raised[\s\u2010-\u2015-]+to|"
-    + r"to[\s\u2010-\u2015-]+the[\s\u2010-\u2015-]+power[\s\u2010-\u2015-]+of|"
-    + r"and[\s\u2010-\u2015-]+up|or[\s\u2010-\u2015-]+up[\s\u2010-\u2015-]+to|"
-    + r"at[\s\u2010-\u2015-]+least|at[\s\u2010-\u2015-]+most|"
+    + r"give[\s\u2010-\u2015-]*or[\s\u2010-\u2015-]*take|through|thru|"
+    + r"until|till|til|upto|up[\s\u2010-\u2015-]*to|"
+    + r"down[\s\u2010-\u2015-]*to|equal[\s\u2010-\u2015-]*to|"
+    + r"raised[\s\u2010-\u2015-]*to|"
+    + r"to[\s\u2010-\u2015-]*the[\s\u2010-\u2015-]*power[\s\u2010-\u2015-]*of|"
+    + r"and[\s\u2010-\u2015-]*up|or[\s\u2010-\u2015-]*up[\s\u2010-\u2015-]*to|"
+    + r"at[\s\u2010-\u2015-]*least|at[\s\u2010-\u2015-]*most|"
     + r"minimum|maximum|approx(?:imate(?:ly)?)?|about|around|"
     + r"roughly|nearly|circa|cir\b\.?|ca\b\.?|c\b\.?|est\b\.?|almost|"
+    + r"up|down|"
     + r"close|estimates?\b|estimated|upwards?|downwards?|well|exceeding|"
-    + r"no[\s\u2010-\u2015-]+(?:more|less|fewer)[\s\u2010-\u2015-]+than|"
+    + r"no[\s\u2010-\u2015-]*(?:more|less|fewer)[\s\u2010-\u2015-]*than|"
     + r"not|as|north(?:wards?)?|south(?:wards?)?|by|"
-    + r"on[\s\u2010-\u2015-]+the[\s\u2010-\u2015-]+order[\s\u2010-\u2015-]+of|"
+    + r"on[\s\u2010-\u2015-]*the[\s\u2010-\u2015-]*order[\s\u2010-\u2015-]*of|"
     + r"min\b\.?|max\b\.?|past|beyond|above|below|short|"
     + r"approaching|nearing|pushing|ballpark|"
     + r"perhaps|alternativ(?:ely|ately)|practically|virtually|"
     + r"barely|another|additional|further|"
     + r"towards?|against|"
-    + r"compared[\s\u2010-\u2015-]+to|relative[\s\u2010-\u2015-]+to|"
-    + r"as[\s\u2010-\u2015-]+opposed[\s\u2010-\u2015-]+to|"
-    + r"but[\s\u2010-\u2015-]+not|shy|something|anything|such|say|"
-    + r"like|outside|comprising|near|nearer|beneath|except|save|"
-    + r"somewhere|anywhere|subtotal|all[\s\u2010-\u2015-]+told|"
+    + r"compared[\s\u2010-\u2015-]*to|relative[\s\u2010-\u2015-]*to|"
+    + r"as[\s\u2010-\u2015-]*opposed[\s\u2010-\u2015-]*to|"
+    + r"but[\s\u2010-\u2015-]*not|shy(?:ly|ing|es|ed)?|"
+    + r"something|anything|such|say(?:s|ings?)?|"
+    + r"lik(?:e|es|ed|ing)|outside(?:rs?)?|inside(?:rs?)?|"
+    + r"compris(?:e|es|ed|ing)|near(?:s|ed|er|est)?|beneath|"
+    + r"except(?:s|ed|ing)?|sav(?:e|es|ed|ings?)|"
+    + r"somewhere|anywhere|everywhere|between|rang(?:e|es|ing)|"
+    + r"exactly|precis(?:e|ely)|all[\s\u2010-\u2015-]*told|"
     + r"twice|thrice|doubl(?:e|ed|es|ing)|tripl(?:e|ed|es|ing)|"
     + r"some|just|only|even|maybe|possibly|probably|full|mere|"
     + r"gross|grand|times|"
@@ -199,15 +206,17 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     # ``total``/``amount to``/``equal``-family heads take digit-only
     # targets — ``total 15``/``equals 15`` block but ``total score``/
     # ``equal parts``/``amount due`` prose attests.
-    + r"|[^\w]+(?i:subtotals?|totals?|total(?:ed|led|ing|ling)|"
-    + r"amount(?:s|ed|ing)?[\s\u2010-\u2015-]+to|"
-    + r"equals?|equal(?:ed|led|ing|ling))(?=\d|[^\w]|[^\d\W]*\d)"
+    + r"|[^\w]+(?i:subtotals?|subtotal(?:ed|led|ing|ling)|"
+    + r"totals?|total(?:ed|led|ing|ling)|"
+    + r"amount(?:s|ed|ing)?[\s\u2010-\u2015-]*to|"
+    + r"equals?|equal(?:ed|led|ing|ling)|equali[sz](?:ed|ing)|"
+    + r"equat(?:e|es|ed|ing))(?=\d|[^\w]|[^\d\W]*\d)"
     + _MID + _BRIDGE + r"\d"
     # ``half|twice|double|triple`` rescales with a terminal idiom —
     # ``half as many``/``twice as many``/``double that`` assert a
     # rescaled value without naming a numeral.
-    + r"|[^\w]+(?i:half|twice|double|triple)"
-    + r"[\s\u2010-\u2015-]+(?:as[\s\u2010-\u2015-]+many|that)\b"
+    + r"|[^\w]+(?i:half|twice|thrice|double|triple)"
+    + r"[\s\u2010-\u2015-]+(?:as[\s\u2010-\u2015-]+(?:many|much)|that|the)\b"
     # Article heads — ``a``/``an``/``the`` — are only markers when an
     # idiom word separates them from the numeral (``a total of 15``,
     # ``an estimated 15``, ``the full 15``) or when the target is a
@@ -227,12 +236,13 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     # screened)``/``(per 100 screened)``/``(in 15 screened)`` are
     # annotations. ``down to``/``equal to`` keep the inclusive
     # introducer — they assert a different number even in parens.
-    + r"|[^\w(){}\[\]]+(?i:of|out[\s\u2010-\u2015-]+of|per|in|from|"
-    + r"among|within)(?=\d|[^\w]|[^\d\W]*\d)"
+    + r"|[^\w(){}\[\]]+(?i:of|out[\s\u2010-\u2015-]*of|per|in|from|"
+    + r"among(?:st)?|within)(?=\d|[^\w]|[^\d\W]*\d)"
     + _MID + _BRIDGE + _NUM
     + r"|[\s\u2010-\u2015\u2212\-:\"'()\[\]{}]+(?i:and|et)(?=\d|[^\w]|[^\d\W]*\d)"
     + _MID + _BRIDGE + _NUM
     + r"|[^\w]+(?i:folds?|\d+(?:\.\d+)?[\s\u2010-\u2015-]*folds?|"
+    + r"\d+(?:\.\d+)?[\s\u2010-\u2015-]*x\b|"
     + r"(?:two|three|four|five|six|seven|eight|nine|ten|eleven|"
     + r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|"
     + r"eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|"
@@ -267,7 +277,7 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     # distributions`` attesting; ``or more``/``and fewer`` live in
     # the anchored comparative arm instead.
     + r"|[^\w]+(?i:thereabouts|"
-    + r"give[\s\u2010-\u2015-]+or[\s\u2010-\u2015-]+take|"
+    + r"give[\s\u2010-\u2015-]*or[\s\u2010-\u2015-]*take|"
     + r"and[\s\u2010-\u2015-]+change|and[\s\u2010-\u2015-]+counting|"
     + r"and[\s\u2010-\u2015-]+then[\s\u2010-\u2015-]+some|"
     + r"and[\s\u2010-\u2015-]+(?:rising|growing|climbing)|"

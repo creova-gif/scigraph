@@ -50,7 +50,7 @@ def is_boundary_invisible(ch: str) -> bool:
 # ``x‿n`` / ``x…n`` render as glued compounds). NFKC folds the
 # compatibility forms; the literal set covers the rest.
 _GLUE_EXTRA = frozenset(
-    "‐‑‒–—―−․‥…⋮⋯⋰⋱︙⁖⁘⁙⁚⁛⁜⁝⁞⸪⸫"
+    "‐‑‒–—―−․‥…⋮⋯⋰⋱︙⁖⁘⁙⁚⁛⁜⁝⁞⸪⸫⸬⸭⸰⸆⸇⸈⸖"
     "֊᐀᠆‗⸗⸺⸻⹀゠﹘➖⁃⹝⹃⸚"
     "··‧∙⋅・᛫⸱⸳⸼⸽⸓⹊"
     "~∼⁓〜〰"
