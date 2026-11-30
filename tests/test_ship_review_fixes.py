@@ -2719,3 +2719,180 @@ def test_doi_supplemental_punct_glue() -> None:
         "a\u2e03 10.1234/x",
     ):
         assert doi_is_verbatim("10.1234/x", text), text
+
+
+def test_claimed_exemption_rejects_marker_headed_segs() -> None:
+    # protects=attestation integrity: the claimed-adjacent-stat
+    # exemption only covers digit-leading segs (real effect raws like
+    # ``1.8-fold``); a letter-leading seg is a marker-headed poison
+    # continuation — claiming ``or -5``/``to -5`` as the effect raw must
+    # not launder ``n = 10 or -5`` into attesting ``n = 10``.
+    for text, effect in (
+        ("DOI: 10.5555/x.001 p < 0.051 and n = 10 or -5", "or -5"),
+        ("DOI: 10.5555/x.001 p < 0.051 and n = 10 to -5", "to -5"),
+        ("DOI: 10.5555/x.001 p < 0.051 and n = 10 and -5", "and -5"),
+        ("DOI: 10.5555/x.001 p < 0.051 and n = 10 or +5", "or +5"),
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+        claim = claim.model_copy(
+            update={
+                "statistics": claim.statistics.model_copy(
+                    update={"effect_size_raw": effect}
+                )
+            }
+        )
+        res = verify_claim_verbatim(paper, claim)
+        assert not res.verified, f"{effect!r} laundered: {text!r}"
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM in res.failures
+        )
+
+
+def test_claimed_exemption_requires_effect_shaped_raw() -> None:
+    # protects=attestation integrity: raws that cannot be claimed stats
+    # (``"5"``/``"0"`` fail the effect-token shape) never exempt —
+    # ``n = 105`` claiming ``"5"`` still fails the digit-glue boundary.
+    for text, effect in (
+        ("DOI: 10.5555/x.001 n = 105, p < 0.051.", "5"),
+        ("DOI: 10.5555/x.001 n = 10,000, p < 0.051.", "0"),
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+        claim = claim.model_copy(
+            update={
+                "statistics": claim.statistics.model_copy(
+                    update={"effect_size_raw": effect}
+                )
+            }
+        )
+        res = verify_claim_verbatim(paper, claim)
+        assert not res.verified, f"{effect!r} exempted glue: {text!r}"
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM in res.failures
+        )
+    # whitespace-padded claimed raws still exempt — normalization strips
+    paper = _text_paper(
+        "p1", "DOI: 10.5555/x.001 n = 100, p < 0.05; 1.5-fold reported."
+    )
+    claim = _claim_for_text(
+        paper, "c-es", p_raw="p < 0.05", p_value=0.05, n_raw="n = 100", n=100
+    )
+    claim = claim.model_copy(
+        update={
+            "statistics": claim.statistics.model_copy(
+                update={"effect_size_raw": "1.5-fold "}
+            )
+        }
+    )
+    assert verify_claim_verbatim(paper, claim).verified
+
+
+def test_boundary_glued_midword_digit_compounds() -> None:
+    # protects=attestation integrity: a glued head+midword(+digit)
+    # compound asserts the same stat the spaced idiom does —
+    # ``ofmore15`` reads ``of more 15``. All-letter compounds stay
+    # prose (``often``/``ofafew``).
+    for text in (
+        "n = 10 ofmore15, p < 0.051.",
+        "n = 10 tomore15, p < 0.051.",
+        "n = 10 toatleast15, p < 0.051.",
+        "n = 10 andup15, p < 0.051.",
+        "n = 10 tothe15, p < 0.051.",
+        "n = 10 into15, p < 0.051.",
+        "n = 10 anywhere from 15, p < 0.051.",
+        "n = 10 or from 15, p < 0.051.",
+    ):
+        _boundary_fail(text, "glued-midword-compound")
+
+
+def test_boundary_approximator_and_totaling_vocab() -> None:
+    # protects=attestation integrity: approximator/comparison vocab —
+    # ``but not``, ``somewhere``, ``anywhere``, ``shy``, ``something``,
+    # ``such``, ``say``, ``like``, ``outside``, ``comprising``,
+    # ``subtotal``, ``all told``, ``near``/``nearer``/``beneath``/
+    # ``except``/``save`` and totaling inflections assert a value
+    # different from the raw.
+    for text in (
+        "n = 10 up to but not including 15, p < 0.051.",
+        "n = 10 but not 15, p < 0.051.",
+        "n = 10 somewhere around 15, p < 0.051.",
+        "n = 10 just shy of 15, p < 0.051.",
+        "n = 10 something like 15, p < 0.051.",
+        "n = 10 such as 15, p < 0.051.",
+        "n = 10 say 15, p < 0.051.",
+        "n = 10 like 15, p < 0.051.",
+        "n = 10 outside of 15, p < 0.051.",
+        "n = 10 comprising 15, p < 0.051.",
+        "n = 10 subtotal 15, p < 0.051.",
+        "n = 10 all told 15, p < 0.051.",
+        "n = 10 near 15, p < 0.051.",
+        "n = 10 nearer 15, p < 0.051.",
+        "n = 10 beneath 15, p < 0.051.",
+        "n = 10 except 15, p < 0.051.",
+        "n = 10 save 15, p < 0.051.",
+        "n = 10, equaled 15, p < 0.051.",
+        "n = 10, equalled 15, p < 0.051.",
+        "n = 10, totaled 15, p < 0.051.",
+        "n = 10, totalled 15, p < 0.051.",
+        "n = 10, doubles 15, p < 0.051.",
+        "n = 10, doubling 15, p < 0.051.",
+        "n = 10, triples 15, p < 0.051.",
+        "n = 10, tripling 15, p < 0.051.",
+        "n = 10, half as many enrolled, p < 0.051.",
+        "n = 10, twice as many enrolled, p < 0.051.",
+        "n = 10, double that, p < 0.051.",
+        "n = 10, half that, p < 0.051.",
+    ):
+        _boundary_fail(text, "approximator-vocab")
+
+
+def test_boundary_total_family_digit_only_targets() -> None:
+    # protects=pinned legits: ``total``/``equals``/``amount to`` heads
+    # take digit-only targets — ``total score``/``equal parts``/
+    # ``amount due`` prose attests while ``total 15`` still blocks.
+    for text in (
+        "DOI: 10.5555/x.001 n = 10, scores on all items, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, total score 45 at baseline, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, but the 15 patients, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, overall the 15 patients, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, equal parts mixture, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10, the amount due was 15, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        res = verify_claim_verbatim(paper, claim)
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            not in res.failures
+        ), text
+    for text in (
+        "n = 10, total 15 enrolled, p < 0.051.",
+        "n = 10, equals 15, p < 0.051.",
+        "n = 10, amounting to 15, p < 0.051.",
+        "n = 10 scores, p < 0.051.",
+        "n = 10, scores of sites, p < 0.051.",
+    ):
+        _boundary_fail(text, "total-digit-target")
+
+
+def test_doi_dot_family_glue() -> None:
+    # protects=DOI attestation: the U+2056-205E/2E2A-2E2B dot family and
+    # dotted dashes (U+2E13, U+2E4A) glue like ``⋮``/``-``; U+2057 is a
+    # prime (apostrophe-class prose) and attests.
+    for text in (
+        "x⁖10.1234/x",
+        "x⁘10.1234/x",
+        "x⁝10.1234/x",
+        "x⁞10.1234/x",
+        "x⸪10.1234/x",
+        "x⸫10.1234/x",
+        "x⸓10.1234/x",
+        "x⹊10.1234/x",
+        "doi: 10.1234/x⁝y",
+        "doi: 10.1234/x⁞y",
+    ):
+        assert not doi_is_verbatim("10.1234/x", text), text
+    assert doi_is_verbatim("10.1234/x", "x⁗10.1234/x")

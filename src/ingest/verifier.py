@@ -46,7 +46,8 @@ _EFFECT_TOKEN_PATTERN = re.compile(
 # ``n = 10 .. 5``, ``n = 10 ÷ 2``, ``n = 10 ± 5``) — brackets and the
 # list separators ``,``/``;`` excluded so parenthesized and listed
 # annotations still attest (``n = 10 (3 replicates)``,
-# ``p = 0.05 (±0.01 SE)``, ``p < 0.05; 1.8-fold``); a case-insensitive
+# ``p = 0.05 (±0.01 SE)``; ``p < 0.05; 1.8-fold`` attests only when the
+# fold is itself claimed — see the exemption below); a case-insensitive
 # word-marker range/comparison — unambiguous range markers tolerate any
 # non-word introducer and a punct/space bridge (``n = 10 to 15``,
 # ``n = 10 to,15``, ``n = 10 vs:15``, ``n = 10; vs 15``, ``n = 10, or 15``)
@@ -149,9 +150,12 @@ _MIDWORD = (
     r"alternatively|alternately|"
     r"south|east|west|upward|downward|pushing|nearing|"
     r"approaching|ballpark|toward|towards|including|"
+    r"but|shy|like|such|say|outside|near|nearer|beneath|except|"
+    r"save|together|overall|comprising|something|anything|"
+    r"somewhere|anywhere|subtotal|"
     r"exceeding|no|as|not|more|less|fewer|better|worse|higher|"
     r"lower|many|give|take|than|upwards|downwards|thereabouts|"
-    r"plus|minus|approx|approximately|circa|est|ca|cir)\b"
+    r"from|plus|minus|approx|approximately|circa|est|ca|cir)"
 )
 _MID = r"(?:" + _BRIDGE + _MIDWORD + r")*"
 _MIDP = r"(?:" + _BRIDGE + _MIDWORD + r")+"
@@ -184,13 +188,26 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + r"towards?|against|"
     + r"compared[\s\u2010-\u2015-]+to|relative[\s\u2010-\u2015-]+to|"
     + r"as[\s\u2010-\u2015-]+opposed[\s\u2010-\u2015-]+to|"
-    + r"twice|thrice|doubled?|tripled?|scores|totals?|"
-    + r"total(?:ing|ling)|amount(?:s|ed|ing)?[\s\u2010-\u2015-]+to|"
-    + r"equals?|equal(?:ing|ling)|"
+    + r"but[\s\u2010-\u2015-]+not|shy|something|anything|such|say|"
+    + r"like|outside|comprising|near|nearer|beneath|except|save|"
+    + r"somewhere|anywhere|subtotal|all[\s\u2010-\u2015-]+told|"
+    + r"twice|thrice|doubl(?:e|ed|es|ing)|tripl(?:e|ed|es|ing)|"
     + r"some|just|only|even|maybe|possibly|probably|full|mere|"
     + r"gross|grand|times|"
-    + r"more|less|fewer|better|worse|higher|lower|half|quarter))(?![^\d\W])"
+    + r"more|less|fewer|better|worse|higher|lower|half|quarter))(?=\d|[^\w]|[^\d\W]*\d)"
     + _MID + _BRIDGE + _NUM
+    # ``total``/``amount to``/``equal``-family heads take digit-only
+    # targets — ``total 15``/``equals 15`` block but ``total score``/
+    # ``equal parts``/``amount due`` prose attests.
+    + r"|[^\w]+(?i:subtotals?|totals?|total(?:ed|led|ing|ling)|"
+    + r"amount(?:s|ed|ing)?[\s\u2010-\u2015-]+to|"
+    + r"equals?|equal(?:ed|led|ing|ling))(?=\d|[^\w]|[^\d\W]*\d)"
+    + _MID + _BRIDGE + r"\d"
+    # ``half|twice|double|triple`` rescales with a terminal idiom —
+    # ``half as many``/``twice as many``/``double that`` assert a
+    # rescaled value without naming a numeral.
+    + r"|[^\w]+(?i:half|twice|double|triple)"
+    + r"[\s\u2010-\u2015-]+(?:as[\s\u2010-\u2015-]+many|that)\b"
     # Article heads — ``a``/``an``/``the`` — are only markers when an
     # idiom word separates them from the numeral (``a total of 15``,
     # ``an estimated 15``, ``the full 15``) or when the target is a
@@ -203,16 +220,17 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + r"lot|handful|several|gross|lakh|crore|half|quarter)\b)"
     # ``or`` gets an ``=``-free bridge so ``or = 1.5`` (odds-ratio
     # prose) still attests while ``to =15`` blocks.
-    + r"|[^\w]+(?:or|Or|oR)(?![^\d\W])" + _MID_NO_EQ + _BRIDGE_NO_EQ + _NUM
+    + r"|[^\w]+(?:or|Or|oR)(?=\d|[^\w]|[^\d\W]*\d)" + _MID_NO_EQ + _BRIDGE_NO_EQ + _NUM
     # ``of``/``out of``/``per``/``in``/``from``/``among``/``within``
     # get a bracket-excluding introducer: ``n = 10 of 15`` is a
     # fraction idiom but ``n = 10 (of 15 screened)``/``(out of 15
     # screened)``/``(per 100 screened)``/``(in 15 screened)`` are
     # annotations. ``down to``/``equal to`` keep the inclusive
     # introducer — they assert a different number even in parens.
-    + r"|[^\w(){}\[\]]+(?i:of|out[\s\u2010-\u2015-]+of|per|in|from|among|within)(?![^\d\W])"
+    + r"|[^\w(){}\[\]]+(?i:of|out[\s\u2010-\u2015-]+of|per|in|from|"
+    + r"among|within)(?=\d|[^\w]|[^\d\W]*\d)"
     + _MID + _BRIDGE + _NUM
-    + r"|[\s\u2010-\u2015\u2212\-:\"'()\[\]{}]+(?i:and|et)(?![^\d\W])"
+    + r"|[\s\u2010-\u2015\u2212\-:\"'()\[\]{}]+(?i:and|et)(?=\d|[^\w]|[^\d\W]*\d)"
     + _MID + _BRIDGE + _NUM
     + r"|[^\w]+(?i:folds?|\d+(?:\.\d+)?[\s\u2010-\u2015-]*folds?|"
     + r"(?:two|three|four|five|six|seven|eight|nine|ten|eleven|"
@@ -226,7 +244,9 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + r"parts?[\s\u2010-\u2015-]+per[\s\u2010-\u2015-]+"
     + r"(?:thousand|million|billion|trillion)|pct|pp[mtb]|"
     + r"thousands?|millions?|billions?|trillions?|hundreds?|lakhs?|"
-    + r"crores?|dozens?|scores|squared|cubed|doubled|tripled|quadrupled|"
+    + r"crores?|dozens?|"
+    + r"scores(?=[\s\u2010-\u2015-]+of\b|[^\w\s]|$)|"
+    + r"squared|cubed|doubled|tripled|quadrupled|"
     + r"halved)\b"
     + r"|[^\w]+(?:(?:or|Or|oR|&|\u204a|\+|et|times)[\s,;\u2010-\u2015-]+"
     + _MID + _BRIDGE
@@ -484,7 +504,11 @@ def _raw_token_in_span(
             if cont is None:
                 return True
             seg = re.sub(r"^[^\w]+", "", cont.group(0).lstrip())
-            if seg in claimed:
+            # Only digit-leading segs can be claimed raws (effect sizes
+            # are ``1.8-fold``/``1.8x``/numeric-shaped); a letter-leading
+            # seg (``or -5``/``to -5``/``and -5``) is a marker-headed
+            # poison continuation no honest raw takes — never exempt it.
+            if seg in claimed and seg[:1].isdigit():
                 rest = rest[cont.end() :]
                 continue
             break
@@ -520,7 +544,11 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
     stat_raws = {stats.p_value_raw, stats.sample_size_raw}
     if stats.effect_size_raw is not None:
         stat_raws.add(stats.effect_size_raw)
-    claimed_norm = frozenset(_normalize_boundary_text(r) for r in stat_raws)
+    claimed_norm = frozenset(
+        _normalize_boundary_text(r.strip())
+        for r in stat_raws
+        if _EFFECT_TOKEN_PATTERN.search(r.strip())
+    )
 
     def _in_span(raw: str) -> bool:
         return _raw_token_in_span(
