@@ -3126,3 +3126,82 @@ def test_doi_supplemental_dot_glue() -> None:
         "x⸰10.1234/x",
     ):
         assert not doi_is_verbatim("10.1234/x", text), text
+
+
+def test_boundary_single_multiplier_determiner_midwords() -> None:
+    # protects=quantity-idiom coverage: ``single``/``twice``/``thrice``/
+    # ``double``/``triple``/``treble``/``quadruple``/``every``/``each``
+    # joined the strict midword class — ``a single one``/``not a single
+    # one``/``every single one``/``to single 15``/``to double the five``/
+    # ``to each of the 15`` assert a different quantity and must block.
+    for text in (
+        "n = 10 to a single one, p < 0.051.",
+        "n = 10 to single 15, p < 0.051.",
+        "n = 10 to a single 15, p < 0.051.",
+        "n = 10 not a single one, p < 0.051.",
+        "n = 10 to every single one, p < 0.051.",
+        "n = 10 to every 15, p < 0.051.",
+        "n = 10 to each of the 15, p < 0.051.",
+        "n = 10 to each 15, p < 0.051.",
+        "n = 10 to each single one, p < 0.051.",
+        "n = 10 to twice the ten, p < 0.051.",
+        "n = 10 to double the five, p < 0.051.",
+        "n = 10 to thrice the two, p < 0.051.",
+        "n = 10 to treble the three, p < 0.051.",
+        "n = 10 to quadruple the four, p < 0.051.",
+        "n = 10 to double 15, p < 0.051.",
+        "n = 10 to a double one, p < 0.051.",
+    ):
+        _boundary_fail(text, "determinant-midword")
+    # protects=legit prose: the new midwords keep the strict digit-run
+    # lookahead — bare multiplier/determiner words and real words that
+    # merely start with them (``singles``/``singular``/``doubling``/
+    # ``everyone``/``everything``/``teacher``/``approach``/``beach``)
+    # attest.
+    for text in (
+        "DOI: 10.5555/x.001 n = 10 to single, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to twice, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to double, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to triple, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to treble, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to quadruple, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to singles, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to singled, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to singleness, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to singular, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to singularity, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to doubling, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to doubled, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to doubles, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to doublet, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to tripled, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to triples, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to tripling, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to trebling, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to quadrupled, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to twicefold, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to everyone, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to everything, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to everybody, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to everyday, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to everywhere, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to everyman, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to each, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to eacher, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to reached, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to teacher, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to teachers, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to preach, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to approach, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to beach, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to impeach, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        res = verify_claim_verbatim(paper, claim)
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            not in res.failures
+        ), text
