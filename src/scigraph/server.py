@@ -752,10 +752,27 @@ class SciGraphApp:
                 HTTPStatus.BAD_REQUEST,
                 f"Invalid include_full_text parameter {raw!r}; expected true or false",
             )
+        limit: int | None = None
+        limit_raw = _first_param(params, "limit")
+        if limit_raw is not None:
+            try:
+                limit = int(limit_raw)
+            except ValueError:
+                return _error_response(
+                    HTTPStatus.BAD_REQUEST,
+                    f"Invalid limit {limit_raw!r}; expected an integer >= 1",
+                )
+            if limit < 1:
+                return _error_response(
+                    HTTPStatus.BAD_REQUEST,
+                    f"Invalid limit {limit_raw!r}; expected an integer >= 1",
+                )
         with self._lock:
             papers = sorted(self.graph.papers, key=lambda p: p.paper_id)
             if paper_id is not None:
                 papers = [p for p in papers if p.paper_id == paper_id]
+            if limit is not None:
+                papers = papers[:limit]
             payloads: list[dict[str, object]] = []
             for paper in papers:
                 dumped = paper.model_dump(mode="json")

@@ -384,6 +384,35 @@ def test_split_creates_per_condition_child_records(tmp_path: Path) -> None:
     assert sum(1 for v in read_model.views if v.superseded) == 3
 
 
+def test_split_partial_coverage_stays_split_not_dismissed(tmp_path: Path) -> None:
+    """A split covering only some of the pair's condition keys must NOT
+    resolve the pair to dismissed — the contradiction still stands under
+    the unadjudicated condition."""
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-part", "ws-part", "Partial Split")
+    p_a, p_b = _divergent_condition_papers()
+    manager.ingest_papers("org-part", "ws-part", [p_a, p_b])
+    graph = manager.load_graph("org-part", "ws-part")
+    pairs = detect_contradictions(graph)
+    assert len(pairs) == 1
+    signature = contradiction_signature_for_pair(graph, pairs[0])
+
+    manager.adjudicate_contradiction(
+        "org-part",
+        "ws-part",
+        signature=signature,
+        verdict=AdjudicationVerdict.SPLIT,
+        actor="adjudicator-1",
+        splits=(("fatigue", AdjudicationVerdict.DISMISS),),
+    )
+
+    read_model = manager.adjudication_read_model("org-part", "ws-part")
+    assert pair_adjudication_status(
+        read_model, signature, {"fatigue", "hypoxia"}
+    ) == "split"
+    assert len(visible_contradiction_pairs(graph, pairs, read_model)) == 1
+
+
 def test_split_rejects_conditions_outside_pair(tmp_path: Path) -> None:
     manager, signature = _setup_contradiction_workspace(tmp_path)
     with pytest.raises(ValueError, match="does not match a condition"):

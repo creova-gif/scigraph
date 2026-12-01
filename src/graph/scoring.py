@@ -99,8 +99,9 @@ class ClaimEvidenceScore(BaseModel):
     contradiction_count: int = Field(ge=0)
     evidence_strength: float = Field(ge=0.0, le=1.0)
     tier: EvidenceTier
-    # EXP-E GRADE-style weighting (additive fields; neutral defaults preserve
-    # pre-EXP-E scores for corpora without design/citation metadata).
+    # EXP-E GRADE-style weighting (additive fields; study-design/citation
+    # factors default to neutral, but the recency factor always applies —
+    # corpora with >5y publication-year spread score lower than pre-EXP-E).
     study_design: StudyDesignTier = "neutral"
     quality_multiplier: float = Field(default=1.0, ge=0.0, le=1.0)
     citation_bonus: float = Field(default=0.0, ge=0.0, le=_CITATION_BONUS_CAP)

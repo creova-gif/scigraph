@@ -188,8 +188,9 @@ def test_high_quality_study_outranks_low_quality() -> None:
 def test_neutral_defaults_for_missing_signals() -> None:
     """No pub_types/citations → neutral tier, identity multiplier, zero bonus.
 
-    Mirrors arXiv/local corpora: absent metadata must not change the score
-    relative to pre-EXP-E behavior.
+    Mirrors arXiv/local corpora: absent design/citation metadata leaves
+    those factors neutral. The recency factor still applies (a paper
+    published in 2024 scored as-of 2024 is within the full-credit window).
     """
     graph, claim_id = _single_claim_graph(
         paper_id="p-plain",

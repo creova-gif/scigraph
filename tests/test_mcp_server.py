@@ -489,6 +489,13 @@ def test_token_verifier_matches_policies() -> None:
     asyncio.run(_check())
 
 
+def test_run_mcp_http_refuses_non_loopback_without_policies(tmp_path: Path) -> None:
+    """run_mcp_http self-enforces the loopback invariant before the SDK check."""
+    _, app, _ = _workspace_app(tmp_path)
+    with pytest.raises(ValueError, match="non-loopback"):
+        run_mcp_http(app, host="0.0.0.0", port=0)
+
+
 def test_format_tool_result() -> None:
     r = ToolCallResult(status=200, content_type="application/json", data={"a": 1})
     assert json.loads(format_tool_result(r)) == {"a": 1}

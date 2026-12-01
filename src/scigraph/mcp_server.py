@@ -62,7 +62,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from scigraph.security import ApiRole, TokenPolicy, hash_bearer_token
-from scigraph.server import SciGraphApp
+from scigraph.server import SciGraphApp, _is_loopback_host
 
 MCP_EXTRA_HINT = "pip install 'scigraph[mcp]'"
 """Install hint embedded in the ImportError raised when the SDK is absent."""
@@ -488,6 +488,11 @@ def dispatch_tool_call(
     The tool name selects a request builder; the resulting (method, target,
     body) triple is dispatched exactly like an HTTP request, so authz, rate
     limiting, workspace scoping, and validation are identical to REST.
+
+    ``remote_addr`` feeds the rate limiter; callers on multi-tenant
+    transports should pass a per-client key — the default ``"mcp"`` puts
+    all clients in one bucket (documented limitation for stdio, which has
+    a single client anyway).
     """
     spec = _MCP_TOOLS_BY_NAME.get(tool_name)
     if spec is None:
@@ -532,10 +537,13 @@ def resolve_stdio_bearer_token(
 ) -> str | None:
     """Resolve the static stdio bearer token.
 
-    Resolution order: explicit ``bearer_token`` argument, ``bearer_token_file``
-    (path to a file containing the raw token), ``SCIGRAPH_MCP_BEARER_TOKEN``,
-    ``SCIGRAPH_MCP_BEARER_TOKEN_FILE``. File contents are stripped of
-    surrounding whitespace. Returns None when nothing is configured.
+    Resolution order: explicit ``bearer_token`` argument,
+    ``bearer_token_file`` (path to a file containing the raw token),
+    ``SCIGRAPH_MCP_BEARER_TOKEN_FILE``, ``SCIGRAPH_MCP_BEARER_TOKEN``.
+    File-based sources win over the raw-token env var so a token file
+    deliberately provisioned by an operator is not shadowed by a stale
+    env var. File contents are stripped of surrounding whitespace.
+    Returns None when nothing is configured.
     """
     env = environ if environ is not None else os.environ
     if bearer_token is not None and bearer_token.strip():
@@ -739,9 +747,15 @@ def run_mcp_http(
     When ``token_policies`` is non-empty the SDK bearer middleware rejects
     requests without a configured token, and each tool call additionally
     forwards the ``Authorization`` header into ``SciGraphApp`` for role
-    checks. With no policies the transport is open — callers must bind a
-    loopback host (enforced by the caller, same invariant as ``serve``).
+    checks. With no policies the transport is open — this function refuses
+    non-loopback binds itself, same invariant as ``create_http_server``.
     """
+    if not token_policies and not _is_loopback_host(host):
+        raise ValueError(
+            f"Refusing to bind MCP HTTP transport on non-loopback host "
+            f"{host!r} without token policies; configure --tokens or bind "
+            "a loopback address"
+        )
     require_mcp_sdk()
     uvicorn = _import_mcp_module("uvicorn")
 

@@ -208,10 +208,9 @@ def pair_adjudication_status(
     upheld = {
         effect.condition for effect in children if effect.verdict == AdjudicationVerdict.UPHOLD
     }
-    covered = keys & (dismissed | upheld)
-    if covered and covered <= dismissed:
+    if keys and keys <= dismissed:
         return "dismissed"
-    if covered and covered <= upheld:
+    if keys and keys <= upheld:
         return "upheld"
     return "split"
 
