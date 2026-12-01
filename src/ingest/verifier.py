@@ -190,10 +190,16 @@ _FOLD_SEP_LA = (
 _FOLD_FOLLOW_NUM = (
     r"(?=" + _FOLD_SEP_LA + r"*"
     r"(?:(?:(?:about|around|roughly|approximately|approx|nearly|almost|"
-    r"circa|est|ca|up to|at most|at least|or so|give or take|"
+    r"circa|est|ca|c|cir|up to|at most|at least|or so|give or take|"
     r"plus or minus|exceeding|surpassing|topping|reaching|"
-    r"more than|less than|no more than|upwards of|in excess of|"
-    r"on the order of)\b|(?:ca|est|approx|c|cir)\.)"
+    r"more than|less than|no more than|greater than|fewer than|"
+    r"no less than|no fewer than|upwards of|in excess of|"
+    r"on the order of|as many as|as much as)\b|"
+    r"(?:ca|est|approx|c|cir|about|around|roughly|approximately|"
+    r"nearly|almost|circa|up to|exceeding|surpassing|topping|"
+    r"reaching|more than|less than|no more than|greater than|"
+    r"fewer than|no less than|no fewer than|upwards of|in excess of|"
+    r"on the order of|as many as|as much as)\.)"
     + _FOLD_SEP_LA + r"*)*(?:\d|" + _NUMWORD + r"))"
 )
 # Marker->digit bridge: whitespace, connectors, comparison and

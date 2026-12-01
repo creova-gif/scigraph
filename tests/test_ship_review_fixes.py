@@ -3536,6 +3536,31 @@ def test_boundary_fold_compound_mixed_separator_suffix_lookahead() -> None:
         "DOI: 10.5555/x.001 n = 10 singles fold 15, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 grosses fold 15, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 pairs fold 15, p < 0.051.",
+        # pass-34: sentence-final-capable approximators keep the period
+        # as a hard boundary (`or so.`/`at most.`/`at least.`/`give or
+        # take.`/`plus or minus.` end real sentences); punctuation
+        # connectors stay excluded.
+        "DOI: 10.5555/x.001 n = 10 double folded or so. 15 mutants, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded at most. 15 mutants, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded at least. 15 mutants, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded give or take. 15 mutants, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded plus or minus. 15 mutants, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 score folded or so. 15 patients enrolled, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded about, 15 mutants, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded or so, 15 mutants, p < 0.051.",
+        # pass-34: new magnitude comparators attest before non-numerals;
+        # preposition-class connectors (above|below|past|beyond|north of)
+        # stay excluded like over|under|vs.
+        "DOI: 10.5555/x.001 n = 10 double folded greater than expected, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded fewer than expected, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded no less than expected, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded as many as mutants, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded as much as expected, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded above two domains, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded below three conditions, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded past five attempts, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded beyond expectations, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded north of fifteen, p < 0.051.",
     ):
         paper = _text_paper("p1", text)
         claim = _claim_for_text(
@@ -3686,5 +3711,50 @@ def test_boundary_fold_compound_mixed_separator_suffix_lookahead() -> None:
         "n = 10 double folded on the order of 15, p < 0.051.",
         "n = 10 half fold more than 15, p < 0.051.",
         "n = 10 score folded less than 15, p < 0.051.",
+        # pass-34: period forms generalized to every approximator that
+        # cannot end a sentence — degree adverbs, complement-requiring
+        # participles/idioms, and the new magnitude comparators; `c`/`cir`
+        # bare abbreviations; cross-period `about. Two` reads as
+        # "about two" (magnitude-leaning).
+        "n = 10 double folded about. 15, p < 0.051.",
+        "n = 10 double folded approximately. 15, p < 0.051.",
+        "n = 10 double folded roughly. 15, p < 0.051.",
+        "n = 10 double folded nearly. 15, p < 0.051.",
+        "n = 10 double folded almost. 15, p < 0.051.",
+        "n = 10 double folded around. 15, p < 0.051.",
+        "n = 10 double folded circa. 15, p < 0.051.",
+        "n = 10 double folded up to. 15, p < 0.051.",
+        "n = 10 double folded exceeding. 15, p < 0.051.",
+        "n = 10 double folded surpassing. 15, p < 0.051.",
+        "n = 10 double folded topping. 15, p < 0.051.",
+        "n = 10 double folded reaching. 15, p < 0.051.",
+        "n = 10 double folded more than. 15, p < 0.051.",
+        "n = 10 double folded less than. 15, p < 0.051.",
+        "n = 10 double folded no more than. 15, p < 0.051.",
+        "n = 10 double folded greater than. 15, p < 0.051.",
+        "n = 10 double folded fewer than. 15, p < 0.051.",
+        "n = 10 double folded no less than. 15, p < 0.051.",
+        "n = 10 double folded no fewer than. 15, p < 0.051.",
+        "n = 10 double folded upwards of. 15, p < 0.051.",
+        "n = 10 double folded in excess of. 15, p < 0.051.",
+        "n = 10 double folded on the order of. 15, p < 0.051.",
+        "n = 10 double folded as many as. 15, p < 0.051.",
+        "n = 10 double folded as much as. 15, p < 0.051.",
+        "n = 10 double folded about. Two cohorts, p < 0.051.",
+        "n = 10 double folded c 15, p < 0.051.",
+        "n = 10 double folded cir 15, p < 0.051.",
+        "n = 10 double folded greater than 15, p < 0.051.",
+        "n = 10 double folded fewer than 15, p < 0.051.",
+        "n = 10 double folded no less than 15, p < 0.051.",
+        "n = 10 double folded no fewer than 15, p < 0.051.",
+        "n = 10 double folded as many as 15, p < 0.051.",
+        "n = 10 double folded as much as 15, p < 0.051.",
+        # pass-34: accepted NUMWORD over-blocks — idiom+NUMWORD noun
+        # phrases assert explicit bounds (magnitude-leaning, same class
+        # as up to|at least), relation glyphs + NUMWORD same.
+        "n = 10 score folded more than two domains, p < 0.051.",
+        "n = 10 score folded greater than two domains, p < 0.051.",
+        "n = 10 pair folded less than three conditions, p < 0.051.",
+        "n = 10 double folded < two domains, p < 0.051.",
     ):
         _boundary_fail(text, "fold-compound-mixed-sep")
