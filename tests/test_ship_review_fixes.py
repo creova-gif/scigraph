@@ -1393,9 +1393,15 @@ def test_ingest_replay_rejection_writes_error_audit_event(tmp_path: Path) -> Non
     paper_a = paper_a.model_copy(update={"doi": "10.5555/a.1"})
     manager.ingest_papers("org-a", "ws-a", [paper_a])
 
-    paper_b = _text_paper("p2", base + " Follow-up unblinded.")
-    paper_b = paper_b.model_copy(update={"doi": "10.5555/a.1"})
-    with pytest.raises(ValueError):
+    # EXP-C dedup: a shared canonical DOI under a different paper_id now
+    # supersedes (merges) rather than raising — the replay guard that still
+    # rejects is identical full_text under a DISTINCT dedup key. A fabricated
+    # 10.0000/* DOI dedups on paper_id, so p2 stays a separate identity.
+    paper_b = _text_paper("p2", base)
+    paper_b = paper_b.model_copy(
+        update={"doi": "10.0000/b.2", "doi_provenance": DoiProvenance.FABRICATED}
+    )
+    with pytest.raises(ValueError, match="identical full text"):
         manager.ingest_papers("org-a", "ws-a", [paper_b])
     events = manager.read_audit_log("org-a", "ws-a")
     error_events = [e for e in events if e.status == "error"]

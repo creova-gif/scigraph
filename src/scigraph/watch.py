@@ -100,6 +100,7 @@ def snapshot_topic_consensus(
     touched: set[TopicKey],
     *,
     dismissed: AdjudicationReadModel | None = None,
+    as_of_year: int | None = None,
 ) -> dict[TopicKey, TopicConsensus]:
     """Pre-mutation consensus rows for the touched topics only.
 
@@ -107,12 +108,17 @@ def snapshot_topic_consensus(
     scale until the incremental path lands) — scoping applies to the retained
     rows, not the compute. ``dismissed`` carries the adjudication read model
     so dismissed contradictions stop penalizing evidence weights.
+    ``as_of_year`` pins the EXP-E recency reference; the incremental ingest
+    path passes the corpus-wide ``MAX(publication_year)`` explicitly because
+    its scoped view only contains touched-topic papers.
     """
     if not touched:
         return {}
     return {
         (topic.intervention, topic.outcome): topic
-        for topic in compute_topic_consensus(graph, dismissed=dismissed)
+        for topic in compute_topic_consensus(
+            graph, dismissed=dismissed, as_of_year=as_of_year
+        )
         if (topic.intervention, topic.outcome) in touched
     }
 
@@ -123,6 +129,7 @@ def run_watch_diff(
     touched: set[TopicKey],
     *,
     dismissed: AdjudicationReadModel | None = None,
+    as_of_year: int | None = None,
 ) -> tuple[ConsensusFlip, ...]:
     """Diff post-mutation consensus against the pre-mutation snapshot, scoped to
     ``touched``. Called while the workspace lock is held; results are dispatched
@@ -131,7 +138,9 @@ def run_watch_diff(
         return ()
     after = {
         (topic.intervention, topic.outcome): topic
-        for topic in compute_topic_consensus(graph_after, dismissed=dismissed)
+        for topic in compute_topic_consensus(
+            graph_after, dismissed=dismissed, as_of_year=as_of_year
+        )
     }
 
     flips: list[ConsensusFlip] = []

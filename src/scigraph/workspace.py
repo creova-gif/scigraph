@@ -4,7 +4,7 @@ import fcntl
 import os
 import re
 import uuid
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,8 +12,16 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from graph.claim_graph import ClaimGraph
+from graph.claim_graph import (
+    ClaimGraph,
+    TopicKeyer,
+    paper_dedup_key,
+    paper_text_fingerprint,
+    topic_edges_for_claims,
+)
+from graph.scoring import TopicConsensus
 from graph.store import GraphSQLiteStore, save_graph_json
+from ingest.connectors import Fetcher, SourcePullConfig, iter_source_pages
 from ingest.extractor import extract_claims_from_paper
 from ingest.verifier import verify_paper_claims
 from scigraph.adjudication import (
@@ -26,16 +34,21 @@ from scigraph.adjudication import (
 )
 from scigraph.diff import live_contradiction_signatures
 from scigraph.io_utils import atomic_write_text, safe_warn
-from scigraph.models import Paper, PaperVerificationReport
+from scigraph.models import (
+    EvidenceEdge,
+    Paper,
+    PaperVerificationReport,
+    ScientificClaim,
+)
 from scigraph.signatures import (
     contradiction_signature_for_pair,
     pair_condition_keys,
 )
 from scigraph.watch import (
     ConsensusFlip,
+    TopicKey,
     run_watch_diff,
     snapshot_topic_consensus,
-    touched_topics_for_batch,
     touched_topics_for_paper,
 )
 from solver.symbolic import detect_contradictions
@@ -162,6 +175,26 @@ class IngestSummary(BaseModel):
     reports: tuple[PaperVerificationReport, ...]
 
 
+class ConnectorIngestSummary(BaseModel):
+    """Aggregate outcome of a resumable connector pull into a workspace.
+
+    One ``ingest_source`` call walks source pages; each page is ingested as
+    its own atomic batch with the resume cursor committed in the same SQLite
+    transaction, so an interrupted pull resumes where it stopped.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    source: str = Field(min_length=1)
+    query: str = Field(min_length=1)
+    pages_fetched: int = Field(ge=0)
+    papers_submitted: int = Field(ge=0)
+    verified_claim_count: int = Field(ge=0)
+    rejected_claim_count: int = Field(ge=0)
+    completed: bool
+    cursor: str | None
+
+
 class WorkspaceManager:
     """Manages multi-tenant workspaces, per-workspace SQLite graphs, and JSONL audit logs."""
 
@@ -263,12 +296,27 @@ class WorkspaceManager:
         papers: Sequence[Paper],
         *,
         on_consensus_flips: Callable[[tuple[ConsensusFlip, ...]], None] | None = None,
+        ingest_cursors: Mapping[str, str] | None = None,
+        ingest_seen_keys: Mapping[str, Sequence[str]] | None = None,
     ) -> IngestSummary:
         """Extract, verify, and persist papers and claims into the workspace graph.
 
-        ``on_consensus_flips`` is the post-lock dispatch seam: consensus flips on
-        topics touched by this batch are computed inside the workspace lock but
-        only dispatched after it is released (never inside ``_workspace_lock``).
+        EXP-C incremental path: the batch commits papers, claims, the
+        touched-topic edge diff, and any ``ingest_cursors`` resume state in
+        ONE SQLite transaction — no ``load_graph``/``save_graph`` full-corpus
+        rewrite and no ``full_text`` hydration outside the batch itself.
+        Dedup keys on the canonical DOI (``paper_dedup_key``; fabricated
+        ``10.0000/*`` DOIs fall back to ``paper_id``): a paper whose DOI is
+        already stored under a different ``paper_id`` supersedes that row
+        (cross-source re-ingest), while the identical-``full_text`` replay
+        guard still rejects distinct papers carrying the same text.
+
+        ``ingest_cursors`` maps connector source → resume cursor committed
+        atomically with the batch (empty string clears the source's state);
+        ``ingest_seen_keys`` optionally records last-seen dedup keys per
+        source. ``on_consensus_flips`` is the post-lock dispatch seam:
+        consensus flips on topics touched by this batch are computed inside
+        the workspace lock but only dispatched after it is released.
         """
         self.get_workspace(org_id, workspace_id)
         ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
@@ -286,46 +334,208 @@ class WorkspaceManager:
             verified_count += len(report.verified_claims)
             rejected_count += len(report.rejected_claim_ids)
 
+        # Batch-internal dedup, last writer wins: canonical DOI (fallback
+        # paper_id for fabricated DOIs). A repeated paper_id across different
+        # dedup keys also collapses — the papers table holds one row per id.
+        winners: dict[str, tuple[Paper, PaperVerificationReport]] = {}
+        winner_order: list[str] = []
+        for paper, report in verified_entries:
+            if not report.admitted:
+                continue
+            key = paper_dedup_key(paper)
+            if key not in winners:
+                winner_order.append(key)
+            winners[key] = (paper, report)
+        by_paper_id: dict[str, tuple[Paper, PaperVerificationReport]] = {}
+        for key in winner_order:
+            paper, report = winners[key]
+            by_paper_id[paper.paper_id] = (paper, report)
+        admitted_pairs = list(by_paper_id.values())
+
         flips: tuple[ConsensusFlip, ...] = ()
         with _workspace_lock(ws_dir):
             store = GraphSQLiteStore(ws_dir / "graph.db")
-            graph = store.load_graph()
             read_model = self._scoring_read_model(ws_dir)
+            keyer = TopicKeyer()
 
-            touched = touched_topics_for_batch(graph, verified_entries)
-            before = snapshot_topic_consensus(graph, touched, dismissed=read_model)
+            try:
+                # --- dedup resolution + replay/claim guards (reads only) ---
+                doi_keys = sorted(
+                    {
+                        paper.doi.casefold()
+                        for paper, _ in admitted_pairs
+                        if not paper.doi.startswith("10.0000/")
+                    }
+                )
+                stored_by_doi = store.paper_ids_by_doi_keys(doi_keys)
 
-            for paper, report in verified_entries:
-                if report.admitted:
-                    try:
-                        graph.replace_paper_claims(paper, report.verified_claims)
-                    except ValueError as exc:
-                        try:
-                            self.record_event(
-                                org_id=org_id,
-                                workspace_id=workspace_id,
-                                action="ingest",
-                                paper_count=len(papers),
-                                claim_count=verified_count,
-                                status="error",
-                                detail=f"Ingest rejected: {exc}",
-                            )
-                        except Exception as audit_exc:
-                            safe_warn(
-                                f"audit event write failed: {audit_exc}"
-                            )
-                        raise
+                mutated_paper_ids: set[str] = set()
+                victim_paper_ids: set[str] = set()
+                for paper, _ in admitted_pairs:
+                    mutated_paper_ids.add(paper.paper_id)
+                    if paper.doi.startswith("10.0000/"):
+                        continue
+                    stored_pid = stored_by_doi.get(paper.doi.casefold())
+                    if stored_pid is not None and stored_pid != paper.paper_id:
+                        victim_paper_ids.add(stored_pid)
+                mutated_paper_ids |= victim_paper_ids
 
-            graph.build_edges()
-            store.save_graph(graph)
-            flips = run_watch_diff(graph, before, touched, dismissed=read_model)
+                # Identical-full-text replay guard (indexed text_key lookup).
+                batch_text: dict[str, str] = {}
+                for paper, _ in admitted_pairs:
+                    digest = paper_text_fingerprint(paper.full_text)
+                    prior_pid = batch_text.get(digest)
+                    if prior_pid is not None and prior_pid != paper.paper_id:
+                        raise ValueError(
+                            f"Papers '{prior_pid}' and '{paper.paper_id}' "
+                            f"carry identical full text"
+                        )
+                    batch_text[digest] = paper.paper_id
+                stored_text = store.paper_ids_by_text_keys(list(batch_text))
+                for digest, paper_id in batch_text.items():
+                    stored_pid = stored_text.get(digest)
+                    if (
+                        stored_pid is not None
+                        and stored_pid not in mutated_paper_ids
+                    ):
+                        raise ValueError(
+                            f"Paper '{stored_pid}' already carries identical "
+                            f"full text submitted as '{paper_id}'"
+                        )
+
+                # claim_id collision guard: a verified claim id may not be
+                # held by a claim belonging to an unrelated stored paper.
+                incoming_claim_ids = [
+                    claim.claim_id
+                    for _, report in admitted_pairs
+                    for claim in report.verified_claims
+                ]
+                stored_claims = store.existing_claims_by_ids(incoming_claim_ids)
+                for claim_id, stored_claim in stored_claims.items():
+                    if stored_claim.paper_id not in mutated_paper_ids:
+                        raise ValueError(
+                            f"Claim id '{claim_id}' is already held by a "
+                            f"different claim"
+                        )
+
+                # --- touched topics: incoming claims ∪ replaced claims' topics
+                touched: set[tuple[str, str]] = set()
+                for _, report in admitted_pairs:
+                    for claim in report.verified_claims:
+                        topic = keyer.claim_topic_key(claim.claim_tuple)
+                        if all(topic):
+                            touched.add(topic)
+                if mutated_paper_ids:
+                    touched |= store.topic_keys_for_papers(
+                        sorted(mutated_paper_ids)
+                    )
+
+                # --- pre-mutation consensus snapshot (topic-scoped) ---
+                before: dict[TopicKey, TopicConsensus] = {}
+                sorted_topics = sorted(touched)
+                pre_claims: tuple[ScientificClaim, ...] = ()
+                if sorted_topics:
+                    pre_claims = store.claims_for_topics(sorted_topics)
+                    pre_edges = store.edges_for_topics(sorted_topics)
+                    pre_paper_ids = sorted({c.paper_id for c in pre_claims})
+                    pre_papers = store.papers_for_ids(pre_paper_ids)
+                    pre_view = ClaimGraph.trusted_projection(
+                        pre_papers, pre_claims, pre_edges
+                    )
+                    before = snapshot_topic_consensus(
+                        pre_view,
+                        touched,
+                        dismissed=read_model,
+                        as_of_year=store.max_publication_year(),
+                    )
+
+                # --- post-mutation topic claims → incremental edge diff ---
+                # Members of a touched topic after the batch = stored claims
+                # of untouched papers in that topic + this batch's verified
+                # claims in that topic. ``topic_edges_for_claims`` is the same
+                # builder ``build_edges`` uses, so incremental edges are
+                # byte-identical to a full rebuild.
+                pre_claims_by_topic: dict[TopicKey, list[ScientificClaim]] = {}
+                for claim in pre_claims:
+                    topic = keyer.claim_topic_key(claim.claim_tuple)
+                    if topic in touched:
+                        pre_claims_by_topic.setdefault(topic, []).append(claim)
+                new_claims_by_topic: dict[TopicKey, list[ScientificClaim]] = {}
+                for _, report in admitted_pairs:
+                    for claim in report.verified_claims:
+                        topic = keyer.claim_topic_key(claim.claim_tuple)
+                        if topic in touched:
+                            new_claims_by_topic.setdefault(topic, []).append(claim)
+
+                edges_by_topic: dict[TopicKey, list[EvidenceEdge]] = {}
+                for topic in sorted_topics:
+                    members = [
+                        claim
+                        for claim in pre_claims_by_topic.get(topic, [])
+                        if claim.paper_id not in mutated_paper_ids
+                    ]
+                    members.extend(new_claims_by_topic.get(topic, []))
+                    edges_by_topic[topic] = topic_edges_for_claims(
+                        members, topic, keyer
+                    )
+
+                # --- single-transaction commit: papers + claims + edges + cursors
+                paper_claims: dict[str, Sequence[ScientificClaim]] = {
+                    paper.paper_id: report.verified_claims
+                    for paper, report in admitted_pairs
+                }
+                with store.batch_transaction() as batch:
+                    batch.delete_papers(sorted(victim_paper_ids))
+                    batch.upsert_papers([paper for paper, _ in admitted_pairs])
+                    batch.replace_claims(paper_claims)
+                    batch.replace_topic_edges(edges_by_topic)
+                    timestamp = datetime.now(UTC).isoformat()
+                    for source, cursor in (ingest_cursors or {}).items():
+                        batch.set_ingest_state(
+                            source,
+                            cursor,
+                            seen_keys=(ingest_seen_keys or {}).get(source, ()),
+                            updated_at=timestamp,
+                        )
+            except ValueError as exc:
+                try:
+                    self.record_event(
+                        org_id=org_id,
+                        workspace_id=workspace_id,
+                        action="ingest",
+                        paper_count=len(papers),
+                        claim_count=verified_count,
+                        status="error",
+                        detail=f"Ingest rejected: {exc}",
+                    )
+                except Exception as audit_exc:
+                    safe_warn(f"audit event write failed: {audit_exc}")
+                raise
+
+            # --- post-commit: scoped after-consensus + watch diff ---
+            total_papers, total_claims, total_edges = store.counts()
+            if sorted_topics:
+                post_claims = store.claims_for_topics(sorted_topics)
+                post_edges = store.edges_for_topics(sorted_topics)
+                post_paper_ids = sorted({c.paper_id for c in post_claims})
+                post_papers = store.papers_for_ids(post_paper_ids)
+                post_view = ClaimGraph.trusted_projection(
+                    post_papers, post_claims, post_edges
+                )
+                flips = run_watch_diff(
+                    post_view,
+                    before,
+                    touched,
+                    dismissed=read_model,
+                    as_of_year=store.max_publication_year(),
+                )
             summary = IngestSummary(
                 papers_submitted=len(papers),
                 verified_claim_count=verified_count,
                 rejected_claim_count=rejected_count,
-                total_papers=len(graph.papers),
-                total_claims=len(graph.claims),
-                total_edges=len(graph.edges),
+                total_papers=total_papers,
+                total_claims=total_claims,
+                total_edges=total_edges,
                 consensus_flips=flips,
                 reports=tuple(reports),
             )
@@ -354,6 +564,87 @@ class WorkspaceManager:
             claim_count=verified_count,
         )
         return summary
+
+    def get_ingest_cursor(self, org_id: str, workspace_id: str, source: str) -> str | None:
+        """Resume cursor for a connector source in this workspace (None = none)."""
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        return GraphSQLiteStore(ws_dir / "graph.db").get_ingest_cursor(source)
+
+    def ingest_source(
+        self,
+        org_id: str,
+        workspace_id: str,
+        *,
+        source: str,
+        query: str,
+        page_size: int = 50,
+        max_pages: int | None = None,
+        delay_seconds: float = 1.0,
+        fetcher: Fetcher | None = None,
+        sleeper: Callable[[float], None] | None = None,
+        on_consensus_flips: Callable[[tuple[ConsensusFlip, ...]], None] | None = None,
+    ) -> ConnectorIngestSummary:
+        """Pull a connector source page-by-page and ingest each page as an
+        atomic batch with its resume cursor (EXP-C resumable ingest).
+
+        The cursor commits only after the page's batch transaction succeeds;
+        a crash mid-pull leaves the cursor at the last committed page and
+        dedup makes any re-fetched page idempotent. ``fetcher``/``sleeper``
+        are injectable seams (tests never touch the network).
+        """
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        store = GraphSQLiteStore(ws_dir / "graph.db")
+        resume_cursor = store.get_ingest_cursor(source)
+
+        config = SourcePullConfig(
+            page_size=page_size,
+            max_pages=max_pages,
+            min_interval_seconds=delay_seconds,
+            fetcher=fetcher,
+            sleeper=sleeper,
+        )
+
+        pages_fetched = 0
+        papers_submitted = 0
+        verified_claim_count = 0
+        rejected_claim_count = 0
+        completed = False
+        last_cursor: str | None = resume_cursor
+
+        for page in iter_source_pages(
+            source, query, resume_cursor=resume_cursor, config=config
+        ):
+            pages_fetched += 1
+            next_cursor = page.next_cursor or ""
+            seen_keys = [paper_dedup_key(paper) for paper in page.papers]
+            summary = self.ingest_papers(
+                org_id,
+                workspace_id,
+                list(page.papers),
+                ingest_cursors={source: next_cursor},
+                ingest_seen_keys={source: seen_keys},
+                on_consensus_flips=on_consensus_flips,
+            )
+            papers_submitted += summary.papers_submitted
+            verified_claim_count += summary.verified_claim_count
+            rejected_claim_count += summary.rejected_claim_count
+            last_cursor = page.next_cursor
+            if page.next_cursor is None:
+                completed = True
+                break
+
+        return ConnectorIngestSummary(
+            source=source,
+            query=query,
+            pages_fetched=pages_fetched,
+            papers_submitted=papers_submitted,
+            verified_claim_count=verified_claim_count,
+            rejected_claim_count=rejected_claim_count,
+            completed=completed,
+            cursor=last_cursor,
+        )
 
     def load_graph(self, org_id: str, workspace_id: str) -> ClaimGraph:
         """Load the ClaimGraph persisted in the workspace's SQLite store."""

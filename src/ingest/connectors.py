@@ -1,9 +1,11 @@
 import json
 import re
+import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 
 from scigraph.models import DOI_PATTERN, DoiProvenance, Paper, PaperSection, SectionKind
 from scigraph.net_guard import (
@@ -15,6 +17,38 @@ from scigraph.net_guard import (
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
 Fetcher = Callable[[str], bytes]
+
+
+class ConnectorFetchError(RuntimeError):
+    """Connector page fetch or feed-parse failure (HTTP error, timeout,
+    malformed payload). The resume cursor is untouched on this error, so the
+    pull can be retried/resumed from the last committed page."""
+
+
+@dataclass(frozen=True)
+class ConnectorPage:
+    """One page of connector results plus the opaque resume cursor."""
+
+    papers: tuple[Paper, ...]
+    next_cursor: str | None
+    total_results: int | None = None
+
+
+@dataclass(frozen=True)
+class SourcePullConfig:
+    """Politeness/bounds for a paginated connector pull.
+
+    ``min_interval_seconds`` is the per-source rate limit: the puller sleeps
+    that long *between* page fetches (never before the first). ``sleeper``
+    and ``fetcher`` are injectable seams so tests never sleep or touch the
+    network.
+    """
+
+    page_size: int = 50
+    max_pages: int | None = None
+    min_interval_seconds: float = 1.0
+    fetcher: Fetcher | None = None
+    sleeper: Callable[[float], None] | None = None
 
 _ATOM_NS = "http://www.w3.org/2005/Atom"
 _ARXIV_NS = "http://arxiv.org/schemas/atom"
@@ -316,3 +350,166 @@ def fetch_europepmc_papers(
     )
     active_fetcher = fetcher if fetcher is not None else default_https_fetcher
     return parse_europepmc_json(active_fetcher(url))
+
+
+# ---------------------------------------------------------------------------
+# EXP-C: paginated connector pulls with opaque resume cursors
+# ---------------------------------------------------------------------------
+
+_OPENSEARCH_NS = "http://a9.com/-/spec/opensearch/1.1/"
+
+
+def _fetch_page_bytes(url: str, fetcher: Fetcher | None) -> bytes:
+    active_fetcher = fetcher if fetcher is not None else default_https_fetcher
+    try:
+        return active_fetcher(url)
+    except Exception as exc:
+        raise ConnectorFetchError(
+            f"Connector fetch failed: {type(exc).__name__}: {exc}"
+        ) from exc
+
+
+def _decode_cursor(cursor: str | None) -> int | None:
+    """Decode an opaque non-negative integer page cursor (None → first page)."""
+    if cursor is None:
+        return None
+    try:
+        value = int(cursor.strip())
+    except (AttributeError, ValueError) as exc:
+        raise ValueError(f"Invalid connector cursor: {cursor!r}") from exc
+    if value < 0:
+        raise ValueError(f"Invalid connector cursor: {cursor!r}")
+    return value
+
+
+def _encode_cursor(value: int) -> str:
+    return str(value)
+
+
+def fetch_arxiv_page(
+    query: str,
+    *,
+    cursor: str | None = None,
+    page_size: int = 50,
+    fetcher: Fetcher | None = None,
+) -> ConnectorPage:
+    """Fetch one arXiv Atom API page; ``cursor`` is the result offset."""
+    cleaned_query, limit = _validate_query_and_limit(query, page_size)
+    start = _decode_cursor(cursor)
+    offset = start if start is not None else 0
+    encoded_query = urllib.parse.quote_plus(cleaned_query)
+    url = (
+        "https://export.arxiv.org/api/query"
+        f"?search_query=all:{encoded_query}&start={offset}&max_results={limit}"
+    )
+    payload = _fetch_page_bytes(url, fetcher)
+    try:
+        papers = parse_arxiv_atom_xml(payload)
+    except ValueError as exc:
+        raise ConnectorFetchError(f"Malformed arXiv feed: {exc}") from exc
+
+    total_results: int | None = None
+    try:
+        root = ET.fromstring(payload)
+        total_el = root.find(f"{{{_OPENSEARCH_NS}}}totalResults")
+        if total_el is not None and total_el.text and total_el.text.strip().isdigit():
+            total_results = int(total_el.text.strip())
+    except ET.ParseError:
+        total_results = None
+
+    # The server paginates by entry offset: a full page means more may follow.
+    # totalResults (when present) is authoritative; the short-page rule is the
+    # fallback for feeds that omit it.
+    if total_results is not None:
+        has_more = offset + limit < total_results
+    else:
+        has_more = len(papers) == limit
+    next_cursor = _encode_cursor(offset + limit) if has_more else None
+    return ConnectorPage(papers=tuple(papers), next_cursor=next_cursor,
+                         total_results=total_results)
+
+
+def fetch_europepmc_page(
+    query: str,
+    *,
+    cursor: str | None = None,
+    page_size: int = 50,
+    fetcher: Fetcher | None = None,
+) -> ConnectorPage:
+    """Fetch one EuropePMC REST page; ``cursor`` is the 1-based page number."""
+    cleaned_query, limit = _validate_query_and_limit(query, page_size)
+    page = _decode_cursor(cursor)
+    page_number = (page if page is not None else 0) + 1
+    encoded_query = urllib.parse.quote_plus(cleaned_query)
+    url = (
+        "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+        f"?query={encoded_query}&resultType=core&format=json"
+        f"&pageSize={limit}&page={page_number}"
+    )
+    payload = _fetch_page_bytes(url, fetcher)
+    try:
+        papers = parse_europepmc_json(payload)
+    except ValueError as exc:
+        raise ConnectorFetchError(f"Malformed EuropePMC feed: {exc}") from exc
+
+    total_results: int | None = None
+    try:
+        decoded: object = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        decoded = None
+    if isinstance(decoded, dict):
+        hit_count = decoded.get("hitCount")
+        if isinstance(hit_count, int) and not isinstance(hit_count, bool):
+            total_results = hit_count
+
+    if total_results is not None:
+        has_more = page_number * limit < total_results
+    else:
+        has_more = len(papers) == limit
+    next_cursor = (
+        _encode_cursor(page_number) if has_more else None
+    )
+    return ConnectorPage(papers=tuple(papers), next_cursor=next_cursor,
+                         total_results=total_results)
+
+
+_PAGE_FETCHERS: dict[str, Callable[..., ConnectorPage]] = {
+    "arxiv": fetch_arxiv_page,
+    "europepmc": fetch_europepmc_page,
+}
+
+
+def iter_source_pages(
+    source: str,
+    query: str,
+    *,
+    resume_cursor: str | None = None,
+    config: SourcePullConfig | None = None,
+) -> Iterator[ConnectorPage]:
+    """Yield connector pages for ``source``, honoring resume cursor, page
+    bounds, and per-source rate politeness (sleep between fetches)."""
+    fetch_page = _PAGE_FETCHERS.get(source)
+    if fetch_page is None:
+        raise ValueError(
+            f"Unsupported connector source: {source!r}; "
+            f"expected one of {sorted(_PAGE_FETCHERS)}"
+        )
+    cfg = config if config is not None else SourcePullConfig()
+    sleeper = cfg.sleeper if cfg.sleeper is not None else time.sleep
+    cursor = resume_cursor
+    pages_fetched = 0
+    first = True
+    while True:
+        if cfg.max_pages is not None and pages_fetched >= cfg.max_pages:
+            return
+        if not first and cfg.min_interval_seconds > 0:
+            sleeper(cfg.min_interval_seconds)
+        first = False
+        page = fetch_page(
+            query, cursor=cursor, page_size=cfg.page_size, fetcher=cfg.fetcher
+        )
+        pages_fetched += 1
+        yield page
+        if page.next_cursor is None:
+            return
+        cursor = page.next_cursor
