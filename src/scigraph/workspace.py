@@ -6,7 +6,7 @@ import os
 import re
 import uuid
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -39,6 +39,11 @@ from scigraph.adjudication import (
     adjudication_submission_key,
     build_read_model,
 )
+from scigraph.alerts import (
+    WebhookSender,
+    build_consensus_flip_payload,
+    dispatch_webhook_alert,
+)
 from scigraph.diff import live_contradiction_signatures
 from scigraph.io_utils import atomic_write_text, safe_warn
 from scigraph.models import (
@@ -48,6 +53,7 @@ from scigraph.models import (
     ReviewStagingItem,
     ScientificClaim,
 )
+from scigraph.net_guard import validate_public_https_url
 from scigraph.signatures import (
     contradiction_signature_for_pair,
     pair_condition_keys,
@@ -55,7 +61,13 @@ from scigraph.signatures import (
 from scigraph.watch import (
     ConsensusFlip,
     TopicKey,
+    TopicWatch,
+    canonicalize_watch_topic,
+    consensus_flip_explorer_path,
+    evaluate_watches,
+    load_watch_registry,
     run_watch_diff,
+    save_watch_registry,
     snapshot_topic_consensus,
     touched_topics_for_paper,
 )
@@ -76,6 +88,8 @@ WorkspaceAction = Literal[
     "contradiction_scan",
     "watch_fire",
     "watch_suppress",
+    "watch_register",
+    "watch_unregister",
     "dispatch_failed",
     "adjudicate",
     "needs_review",
@@ -210,8 +224,16 @@ class ConnectorIngestSummary(BaseModel):
 class WorkspaceManager:
     """Manages multi-tenant workspaces, per-workspace SQLite graphs, and JSONL audit logs."""
 
-    def __init__(self, root_dir: Path) -> None:
+    def __init__(
+        self,
+        root_dir: Path,
+        *,
+        webhook_sender: WebhookSender | None = None,
+    ) -> None:
         self.root_dir = root_dir
+        # EXP-B: injectable webhook transport for consensus_flip dispatch
+        # (tests never touch the network); None → real HTTPS POST.
+        self._webhook_sender = webhook_sender
 
     def _resolve_workspace_dir(self, org_id: str, workspace_id: str) -> Path:
         _validate_slug(org_id, "org_id")
@@ -657,6 +679,7 @@ class WorkspaceManager:
             on_consensus_flips,
             paper_count=len(papers),
             claim_count=verified_count,
+            touched_topics=touched,
         )
         return summary
 
@@ -729,6 +752,124 @@ class WorkspaceManager:
             ),
             actor=actor,
         )
+
+    # --- EXP-B persisted consensus watches ---------------------------------
+
+    def register_watch(
+        self,
+        org_id: str,
+        workspace_id: str,
+        *,
+        intervention: str,
+        outcome: str,
+        webhook_url: str,
+        watch_id: str | None = None,
+        min_consecutive_flips: int = 1,
+        min_score_delta: float = 0.0,
+        daily_digest_cap: int = 10,
+        actor: str = "system",
+    ) -> TopicWatch:
+        """Register a persisted consensus watch on one topic.
+
+        The topic strings are canonicalized with the same ``TopicKeyer`` the
+        graph uses, so watches key on canonical ``(intervention, outcome)``
+        pairs — never positional claim/contradiction IDs. The webhook URL is
+        validated against the net_guard SSRF policy at registration (S3);
+        dispatch re-validates and resolves DNS at send time. Registration
+        establishes the baseline: only flips produced by *subsequent*
+        mutations can fire — there is no retroactive diff.
+        """
+        self.get_workspace(org_id, workspace_id)
+        intervention_key, outcome_key = canonicalize_watch_topic(
+            intervention, outcome
+        )
+        if not intervention_key or not outcome_key:
+            raise ValueError(
+                "Watch topic must canonicalize to non-empty intervention "
+                "and outcome keys"
+            )
+        validate_public_https_url(webhook_url, label="watch webhook URL")
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        wid = watch_id or f"watch-{uuid.uuid4().hex[:12]}"
+        watch = TopicWatch.new(
+            watch_id=wid,
+            intervention_key=intervention_key,
+            outcome_key=outcome_key,
+            webhook_url=webhook_url,
+            min_consecutive_flips=min_consecutive_flips,
+            min_score_delta=min_score_delta,
+            daily_digest_cap=daily_digest_cap,
+            actor=actor,
+            created_at_utc=datetime.now(UTC).isoformat(),
+        )
+        with _workspace_lock(ws_dir):
+            watches = load_watch_registry(ws_dir)
+            if any(existing.watch_id == watch.watch_id for existing in watches):
+                raise ValueError(f"Watch id already registered: {watch.watch_id}")
+            watches.append(watch)
+            save_watch_registry(ws_dir, watches)
+        paper_count, claim_count, _ = GraphSQLiteStore(
+            ws_dir / "graph.db"
+        ).counts()
+        self.record_event(
+            org_id=org_id,
+            workspace_id=workspace_id,
+            action="watch_register",
+            paper_count=paper_count,
+            claim_count=claim_count,
+            status="ok",
+            detail=(
+                f"Registered watch '{watch.watch_id}' on topic "
+                f"'{intervention_key}' → '{outcome_key}'"
+            ),
+            actor=actor,
+        )
+        return watch
+
+    def unregister_watch(
+        self,
+        org_id: str,
+        workspace_id: str,
+        watch_id: str,
+        *,
+        actor: str = "system",
+    ) -> TopicWatch:
+        """Remove a watch by id; raises ``KeyError`` when unknown."""
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        with _workspace_lock(ws_dir):
+            watches = load_watch_registry(ws_dir)
+            remaining = [w for w in watches if w.watch_id != watch_id]
+            if len(remaining) == len(watches):
+                raise KeyError(f"Unknown watch id: {watch_id}")
+            removed = next(w for w in watches if w.watch_id == watch_id)
+            save_watch_registry(ws_dir, remaining)
+        paper_count, claim_count, _ = GraphSQLiteStore(
+            ws_dir / "graph.db"
+        ).counts()
+        self.record_event(
+            org_id=org_id,
+            workspace_id=workspace_id,
+            action="watch_unregister",
+            paper_count=paper_count,
+            claim_count=claim_count,
+            status="ok",
+            detail=(
+                f"Unregistered watch '{watch_id}' on topic "
+                f"'{removed.intervention_key}' → '{removed.outcome_key}'"
+            ),
+            actor=actor,
+        )
+        return removed
+
+    def list_watches(
+        self, org_id: str, workspace_id: str
+    ) -> tuple[TopicWatch, ...]:
+        """List persisted consensus watches for a workspace."""
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        with _workspace_lock(ws_dir):
+            return tuple(load_watch_registry(ws_dir))
 
     def ingest_source(
         self,
@@ -857,6 +998,7 @@ class WorkspaceManager:
             on_consensus_flips,
             paper_count=1,
             claim_count=removed_claims,
+            touched_topics=touched,
         )
         return removed_claims
 
@@ -1074,6 +1216,7 @@ class WorkspaceManager:
             on_consensus_flips,
             paper_count=paper_count,
             claim_count=claim_count,
+            touched_topics=touched,
         )
         return records_out, created
 
@@ -1086,30 +1229,198 @@ class WorkspaceManager:
         *,
         paper_count: int,
         claim_count: int,
+        touched_topics: Collection[TopicKey] | None = None,
     ) -> None:
         """Post-lock dispatch seam: runs only after the workspace lock is
         released and never raises across the commit boundary — dispatch
-        failures are recorded as ``dispatch_failed`` audit events."""
+        failures are recorded as ``dispatch_failed`` audit events.
+
+        EXP-B uniform invariant: every consensus-affecting mutation (ingest,
+        removal, adjudication commit) evaluates the persisted watch registry
+        here — the caller never needs to know watches exist. Registry
+        quiet-mode state is updated under a brief re-acquired workspace lock;
+        webhook I/O happens only after it is released again.
+        """
+        touched = set(touched_topics or ())
+        if not flips and not touched:
+            return
+
+        fired: list[tuple[TopicWatch, ConsensusFlip]] = []
+        suppressed: list[tuple[TopicWatch, ConsensusFlip]] = []
+        try:
+            ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+            with _workspace_lock(ws_dir):
+                watches = load_watch_registry(ws_dir)
+                if watches and (flips or touched):
+                    evaluation = evaluate_watches(
+                        watches,
+                        flips,
+                        touched,
+                        today=datetime.now(UTC).date(),
+                        fired_at=datetime.now(UTC),
+                    )
+                    if evaluation.changed:
+                        save_watch_registry(ws_dir, evaluation.watches)
+                    fired = [
+                        (item.watch, item.flip) for item in evaluation.fired
+                    ]
+                    suppressed = [
+                        (item.watch, item.flip)
+                        for item in evaluation.suppressed
+                    ]
+        except Exception as exc:
+            self._audit_watch_failure(
+                org_id,
+                workspace_id,
+                f"Watch evaluation failed: {exc}",
+                paper_count=paper_count,
+                claim_count=claim_count,
+            )
+            fired = []
+            suppressed = []
+
+        for watch, flip in fired:
+            self._dispatch_watch_fire(
+                org_id,
+                workspace_id,
+                watch,
+                flip,
+                paper_count=paper_count,
+                claim_count=claim_count,
+            )
+        for watch, flip in suppressed:
+            self._audit_watch_event(
+                org_id,
+                workspace_id,
+                action="watch_suppress",
+                detail=(
+                    f"Watch '{watch.watch_id}' suppressed on topic "
+                    f"'{flip.intervention_key}' → '{flip.outcome_key}': "
+                    "daily digest cap reached"
+                ),
+                paper_count=paper_count,
+                claim_count=claim_count,
+                status="ok",
+            )
+
         if not flips or dispatcher is None:
             return
         try:
             dispatcher(flips)
         except Exception as exc:
-            try:
-                self.record_event(
-                    org_id=org_id,
-                    workspace_id=workspace_id,
-                    action="dispatch_failed",
-                    paper_count=paper_count,
-                    claim_count=claim_count,
-                    status="error",
-                    detail=f"Consensus-flip dispatch failed: {exc}",
-                )
-            except Exception as audit_exc:
-                safe_warn(
-                    f"Could not record dispatch_failed audit event: {audit_exc}",
-                    stacklevel=4,
-                )
+            self._audit_watch_failure(
+                org_id,
+                workspace_id,
+                f"Consensus-flip dispatch failed: {exc}",
+                paper_count=paper_count,
+                claim_count=claim_count,
+            )
+
+    def _audit_watch_event(
+        self,
+        org_id: str,
+        workspace_id: str,
+        *,
+        action: WorkspaceAction,
+        detail: str,
+        paper_count: int,
+        claim_count: int,
+        status: AuditStatus,
+    ) -> None:
+        try:
+            self.record_event(
+                org_id=org_id,
+                workspace_id=workspace_id,
+                action=action,
+                paper_count=paper_count,
+                claim_count=claim_count,
+                status=status,
+                detail=detail,
+            )
+        except Exception as audit_exc:
+            safe_warn(
+                f"Could not record {action} audit event: {audit_exc}",
+                stacklevel=4,
+            )
+
+    def _audit_watch_failure(
+        self,
+        org_id: str,
+        workspace_id: str,
+        detail: str,
+        *,
+        paper_count: int,
+        claim_count: int,
+    ) -> None:
+        self._audit_watch_event(
+            org_id,
+            workspace_id,
+            action="dispatch_failed",
+            detail=detail,
+            paper_count=paper_count,
+            claim_count=claim_count,
+            status="error",
+        )
+
+    def _dispatch_watch_fire(
+        self,
+        org_id: str,
+        workspace_id: str,
+        watch: TopicWatch,
+        flip: ConsensusFlip,
+        *,
+        paper_count: int,
+        claim_count: int,
+    ) -> None:
+        """POST one fired watch's ``consensus_flip`` alert; never raises."""
+        topic_label = (
+            f"'{flip.intervention_key}' → '{flip.outcome_key}'"
+        )
+        try:
+            payload = build_consensus_flip_payload(
+                watch,
+                flip,
+                explorer_path=consensus_flip_explorer_path(
+                    flip.intervention_key, flip.outcome_key
+                ),
+                timestamp_utc=datetime.now(UTC).isoformat(),
+            )
+            ok, status, message = dispatch_webhook_alert(
+                watch.webhook_url,
+                payload,
+                sender=self._webhook_sender,
+            )
+        except Exception as exc:
+            self._audit_watch_failure(
+                org_id,
+                workspace_id,
+                f"Watch '{watch.watch_id}' webhook dispatch failed: {exc}",
+                paper_count=paper_count,
+                claim_count=claim_count,
+            )
+            return
+        if ok:
+            self._audit_watch_event(
+                org_id,
+                workspace_id,
+                action="watch_fire",
+                detail=(
+                    f"Watch '{watch.watch_id}' fired on topic {topic_label} "
+                    f"(HTTP {status})"
+                ),
+                paper_count=paper_count,
+                claim_count=claim_count,
+                status="ok",
+            )
+        else:
+            self._audit_watch_failure(
+                org_id,
+                workspace_id,
+                f"Watch '{watch.watch_id}' webhook dispatch failed on "
+                f"topic {topic_label}: {message}",
+                paper_count=paper_count,
+                claim_count=claim_count,
+            )
 
     def record_event(
         self,

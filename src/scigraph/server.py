@@ -16,7 +16,7 @@ from types import FrameType
 from typing import Any, get_args
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from graph.claim_graph import ClaimGraph
 from graph.scoring import compute_topic_consensus, score_claim_evidence
@@ -64,6 +64,20 @@ def _sanitize_request_id(raw: str | None) -> str:
         if _REQUEST_ID_PATTERN.fullmatch(stripped):
             return stripped
     return uuid.uuid4().hex
+
+
+class WatchCreateRequest(BaseModel):
+    """Validated consensus-watch registration body (REST / MCP)."""
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    intervention: str = Field(min_length=1)
+    outcome: str = Field(min_length=1)
+    webhook_url: str = Field(min_length=1)
+    watch_id: str | None = None
+    min_consecutive_flips: int = Field(default=1, ge=1)
+    min_score_delta: float = Field(default=0.0, ge=0.0, le=1.0)
+    daily_digest_cap: int = Field(default=10, ge=1)
 
 
 class ServerResponse(BaseModel):
@@ -306,6 +320,75 @@ def _build_openapi_spec() -> dict[str, Any]:
                     },
                 },
             },
+            "/api/v1/watches": {
+                "get": {
+                    "summary": "List persisted consensus watches for the workspace",
+                    "responses": {
+                        "200": {"description": "Registered topic watches"},
+                        "400": {"description": "Unbound workspace"},
+                    },
+                },
+                "post": {
+                    "summary": "Register a consensus watch on a topic",
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["intervention", "outcome", "webhook_url"],
+                                    "properties": {
+                                        "intervention": {"type": "string"},
+                                        "outcome": {"type": "string"},
+                                        "webhook_url": {"type": "string"},
+                                        "watch_id": {"type": "string"},
+                                        "min_consecutive_flips": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "default": 1,
+                                        },
+                                        "min_score_delta": {
+                                            "type": "number",
+                                            "minimum": 0.0,
+                                            "maximum": 1.0,
+                                            "default": 0.0,
+                                        },
+                                        "daily_digest_cap": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "default": 10,
+                                        },
+                                    },
+                                }
+                            }
+                        },
+                    },
+                    "responses": {
+                        "200": {"description": "Watch registered"},
+                        "400": {"description": "Invalid request or unbound workspace"},
+                        "403": {"description": "Requires admin role"},
+                    },
+                },
+            },
+            "/api/v1/watches/{watch_id}": {
+                "delete": {
+                    "summary": "Unregister a consensus watch by id",
+                    "parameters": [
+                        {
+                            "name": "watch_id",
+                            "in": "path",
+                            "required": True,
+                            "schema": {"type": "string"},
+                        }
+                    ],
+                    "responses": {
+                        "200": {"description": "Watch removed"},
+                        "400": {"description": "Invalid watch_id or unbound workspace"},
+                        "403": {"description": "Requires admin role"},
+                        "404": {"description": "Unknown watch id"},
+                    },
+                },
+            },
             "/api/v1/audit": {
                 "get": {
                     "summary": "Read workspace audit log events",
@@ -513,10 +596,18 @@ class SciGraphApp:
             requires_adjudicator = (
                 path == "/api/v1/adjudications" and method == "POST"
             )
+            requires_admin = (
+                (path == "/api/v1/watches" and method == "POST")
+                or (path.startswith("/api/v1/watches/") and method == "DELETE")
+            )
             required_role: ApiRole = (
-                "adjudicator"
-                if requires_adjudicator
-                else ("ingestor" if requires_ingestor else "reader")
+                "admin"
+                if requires_admin
+                else (
+                    "adjudicator"
+                    if requires_adjudicator
+                    else ("ingestor" if requires_ingestor else "reader")
+                )
             )
             decision = self.auth_gate.authorize(incoming_header, required_role)
             if not decision.allowed:
@@ -578,7 +669,7 @@ class SciGraphApp:
         params = parse_qs(parsed.query, keep_blank_values=False)
 
         if path == "/":
-            return self._require_get(method, lambda: self._handle_explorer())
+            return self._require_get(method, lambda: self._handle_explorer(params))
         if path == "/health":
             if method == "HEAD":
                 health_resp = self._handle_health()
@@ -623,6 +714,29 @@ class SciGraphApp:
                 f"Method {method} not allowed",
                 allow="GET, POST",
             )
+        if path == "/api/v1/watches":
+            if method == "GET":
+                return self._require_get(
+                    method, lambda: self._handle_watches_list()
+                )
+            if method == "POST":
+                return self._handle_watch_create(body, incoming_header)
+            return _error_response(
+                HTTPStatus.METHOD_NOT_ALLOWED,
+                f"Method {method} not allowed",
+                allow="GET, POST",
+            )
+        if path.startswith("/api/v1/watches/"):
+            watch_id = unquote(path[len("/api/v1/watches/") :]).strip()
+            if not watch_id or "/" in watch_id:
+                return _error_response(HTTPStatus.BAD_REQUEST, "Invalid watch_id in path")
+            if method != "DELETE":
+                return _error_response(
+                    HTTPStatus.METHOD_NOT_ALLOWED,
+                    f"Method {method} not allowed",
+                    allow="DELETE",
+                )
+            return self._handle_watch_remove(watch_id, incoming_header)
         if path == "/api/v1/audit":
             return self._require_get(method, lambda: self._handle_audit(params))
         if path == "/api/v1/verify":
@@ -682,12 +796,30 @@ class SciGraphApp:
             read_model,
         )
 
-    def _handle_explorer(self) -> ServerResponse:
+    def _handle_explorer(self, params: dict[str, list[str]]) -> ServerResponse:
+        # EXP-B deep link: ?intervention=&outcome= focuses the topic
+        # consensus row a consensus_flip alert points at. Keys are
+        # canonicalized with the graph's own TopicKeyer so alias surface
+        # forms resolve to the same row the alert named.
+        focus_topic: tuple[str, str] | None = None
+        raw_intervention = _first_param(params, "intervention")
+        raw_outcome = _first_param(params, "outcome")
+        if raw_intervention is not None and raw_outcome is not None:
+            intervention_key = self.graph.canonical_topic_key(
+                raw_intervention, "intervention"
+            )
+            outcome_key = self.graph.canonical_topic_key(raw_outcome, "outcome")
+            if intervention_key and outcome_key:
+                focus_topic = (intervention_key, outcome_key)
         with self._lock:
             contradictions, read_model = self._detect_visible_contradictions()
             experiments = propose_falsifiable_experiments(contradictions)
             rendered = render_claim_graph_html(
-                self.graph, contradictions, experiments, adjudications=read_model
+                self.graph,
+                contradictions,
+                experiments,
+                adjudications=read_model,
+                focus_topic=focus_topic,
             )
         return ServerResponse(
             status=HTTPStatus.OK,
@@ -1014,6 +1146,131 @@ class SciGraphApp:
                     record.model_dump(mode="json") for record in records
                 ],
             },
+        )
+
+    def _handle_watches_list(self) -> ServerResponse:
+        if (
+            self.workspace_manager is None
+            or self.org_id is None
+            or self.workspace_id is None
+        ):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                "Cannot list watches without a configured workspace",
+            )
+        try:
+            watches = self.workspace_manager.list_watches(
+                self.org_id, self.workspace_id
+            )
+        except FileNotFoundError as exc:
+            return _error_response(HTTPStatus.NOT_FOUND, str(exc))
+        except ValueError as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
+        except (OSError, sqlite3.Error) as exc:
+            return _error_response(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                f"Workspace watch read error: {exc}",
+            )
+        return _json_response(
+            HTTPStatus.OK,
+            {"watches": [watch.model_dump(mode="json") for watch in watches]},
+        )
+
+    @staticmethod
+    def _recover_admin_actor(
+        auth_gate: AuthGate | None, incoming_header: str | None
+    ) -> str:
+        """Recover the token label for watch audit attribution (admin role)."""
+        if auth_gate is not None and auth_gate.enabled:
+            decision = auth_gate.authorize(incoming_header, "admin")
+            if decision.allowed and decision.label:
+                return decision.label
+        return "local"
+
+    def _handle_watch_create(
+        self, body: bytes, incoming_header: str | None
+    ) -> ServerResponse:
+        if (
+            self.workspace_manager is None
+            or self.org_id is None
+            or self.workspace_id is None
+        ):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                "Cannot register a watch without a configured workspace",
+            )
+        if len(body) > MAX_REQUEST_BYTES:
+            return _error_response(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                f"Request body exceeds {MAX_REQUEST_BYTES} bytes",
+            )
+        try:
+            decoded = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, f"Invalid JSON payload: {exc}")
+        try:
+            request = WatchCreateRequest.model_validate(decoded, strict=False)
+        except ValidationError as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, f"Watch error: {exc}")
+
+        actor = self._recover_admin_actor(self.auth_gate, incoming_header)
+        try:
+            watch = self.workspace_manager.register_watch(
+                self.org_id,
+                self.workspace_id,
+                intervention=request.intervention,
+                outcome=request.outcome,
+                webhook_url=request.webhook_url,
+                watch_id=request.watch_id,
+                min_consecutive_flips=request.min_consecutive_flips,
+                min_score_delta=request.min_score_delta,
+                daily_digest_cap=request.daily_digest_cap,
+                actor=actor,
+            )
+        except (KeyError, ValueError, FileNotFoundError) as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
+        except (OSError, sqlite3.Error) as exc:
+            return _error_response(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                f"Workspace persistence error: {exc}",
+            )
+        return _json_response(
+            HTTPStatus.OK,
+            {"watch": watch.model_dump(mode="json")},
+        )
+
+    def _handle_watch_remove(
+        self, watch_id: str, incoming_header: str | None
+    ) -> ServerResponse:
+        if (
+            self.workspace_manager is None
+            or self.org_id is None
+            or self.workspace_id is None
+        ):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                "Cannot unregister a watch without a configured workspace",
+            )
+        actor = self._recover_admin_actor(self.auth_gate, incoming_header)
+        try:
+            removed = self.workspace_manager.unregister_watch(
+                self.org_id,
+                self.workspace_id,
+                watch_id,
+                actor=actor,
+            )
+        except KeyError as exc:
+            return _error_response(HTTPStatus.NOT_FOUND, str(exc))
+        except (ValueError, FileNotFoundError) as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
+        except (OSError, sqlite3.Error) as exc:
+            return _error_response(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                f"Workspace persistence error: {exc}",
+            )
+        return _json_response(
+            HTTPStatus.OK,
+            {"removed": removed.model_dump(mode="json")},
         )
 
     def _handle_audit(self, params: dict[str, list[str]]) -> ServerResponse:

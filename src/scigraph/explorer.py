@@ -2,6 +2,7 @@ import html
 from collections.abc import Sequence
 
 from graph.claim_graph import ClaimGraph
+from graph.scoring import compute_topic_consensus
 from scigraph.adjudication import (
     AdjudicationReadModel,
     pair_adjudication_status,
@@ -18,6 +19,7 @@ from scigraph.signatures import (
     contradiction_signature_for_pair,
     pair_condition_keys,
 )
+from scigraph.watch import topic_anchor_id
 
 _CSP_POLICY = (
     "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';"
@@ -105,6 +107,12 @@ _STYLESHEET = """
   .badge-adj-orphaned { border-color: var(--warn); color: #fcd34d; }
   .badge-adj-superseded { color: var(--muted); }
   tr.adj-orphaned-row td { color: var(--muted); }
+  .topic-focused { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .badge-consensus-increases { border-color: #059669; color: #a7f3d0; }
+  .badge-consensus-decreases { border-color: var(--danger); color: #fca5a5; }
+  .badge-consensus-no_effect { border-color: var(--accent); color: #bae6fd; }
+  .badge-consensus-none { color: var(--muted); }
+  .badge-consensus-contested { border-color: var(--warn); color: #fcd34d; }
   .factor { font-size: 0.92rem; color: #e2e8f0; margin-bottom: 8px; }
   .unsat-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .unsat-chip {
@@ -326,12 +334,87 @@ def _render_adjudication_records(
     )
 
 
+def _render_topic_consensus(
+    graph: ClaimGraph,
+    adjudications: AdjudicationReadModel | None,
+    focus_topic: tuple[str, str] | None,
+) -> str:
+    """Topic consensus table — the deep-link target for consensus_flip alerts.
+
+    Every row carries a stable ``topic_anchor_id`` anchor; ``focus_topic``
+    (canonical intervention/outcome keys) highlights the matching row and
+    renders a status banner. Badges always carry text labels — never
+    color-only (a11y parity with the adjudication trail).
+    """
+    topics = compute_topic_consensus(graph, dismissed=adjudications)
+    if not topics:
+        return '<div class="empty-state">No topic consensus rows in this graph.</div>'
+
+    banner = ""
+    if focus_topic is not None:
+        banner = (
+            '<div class="filter-empty-banner" role="status">'
+            "Focused topic: <strong>"
+            f"{_esc(focus_topic[0])}</strong> &rarr; "
+            f"<strong>{_esc(focus_topic[1])}</strong>"
+            " (arrived via consensus-flip alert)</div>"
+        )
+
+    rows: list[str] = []
+    for topic in topics:
+        anchor = topic_anchor_id(topic.intervention, topic.outcome)
+        direction = (
+            topic.consensus_direction.value
+            if topic.consensus_direction is not None
+            else "none"
+        )
+        direction_badge = (
+            f'<span class="badge badge-consensus-{_esc(direction)}">'
+            f"&#8596; {_esc(direction.replace('_', ' '))}</span>"
+        )
+        contested_badge = (
+            '<span class="badge badge-consensus-contested">'
+            "&#9888; contested</span>"
+            if topic.contested
+            else '<span class="badge badge-consensus-none">uncontested</span>'
+        )
+        focused = (
+            focus_topic is not None
+            and topic.intervention == focus_topic[0]
+            and topic.outcome == focus_topic[1]
+        )
+        row_attrs = (
+            f' id="{anchor}" class="topic-focused" data-focused="true"'
+            if focused
+            else f' id="{anchor}"'
+        )
+        rows.append(
+            f"<tr{row_attrs}>"
+            f"<td>{direction_badge}</td>"
+            f"<td class=\"mono\">{topic.consensus_score:.3f}</td>"
+            f"<td>{contested_badge}</td>"
+            f'<td style="overflow-wrap:anywhere">{_esc(topic.intervention)}</td>'
+            f'<td style="overflow-wrap:anywhere">{_esc(topic.outcome)}</td>'
+            "</tr>"
+        )
+    return (
+        banner
+        + '<div class="table-scroll" role="region" aria-label="Topic consensus" '
+        'tabindex="0">'
+        '<table class="edge-table"><thead><tr>'
+        "<th>Direction</th><th>Score</th><th>Status</th>"
+        "<th>Intervention</th><th>Outcome</th>"
+        f'</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+    )
+
+
 def render_claim_graph_html(
     graph: ClaimGraph,
     contradictions: Sequence[ContradictionPair],
     experiments: Sequence[FalsifiableExperiment],
     metrics: BenchmarkMetrics | None = None,
     adjudications: AdjudicationReadModel | None = None,
+    focus_topic: tuple[str, str] | None = None,
 ) -> str:
     exp_by_contra = {e.contradiction_id: e for e in experiments}
 
@@ -500,6 +583,13 @@ def render_claim_graph_html(
         '    <div id="edge-empty-filter" class="filter-empty-banner hidden">'
         "No items match the selected filter.</div>\n"
         f"    {edge_section_body}\n"
+        "  </section>\n"
+        + '  <section aria-label="Topic Consensus">\n'
+        "    <h2>Topic Consensus</h2>\n"
+        '    <p class="kpi-lbl">Directional consensus per canonical '
+        "(intervention, outcome) topic; consensus_flip watch alerts "
+        "deep-link to these rows.</p>\n"
+        f"    {_render_topic_consensus(graph, adjudications, focus_topic)}\n"
         "  </section>\n"
         + (
             '  <section aria-label="Adjudication Audit Trail">\n'

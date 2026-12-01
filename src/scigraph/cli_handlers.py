@@ -777,6 +777,80 @@ def _cmd_workspace(args: argparse.Namespace) -> int:
                     )
             return 0
 
+        if action == "watch":
+            watch_action = str(getattr(args, "watch_action", ""))
+            if watch_action == "add":
+                watch = manager.register_watch(
+                    org_id=org_id,
+                    workspace_id=workspace_id,
+                    intervention=str(args.intervention),
+                    outcome=str(args.outcome),
+                    webhook_url=str(args.webhook_url),
+                    watch_id=(
+                        str(args.watch_id) if getattr(args, "watch_id", None) else None
+                    ),
+                    min_consecutive_flips=int(args.min_consecutive),
+                    min_score_delta=float(args.min_score_delta),
+                    daily_digest_cap=int(args.daily_cap),
+                    actor=str(args.actor),
+                )
+                if as_json:
+                    sys.stdout.write(
+                        json.dumps(watch.model_dump(mode="json"), sort_keys=True, indent=2)
+                        + "\n"
+                    )
+                else:
+                    sys.stdout.write(
+                        f"Registered watch '{watch.watch_id}' on "
+                        f"{watch.intervention_key} → {watch.outcome_key} "
+                        f"({org_id}/{workspace_id})\n"
+                    )
+                return 0
+
+            if watch_action == "remove":
+                removed = manager.unregister_watch(
+                    org_id=org_id,
+                    workspace_id=workspace_id,
+                    watch_id=str(args.watch_id),
+                    actor=str(args.actor),
+                )
+                if as_json:
+                    sys.stdout.write(
+                        json.dumps(
+                            removed.model_dump(mode="json"), sort_keys=True, indent=2
+                        )
+                        + "\n"
+                    )
+                else:
+                    sys.stdout.write(
+                        f"Removed watch '{removed.watch_id}' from "
+                        f"{org_id}/{workspace_id}\n"
+                    )
+                return 0
+
+            if watch_action == "list":
+                watches = manager.list_watches(org_id, workspace_id)
+                if as_json:
+                    payload = [watch.model_dump(mode="json") for watch in watches]
+                    sys.stdout.write(
+                        json.dumps(payload, sort_keys=True, indent=2) + "\n"
+                    )
+                elif not watches:
+                    sys.stdout.write(
+                        f"No consensus watches for {org_id}/{workspace_id}.\n"
+                    )
+                else:
+                    for watch in watches:
+                        sys.stdout.write(
+                            f"{watch.watch_id} [{watch.intervention_key} → "
+                            f"{watch.outcome_key}] streak={watch.consecutive_flips} "
+                            f"cap={watch.daily_digest_cap} {watch.webhook_url}\n"
+                        )
+                return 0
+
+            sys.stderr.write(f"Unknown watch action '{watch_action}'.\n")
+            return 2
+
         if action == "remove-paper":
             paper_id = str(args.paper_id)
             removed_claims = manager.remove_paper(

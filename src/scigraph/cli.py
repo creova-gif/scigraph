@@ -390,6 +390,69 @@ def build_parser() -> argparse.ArgumentParser:
         "--json", action="store_true", help="Emit adjudication views as JSON."
     )
 
+    ws_watch = ws_sub.add_parser(
+        "watch",
+        help="Manage persisted consensus watches (EXP-B standing surveillance).",
+    )
+    ws_watch_sub = ws_watch.add_subparsers(dest="watch_action", required=True)
+
+    ws_watch_add = ws_watch_sub.add_parser(
+        "add", help="Register a consensus watch on a topic."
+    )
+    ws_watch_add.add_argument("--root", type=str, required=True, help="Workspace root directory.")
+    ws_watch_add.add_argument("--org", type=str, required=True, help="Organization ID slug.")
+    ws_watch_add.add_argument("--workspace", type=str, required=True, help="Workspace ID slug.")
+    ws_watch_add.add_argument("--intervention", type=str, required=True, help="Intervention text.")
+    ws_watch_add.add_argument("--outcome", type=str, required=True, help="Outcome text.")
+    ws_watch_add.add_argument(
+        "--webhook-url", type=str, required=True, help="Public HTTPS webhook URL."
+    )
+    ws_watch_add.add_argument(
+        "--watch-id", type=str, default=None, help="Optional watch id (auto-generated)."
+    )
+    ws_watch_add.add_argument(
+        "--min-consecutive",
+        type=int,
+        default=1,
+        help="Hysteresis: consecutive flip diffs required before firing (default 1).",
+    )
+    ws_watch_add.add_argument(
+        "--min-score-delta",
+        type=float,
+        default=0.0,
+        help="Hysteresis: fire early when |score delta| reaches this (0 disables).",
+    )
+    ws_watch_add.add_argument(
+        "--daily-cap",
+        type=int,
+        default=10,
+        help="Per-watch per-day digest cap (default 10).",
+    )
+    ws_watch_add.add_argument(
+        "--actor", type=str, default="cli", help="Actor label recorded on the audit event."
+    )
+    ws_watch_add.add_argument("--json", action="store_true", help="Emit watch as JSON.")
+
+    ws_watch_rm = ws_watch_sub.add_parser(
+        "remove", help="Unregister a consensus watch by id."
+    )
+    ws_watch_rm.add_argument("--root", type=str, required=True, help="Workspace root directory.")
+    ws_watch_rm.add_argument("--org", type=str, required=True, help="Organization ID slug.")
+    ws_watch_rm.add_argument("--workspace", type=str, required=True, help="Workspace ID slug.")
+    ws_watch_rm.add_argument("--watch-id", type=str, required=True, help="Watch id to remove.")
+    ws_watch_rm.add_argument(
+        "--actor", type=str, default="cli", help="Actor label recorded on the audit event."
+    )
+    ws_watch_rm.add_argument("--json", action="store_true", help="Emit removed watch as JSON.")
+
+    ws_watch_ls = ws_watch_sub.add_parser(
+        "list", help="List persisted consensus watches."
+    )
+    ws_watch_ls.add_argument("--root", type=str, required=True, help="Workspace root directory.")
+    ws_watch_ls.add_argument("--org", type=str, required=True, help="Organization ID slug.")
+    ws_watch_ls.add_argument("--workspace", type=str, required=True, help="Workspace ID slug.")
+    ws_watch_ls.add_argument("--json", action="store_true", help="Emit watches as JSON.")
+
     fetch_p = sub.add_parser("fetch", help="Fetch papers from external scientific APIs.")
     fetch_p.add_argument(
         "--source",

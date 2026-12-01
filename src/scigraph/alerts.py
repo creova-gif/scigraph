@@ -9,15 +9,21 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from scigraph.models import ContradictionPair
+from scigraph.models import ContradictionPair, EffectDirection
 from scigraph.net_guard import (
     NoRedirectHandler,
     assert_public_dns_resolution,
     validate_public_https_url,
 )
+from scigraph.watch import ConsensusFlip, TopicWatch
 
 AlertSeverity = Literal["critical", "warning", "info"]
-AlertEventType = Literal["contradiction_detected", "verification_failed", "pipeline_passed"]
+AlertEventType = Literal[
+    "contradiction_detected",
+    "verification_failed",
+    "pipeline_passed",
+    "consensus_flip",
+]
 WebhookSender = Callable[[str, bytes], int]
 
 _NoRedirectHandler = NoRedirectHandler
@@ -36,6 +42,11 @@ class AlertPayload(BaseModel):
     contradiction_ids: tuple[str, ...]
     rejected_claim_ids: tuple[str, ...]
     timestamp_utc: str
+    # EXP-B consensus_flip fields (additive; None for other event types).
+    watch_id: str | None = None
+    topic_intervention: str | None = None
+    topic_outcome: str | None = None
+    explorer_path: str | None = None
 
 
 def _validate_https_webhook_url(url: str) -> str:
@@ -79,6 +90,52 @@ def build_alert_payload(
         contradiction_ids=contradiction_ids,
         rejected_claim_ids=rejected_ids,
         timestamp_utc=timestamp_utc,
+    )
+
+
+def _direction_label(direction: EffectDirection | None) -> str:
+    return direction.value if direction is not None else "none"
+
+
+def build_consensus_flip_payload(
+    watch: TopicWatch,
+    flip: ConsensusFlip,
+    *,
+    explorer_path: str,
+    timestamp_utc: str,
+) -> AlertPayload:
+    """Build the ``consensus_flip`` webhook payload for one fired watch."""
+    intervention = flip.intervention_key
+    outcome = flip.outcome_key
+    return AlertPayload(
+        event_type="consensus_flip",
+        severity="warning",
+        title="SciGraph consensus flip",
+        summary=(
+            f"Watch '{watch.watch_id}': consensus on '{intervention}' → "
+            f"'{outcome}' flipped "
+            f"{_direction_label(flip.before_direction)} → "
+            f"{_direction_label(flip.after_direction)} "
+            f"(score {flip.before_score:.2f} → {flip.after_score:.2f}"
+            + (
+                ", contested"
+                if flip.after_contested and not flip.before_contested
+                else ""
+            )
+            + (
+                ", no longer contested"
+                if flip.before_contested and not flip.after_contested
+                else ""
+            )
+            + ")"
+        ),
+        contradiction_ids=(),
+        rejected_claim_ids=(),
+        timestamp_utc=timestamp_utc,
+        watch_id=watch.watch_id,
+        topic_intervention=intervention,
+        topic_outcome=outcome,
+        explorer_path=explorer_path,
     )
 
 
