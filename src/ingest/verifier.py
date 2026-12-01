@@ -119,6 +119,35 @@ _NUMWORD = (
     r"thereabouts)\b"
 )
 _NUM = r"(?:\d|" + _NUMWORD + r"|" + _NUMWORD[:-2] + r"\d)"
+# Quantity stems for ``Xfold`` compounds — ``twofold``/``double-fold``/
+# ``dozens-fold``. ``_FOLD_STEMS_SPACED`` drops stems that are
+# themselves plural nouns (``tons``/``loads``/``lots``/``halves``/
+# ``grosses``): a whitespace-separated ``X fold`` with those reads as
+# subject+verb (``pairs fold together``) in the bare dedicated arm,
+# so they only compound when glued or hyphenated. The spaced variant
+# also drops the ``s?``/``ed|ing`` widening for the same reason.
+_FOLD_STEMS = (
+    r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
+    r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
+    r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
+    r"ninety|hundred|thousand|million|billion|trillion|lakh|crore|"
+    r"dozen|score|gross|pair|couple|few|much|lot|lots|plenty|ton|"
+    r"tons|load|loads|number|half|quarter|handful|thereabouts|"
+    r"single|double|treble|triple|quadruple|quintuple|"
+    r"sextuple|septuple|octuple|nonuple|decuple|many|several|multi|"
+    r"halves|grosses|twin"
+)
+_FOLD_STEMS_SPACED = (
+    r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
+    r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
+    r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
+    r"ninety|hundred|thousand|million|billion|trillion|lakh|crore|"
+    r"dozen|score|gross|pair|couple|few|much|lot|plenty|ton|"
+    r"number|half|quarter|handful|thereabouts|"
+    r"single|double|treble|triple|quadruple|quintuple|"
+    r"sextuple|septuple|octuple|nonuple|decuple|many|several|multi|"
+    r"twin"
+)
 # Marker->digit bridge: whitespace, connectors, comparison and
 # grouping glyphs — ``n = 10 to =15``/``or >= 5``/``to "15"``/
 # ``to (15)`` all continue the raw.
@@ -166,16 +195,8 @@ _MIDWORD = (
     r"exceeding|no|less|fewer|nothing|singl(?:e|es|ed|ing)|twice|"
     r"thrice|doubl(?:e|es|ed|ing)|tripl(?:e|es|ed|ing)|"
     r"trebl(?:e|es|ed|ing)|quadrupl(?:e|es|ed|ing)|every|each|"
-    r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
-    r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
-    r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
-    r"ninety|hundred|thousand|million|billion|trillion|lakh|crore|"
-    r"dozen|score|gross|pair|couple|few|much|lot|lots|plenty|ton|"
-    r"tons|load|loads|number|half|quarter|handful|thereabouts|"
-    r"single|double|treble|triple|quadruple|quintuple|"
-    r"sextuple|septuple|octuple|nonuple|decuple|many|several|multi|"
-    r"halves|grosses|twin)"
-    r"s?[\s\u2010-\u2015-]*fold(?:s|ed|ing)?|"
+    r"(?:" + _FOLD_STEMS + r")"
+    r"s?[\s\u2010-\u2015\u2212-]*fold(?:s|ed|ing)?|"
     r"very|better|worse|higher|"
     r"lower|give|take|upwards|downwards|thereabouts|"
     r"from|between|for|inside|everywhere|exactly|precisely|"
@@ -268,16 +289,15 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + r"|[^\w]+(?i:folds?|\d+(?:\.\d+)?[\s\u2010-\u2015-]*"
     + r"fold(?:s|ed|ing)?|"
     + r"\d+(?:\.\d+)?[\s\u2010-\u2015-]*x\b|"
-    + r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
-    + r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
-    + r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
-    + r"ninety|hundred|thousand|million|billion|trillion|lakh|crore|"
-    + r"dozen|score|gross|pair|couple|few|much|lot|lots|plenty|ton|"
-    + r"tons|load|loads|number|half|quarter|handful|thereabouts|"
-    + r"single|double|treble|triple|quadruple|quintuple|"
-    + r"sextuple|septuple|octuple|nonuple|decuple|many|several|multi|"
-    + r"halves|grosses|twin)"
-    + r"s?[\s\u2010-\u2015-]*fold(?:s|ed|ing)?|"
+    # ``Xfold`` compounds split by separator class: glue/dash-only
+    # keeps plurals + ``-ed``/``-ing`` (``scoresfold``/``scores-fold``/
+    # ``double-folded`` are unambiguous); whitespace-separated forms
+    # drop ``s?``/``ed|ing`` and the plural-noun stems so subject+verb
+    # prose (``pairs fold together``/``scores fold into 15``) attests.
+    + r"(?:" + _FOLD_STEMS + r")"
+    + r"s?[-\u2010-\u2015\u2212]*fold(?:s|ed|ing)?|"
+    + r"(?:" + _FOLD_STEMS_SPACED + r")"
+    + r"[\s\u2010-\u2015\u2212-]*folds?|"
     + r"percent(?:ages?|ile|s)?|"
     + r"per[\s\u2010-\u2015-]+cent(?:ile)?|per[\s\u2010-\u2015-]+mille|"
     + r"per[\s\u2010-\u2015-]+(?:thousand|million|billion|trillion|lakh|crore)|"

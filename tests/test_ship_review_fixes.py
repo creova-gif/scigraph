@@ -3402,3 +3402,64 @@ def test_boundary_fold_compound_separated_and_plural_stems() -> None:
             VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
             not in res.failures
         ), text
+
+
+def test_boundary_fold_compound_bare_position_split() -> None:
+    # Adversarial-28: the dedicated arm fires with no numeral lookahead,
+    # so whitespace-separated ``<plural-noun> fold`` read as subject+verb
+    # prose (``pairs fold together``/``scores fold into 15``) must attest.
+    # Glue/dash forms stay unambiguous compounds and still block, as do
+    # spaced non-plural stems (``double fold``) — pre-existing behavior.
+    for text in (
+        "DOI: 10.5555/x.001 n = 10 scores fold into 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 scores folded into 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 scores folding into 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 scores folded 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 numbers fold into 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 pairs fold together, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 loads fold under 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 tons fold into 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 halves fold into 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 twins fold 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded mutants, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folding mutants, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folding 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to scores fold into 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 the scores fold into 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 a double-fold increase, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        res = verify_claim_verbatim(paper, claim)
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            not in res.failures
+        ), text
+    # glued/hyphenated compounds and spaced non-plural stems still
+    # block; U+2212 minus now joins the compound separator class.
+    for text in (
+        "n = 10 scoresfold 15, p < 0.051.",
+        "n = 10 scores-fold 15, p < 0.051.",
+        "n = 10 halvesfold 15, p < 0.051.",
+        "n = 10 halves-fold 15, p < 0.051.",
+        "n = 10 twinfold 15, p < 0.051.",
+        "n = 10 twin fold 15, p < 0.051.",
+        "n = 10 twin-fold 15, p < 0.051.",
+        "n = 10 doublefold 15, p < 0.051.",
+        "n = 10 double fold 15, p < 0.051.",
+        "n = 10 double-fold 15, p < 0.051.",
+        "n = 10 double-folded 15, p < 0.051.",
+        "n = 10 double-folding 15, p < 0.051.",
+        "n = 10 twofold 15, p < 0.051.",
+        "n = 10 two fold 15, p < 0.051.",
+        "n = 10 single fold proteins, p < 0.051.",
+        "n = 10 double fold patients, p < 0.051.",
+        "n = 10 to double\u2212fold 15, p < 0.051.",
+        "n = 10 double\u2212fold 15, p < 0.051.",
+        "n = 10 to pairs fold together 15, p < 0.051.",
+        "n = 10 to scores fold 15, p < 0.051.",
+    ):
+        _boundary_fail(text, "fold-compound-bare-split")
