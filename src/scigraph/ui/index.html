@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:">
+<title>SciGraph — AXIOM</title>
+<link rel="icon" href="/ui/brand/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/ui/sg.css">
+</head>
+<body>
+<a class="sg-skip" href="#sg-main">Skip to main content</a>
+<header class="sg-topbar" id="sg-topbar" aria-label="Record header"></header>
+<div class="sg-shell">
+  <nav class="sg-nav" id="sg-nav" aria-label="Primary"></nav>
+  <main class="sg-main" id="sg-main" tabindex="-1"></main>
+</div>
+<footer class="sg-footbar" id="sg-footbar"></footer>
+<div class="sg-live" id="sg-live" aria-live="polite" aria-atomic="true"></div>
+<script>window.SG_CTX = __SG_CTX__;</script>
+<script src="/ui/sg.js"></script>
+<script src="/ui/screens.js"></script>
+</body>
+</html>

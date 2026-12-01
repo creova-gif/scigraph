@@ -184,3 +184,32 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Effort estimate:** human XS.
 - **Priority:** P3.
 - **Depends on / blocked by:** nothing.
+
+## TODO-15: AXIOM UI residuals — marketing surfaces, report-template tokens, benchmark depth, PROPOSED components
+
+- **What:** ADR-015 shipped the in-app product UI (S01–S12) at `/` with the
+  classic explorer preserved at `/classic`. Deferred residuals:
+  - **Marketing surfaces S13+:** homepage, docs, legal, auth, status, etc.
+    are out of scope (C-register + Archivo Black allowed there only).
+  - **`scigraph report` HTML template:** still renders via
+    `explorer.render_claim_graph_html` (dark theme, pre-AXIOM). Aligning it
+    to `--sg-*` tokens is a follow-up — the report is a product surface per
+    the handoff.
+  - **Benchmark depth:** S09 shows aggregate `BenchmarkMetrics` from
+    `GET /api/v1/benchmark`; per-layout breakdown and retained failure
+    cases stay CLI-only (`scigraph benchmark` / `run_benchmark_audit`).
+    Exposing the audit bundle over REST needs a payload-shape decision.
+  - **PROPOSED components:** several registry components ship unregistered
+    states (specimen seam, graph inspector drawer, gap cells); promote per
+    DESIGN_GOVERNANCE after a design QA pass.
+  - **Verify queue persistence:** S04 runs `POST /api/v1/verify` on demand;
+    a persistent candidate queue backed by `needs_review.jsonl` has no API
+    surface yet (TODO-13 residual).
+  - **Graph traverse motion:** node→edge focus traversal (240ms) is not
+    implemented; selection is instant per reduced-motion-safe defaults.
+- **Context:** `docs/adr/015-branded-product-ui.md`,
+  `docs/design/SCIGRAPH_SCREEN_INVENTORY.md`.
+- **Effort estimate:** human M / CC M total.
+- **Priority:** P2.
+- **Depends on / blocked by:** marketing work needs C-register approval;
+  report-template alignment is independent.

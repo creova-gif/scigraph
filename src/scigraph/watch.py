@@ -277,7 +277,7 @@ def topic_anchor_id(intervention_key: str, outcome_key: str) -> str:
 def consensus_flip_explorer_path(intervention_key: str, outcome_key: str) -> str:
     """Explorer deep link for a flipped topic (lands on its consensus row)."""
     return (
-        "/?"
+        "/classic?"
         + urllib.parse.urlencode(
             {"intervention": intervention_key, "outcome": outcome_key}
         )

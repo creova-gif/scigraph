@@ -335,7 +335,7 @@ def test_ingest_flip_dispatches_consensus_flip_webhook(tmp_path: Path) -> None:
     assert payload["watch_id"] == "w-fire"
     assert payload["topic_intervention"] == "drugx"
     assert payload["topic_outcome"] == "reaction time"
-    assert payload["explorer_path"].startswith("/?intervention=drugx")
+    assert payload["explorer_path"].startswith("/classic?intervention=drugx")
     assert f"#{topic_anchor_id('drugx', 'reaction time')}" in payload["explorer_path"]
 
     fires = manager.read_audit_log("org", "ws", action="watch_fire")
@@ -644,7 +644,7 @@ def test_explorer_renders_topic_consensus_and_focus(tmp_path: Path) -> None:
 def test_explorer_deep_link_via_query_params(tmp_path: Path) -> None:
     app = _workspace_app(tmp_path)
     status, ctype, body = app.handle_request(
-        "GET", "/?intervention=DrugX&outcome=reaction%20time"
+        "GET", "/classic?intervention=DrugX&outcome=reaction%20time"
     )
     assert status == 200
     assert "text/html" in ctype

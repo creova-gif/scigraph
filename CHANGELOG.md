@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **AXIOM branded product UI (ADR-015):**
+  - `/` now serves the AXIOM app shell (`src/scigraph/ui/`: hand-written HTML/CSS/JS, zero-dep per ADR-009) implementing screens S01–S12 — Research Studio, Paper Library, Evidence Inspector, Verify Queue, Claim Graph (SVG, achromatic edges, sha256 claim-glyph mint), Contradiction Specimen with adjudication, Reasoning Inspector, Experiment proposals, Benchmark Dashboard, Research Gaps, Outputs/Reports, Workspace Settings.
+  - `/app` serves the same shell ungated so Bearer-token entry is possible before gated calls; `/classic` and `/explorer` preserve the pre-AXIOM explorer (now auth-gated; watch-alert deep links updated).
+  - New read endpoints: `GET /api/v1/edges` (graph edges for S05) and `GET /api/v1/benchmark` (cached deterministic benchmark metrics for S09); `GET /api/v1/contradictions` payloads now always carry the content `signature` for adjudication.
+  - AXIOM hard rules enforced: `--sg-signal*` restricted to verification-pass chrome, state = shape+glyph+label, designed absences (`— not reported`, `SOURCE-MISSING`, `UNMAPPED`), mandatory honesty line, WCAG 2.1 AA semantics, `prefers-reduced-motion` fallback.
+
 - **Delight scan / productization:**
   - `scigraph demo` — bundled 5-paper open-access showcase corpus (`src/scigraph/demo.py`) plus one curated contradiction paper, ingested into a `demo/showcase` workspace with corpus snapshot and next-step commands.
   - `scigraph watch <dir>` — stdlib polling watcher (`src/scigraph/dirwatch.py`) that re-ingests dropped `.json`/`.pdf`/`.csv`/`.tsv`/`.xml` files into a workspace once their size/mtime signature stabilizes; `--once`, `--interval`, `--json`, graceful Ctrl-C.
