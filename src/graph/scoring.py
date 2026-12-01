@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from graph.claim_graph import ClaimGraph
 from scigraph.adjudication import AdjudicationReadModel
 from scigraph.models import (
+    ComparisonOperator,
     EdgeRelation,
     EffectDirection,
     EvidenceEdge,
@@ -260,7 +261,14 @@ def score_claim_evidence(
         if sample_size_n is not None:
             base_weight += min(0.35, sample_size_n / 1000.0 * 0.35)
 
-        if p_value is not None:
+        # Only operators establishing an upper bound on the true p-value
+        # ("=", "<", "<=") justify a significance bonus: ">=" reports a lower
+        # bound, so the actual p could be nonsignificant.
+        if p_value is not None and stats.p_operator in (
+            ComparisonOperator.EQ,
+            ComparisonOperator.LT,
+            ComparisonOperator.LE,
+        ):
             if p_value < 0.01:
                 base_weight += 0.25
             elif p_value < 0.05:

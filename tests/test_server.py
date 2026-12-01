@@ -774,3 +774,23 @@ def test_create_http_server_enforces_loopback_bind_invariant() -> None:
         assert authed_server.server_address[1] > 0
     finally:
         authed_server.server_close()
+
+
+def test_app_verify_degenerate_statistic_returns_400() -> None:
+    """Extraction can build StatisticalEvidence(p_value=0.0) which fails
+    pydantic validation — the non-persist path must return a structured
+    400, not drop the connection."""
+    app = SciGraphApp()
+    paper = _make_paper(
+        paper_id="paper-degenerate",
+        doi="10.5555/verify.200",
+        title="Degenerate p-value",
+        claim_sentence=(
+            "Treatment with DrugX under fatigue decreased reaction time "
+            "compared with placebo (n = 120, p = 0.000)."
+        ),
+    )
+    body = json.dumps({"papers": [paper.model_dump(mode="json")]}).encode("utf-8")
+    status, _, resp_body = app.handle_request("POST", "/api/v1/verify", body)
+    assert status == 400
+    assert "error" in json.loads(resp_body)

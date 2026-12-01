@@ -780,6 +780,17 @@ class WorkspaceManager:
                 prefix=".audit.jsonl.",
                 create_parents=True,
             )
+            # The adjudication log is authoritative for read-model decisions
+            # (audit events cannot reconstruct split children); bundle it so
+            # recovery preserves dismissals/upholds.
+            adj_log = ws_dir / "adjudications.jsonl"
+            if adj_log.exists():
+                atomic_write_text(
+                    output_dir / "adjudications.jsonl",
+                    adj_log.read_text(encoding="utf-8"),
+                    prefix=".adjudications.jsonl.",
+                    create_parents=True,
+                )
 
             self.record_event(
                 org_id=org_id,

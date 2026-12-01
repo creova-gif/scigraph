@@ -11,6 +11,7 @@ directory, not any single file.
 | `workspace.json` | tenant config (org/workspace/name/created_at) | no — recreate with `workspace init` |
 | `graph.db` (+ `-wal`/`-shm`) | **the graph — single point of failure** | no — this is the data |
 | `audit.jsonl` | append-only provenance event trail | no — evidence trail, not a data replay log |
+| `adjudications.jsonl` | append-only adjudication decisions (EXP-D) | no — read model derives dismissals/splits from it |
 | `.workspace.lock` | advisory flock file | yes — regenerated |
 
 `audit.jsonl` records *actions and counts*, not paper payloads. It is the
@@ -40,7 +41,8 @@ Pick one; all copy the same set: `workspace.json`, `graph.db`, `audit.jsonl`.
 
 2. **Workspace bundle export (portable snapshot).**
    `scigraph workspace export-bundle --org X --workspace Y --output <dir>`
-   writes `graph.json`, `provenance.json`, `workspace.json`, `audit.jsonl` as
+   writes `graph.json`, `provenance.json`, `workspace.json`, `audit.jsonl`,
+   and `adjudications.jsonl` (when present) as
    an atomic bundle — the right artifact for off-host or long-term retention,
    and HMAC-signable for integrity.
 
@@ -51,7 +53,8 @@ Pick one; all copy the same set: `workspace.json`, `graph.db`, `audit.jsonl`.
 ## Restore
 
 - **From `graph.db` backup:** stop the process, place the backed-up `graph.db`
-  (and `workspace.json`/`audit.jsonl`) in the workspace directory, restart.
+  (and `workspace.json`/`audit.jsonl`/`adjudications.jsonl`) in the workspace
+  directory, restart.
 - **From bundle:** `workspace init` a fresh workspace, then `scigraph workspace
   ingest` the bundle's `graph.json` papers into it. Two caveats: (1) provenance
   re-derives from evidence — connector-sourced papers whose DOI is absent from
@@ -59,7 +62,9 @@ Pick one; all copy the same set: `workspace.json`, `graph.db`, `audit.jsonl`.
   gate unless you pass `--trust-connector-provenance` (the operator's explicit
   assertion that the file came from trusted connectors); (2) claims and edges
   are re-derived deterministically — the bundle's `audit.jsonl` and
-  `provenance.json` are retained alongside for evidence continuity.
+  `provenance.json` are retained alongside for evidence continuity. To
+  preserve adjudication decisions, copy the bundle's `adjudications.jsonl`
+  into the restored workspace directory before serving traffic.
 
 ## SPOF posture
 

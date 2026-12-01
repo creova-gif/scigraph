@@ -44,6 +44,7 @@ def _make_paper_and_claim(
     direction: EffectDirection = EffectDirection.INCREASES,
     p_value_raw: str = "p = 0.003",
     p_value: float = 0.003,
+    p_operator: ComparisonOperator = ComparisonOperator.EQ,
     sample_size_raw: str = "n = 300",
     sample_size: int = 300,
     effect_size_raw: str | None = "d = 0.40",
@@ -92,7 +93,7 @@ def _make_paper_and_claim(
             direction=direction,
         ),
         statistics=StatisticalEvidence(
-            p_operator=ComparisonOperator.EQ,
+            p_operator=p_operator,
             p_value=p_value,
             p_value_raw=p_value_raw,
             sample_size=sample_size,
@@ -117,6 +118,8 @@ def _single_claim_graph(
     publication_year: int = 2024,
     pub_types: tuple[str, ...] = (),
     cited_by_count: int | None = None,
+    p_operator: ComparisonOperator = ComparisonOperator.EQ,
+    p_value_raw: str = "p = 0.003",
 ) -> tuple[ClaimGraph, str]:
     graph = ClaimGraph()
     paper, claim = _make_paper_and_claim(
@@ -126,6 +129,8 @@ def _single_claim_graph(
         publication_year=publication_year,
         pub_types=pub_types,
         cited_by_count=cited_by_count,
+        p_operator=p_operator,
+        p_value_raw=p_value_raw,
     )
     graph.add_verified_claim(paper, claim)
     graph.build_edges()
@@ -372,3 +377,21 @@ def test_weighting_composes_with_adjudication_dismissal() -> None:
     topics = compute_topic_consensus(graph, dismissed=read_model, as_of_year=2024)
     assert len(topics) == 1
     assert topics[0].as_of_year == 2024
+
+
+def test_ge_p_operator_gets_no_significance_bonus() -> None:
+    """``p >= x`` reports a lower bound — the true p could be nonsignificant,
+    so it must not earn the same bonus as an upper-bound operator."""
+    eq_graph, eq_id = _single_claim_graph(
+        paper_id="p-eq", doi="10.6000/eq.001", claim_id="c-eq", p_operator=ComparisonOperator.EQ
+    )
+    ge_graph, ge_id = _single_claim_graph(
+        paper_id="p-ge",
+        doi="10.6000/ge.001",
+        claim_id="c-ge",
+        p_operator=ComparisonOperator.GE,
+        p_value_raw="p >= 0.003",
+    )
+    eq_score = score_claim_evidence(eq_graph, as_of_year=2024)[eq_id]
+    ge_score = score_claim_evidence(ge_graph, as_of_year=2024)[ge_id]
+    assert eq_score.evidence_strength > ge_score.evidence_strength

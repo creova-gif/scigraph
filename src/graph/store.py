@@ -142,6 +142,11 @@ class GraphSQLiteStore:
     def load_graph(self) -> ClaimGraph:
         """Load and validate the persisted ClaimGraph from SQLite."""
         with self._connection() as conn:
+            # Explicit read transaction: the three SELECTs must observe one
+            # snapshot — Python's sqlite3 context manager does not BEGIN for
+            # SELECTs, so a concurrent save_graph commit could otherwise tear
+            # the read (old papers + new claims).
+            conn.execute("BEGIN")
             papers = [
                 json.loads(row[0])
                 for row in conn.execute("SELECT payload_json FROM papers ORDER BY rowid")
@@ -179,6 +184,9 @@ class GraphSQLiteStore:
         which recomputes edges from re-verified claims.
         """
         with self._connection() as conn:
+            # Same snapshot guarantee as load_graph: claims and edges must be
+            # read inside one transaction or a concurrent save can tear them.
+            conn.execute("BEGIN")
             claims = tuple(
                 ScientificClaim.model_validate_json(row[0])
                 for row in conn.execute(

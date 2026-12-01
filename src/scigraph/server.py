@@ -1162,10 +1162,17 @@ class SciGraphApp:
             return _json_response(HTTPStatus.OK, {"reports": reports})
 
         reports = []
-        for paper in papers:
-            claims = extract_claims_from_paper(paper)
-            report = verify_paper_claims(paper, claims)
-            reports.append(report.model_dump(mode="json"))
+        try:
+            for paper in papers:
+                claims = extract_claims_from_paper(paper)
+                report = verify_paper_claims(paper, claims)
+                reports.append(report.model_dump(mode="json"))
+        except ValueError as exc:
+            # Extraction can surface pydantic ValidationError (a ValueError)
+            # for degenerate statistics (e.g. p = 0.0); return a structured
+            # client error like the persistent path instead of dropping
+            # the connection.
+            return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
 
         return _json_response(HTTPStatus.OK, {"reports": reports})
 

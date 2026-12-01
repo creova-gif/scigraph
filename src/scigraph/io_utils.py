@@ -125,7 +125,7 @@ def safe_warn(message: str, stacklevel: int = 3) -> None:
         try:
             if sys.stderr is not None:
                 sys.stderr.write(f"warning: {message}\n")
-        except Exception:
+        except (OSError, ValueError):
             pass
 
 

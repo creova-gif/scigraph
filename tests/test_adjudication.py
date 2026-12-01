@@ -855,3 +855,28 @@ def test_append_many_writes_batch_atomically(tmp_path: Path) -> None:
     )
     log.append_many(records)
     assert log.load_all() == records
+
+
+def test_export_bundle_includes_adjudications_log(tmp_path: Path) -> None:
+    """The compliance bundle must carry adjudications.jsonl so bundle-based
+    recovery preserves dismissals/split decisions."""
+    manager, signature = _setup_contradiction_workspace(tmp_path / "root")
+    manager.adjudicate_contradiction(
+        "org-adj",
+        "ws-adj",
+        signature=signature,
+        verdict=AdjudicationVerdict.DISMISS,
+        actor="reviewer",
+    )
+    out = tmp_path / "bundle"
+    manager.export_workspace_bundle("org-adj", "ws-adj", out)
+    bundled = out / "adjudications.jsonl"
+    assert bundled.exists()
+    lines = [
+        json.loads(line)
+        for line in bundled.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert len(lines) == 1
+    assert lines[0]["signature"] == signature
+    assert lines[0]["verdict"] == "dismiss"
