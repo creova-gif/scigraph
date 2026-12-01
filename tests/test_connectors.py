@@ -164,6 +164,78 @@ def test_parse_europepmc_json_extracts_and_skips_incomplete() -> None:
     assert second.venue == "EuropePMC"
 
 
+def test_parse_europepmc_json_captures_cited_by_count_and_pub_types() -> None:
+    """EXP-E: EuropePMC citation count and pubType labels feed evidence weighting."""
+    payload = json.dumps(
+        {
+            "resultList": {
+                "result": [
+                    {
+                        "id": "99900001",
+                        "doi": "10.1234/rct.1",
+                        "title": "Trial Paper",
+                        "authorString": "A. Author",
+                        "journalTitle": "J Trials",
+                        "pubYear": "2023",
+                        "abstractText": "Randomized trial result (p < 0.01, n = 200).",
+                        "citedByCount": 57,
+                        "pubTypeList": {
+                            "pubType": [
+                                "Randomized Controlled Trial",
+                                "Journal Article",
+                            ]
+                        },
+                    },
+                    {
+                        "id": "99900002",
+                        "doi": "10.1234/nocount.2",
+                        "title": "Uncited Paper",
+                        "abstractText": "Observation without citation metadata.",
+                        "pubYear": "2022",
+                        "citedByCount": "not-a-number",
+                        "pubTypeList": {"pubType": "not-a-list"},
+                    },
+                ]
+            }
+        }
+    ).encode("utf-8")
+
+    papers = parse_europepmc_json(payload)
+    assert len(papers) == 2
+
+    trial = papers[0]
+    assert trial.cited_by_count == 57
+    assert trial.pub_types == (
+        "Randomized Controlled Trial",
+        "Journal Article",
+    )
+
+    uncited = papers[1]
+    # Invalid citedByCount → unknown (None), not zero; malformed pubTypeList
+    # → empty (neutral study-design signal).
+    assert uncited.cited_by_count is None
+    assert uncited.pub_types == ()
+
+    # Missing fields entirely stay neutral too.
+    bare = json.dumps(
+        {
+            "resultList": {
+                "result": [
+                    {
+                        "id": "99900003",
+                        "title": "Bare Paper",
+                        "abstractText": "No metadata fields at all.",
+                        "pubYear": "2021",
+                    }
+                ]
+            }
+        }
+    ).encode("utf-8")
+    bare_papers = parse_europepmc_json(bare)
+    assert bare_papers[0].cited_by_count is None
+    assert bare_papers[0].pub_types == ()
+
+
 def test_parse_europepmc_json_rejects_invalid_json() -> None:
     with pytest.raises(ValueError, match="Invalid EuropePMC JSON"):
         parse_europepmc_json(b"{not-valid-json")

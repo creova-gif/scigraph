@@ -232,6 +232,13 @@ class Paper(BaseModel):
     venue: str = Field(min_length=1)
     full_text: str = Field(min_length=1)
     sections: tuple[PaperSection, ...] = Field(default=())
+    # Connector-supplied publication-type labels (e.g. EuropePMC pubTypeList:
+    # "Randomized Controlled Trial", "Review"). Empty when the source has no
+    # such metadata (arXiv, local corpora) — scoring treats that as neutral.
+    pub_types: tuple[str, ...] = Field(default=())
+    # Citation count reported by the source index (EuropePMC citedByCount).
+    # None means "source does not report citations" — neutral, not zero.
+    cited_by_count: int | None = Field(default=None, ge=0)
 
     @field_validator("doi")
     @classmethod

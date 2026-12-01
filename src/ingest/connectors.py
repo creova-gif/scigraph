@@ -21,6 +21,32 @@ _ARXIV_NS = "http://arxiv.org/schemas/atom"
 _FALLBACK_ID_SANITIZE = re.compile(r"[^-._;()/:A-Za-z0-9]")
 _VERSION_SUFFIX_RE = re.compile(r"v\d+$")
 _DEFAULT_PUB_YEAR = 2024
+_MAX_PUB_TYPES = 32
+
+
+def _parse_pub_types(raw: object) -> tuple[str, ...]:
+    """Extract EuropePMC ``pubTypeList.pubType`` labels (bounded, normalized)."""
+    if not isinstance(raw, dict):
+        return ()
+    entries = raw.get("pubType")
+    if not isinstance(entries, list):
+        return ()
+    types: list[str] = []
+    for entry in entries:
+        if isinstance(entry, str) and entry.strip():
+            cleaned = _normalize_whitespace(entry)
+            if cleaned:
+                types.append(cleaned)
+        if len(types) >= _MAX_PUB_TYPES:
+            break
+    return tuple(types)
+
+
+def _parse_cited_by_count(raw: object) -> int | None:
+    """Parse EuropePMC ``citedByCount``; absent/invalid → None (unknown)."""
+    if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 0:
+        return raw
+    return None
 
 _NoRedirectHandler = NoRedirectHandler
 _assert_public_dns_resolution = assert_public_dns_resolution
@@ -79,6 +105,8 @@ def _build_abstract_paper(
     publication_year: int,
     venue: str,
     abstract: str,
+    pub_types: tuple[str, ...] = (),
+    cited_by_count: int | None = None,
 ) -> Paper:
     section = PaperSection(
         kind=SectionKind.ABSTRACT,
@@ -98,6 +126,8 @@ def _build_abstract_paper(
         venue=venue,
         full_text=full_text,
         sections=(section,),
+        pub_types=pub_types,
+        cited_by_count=cited_by_count,
     )
 
 
@@ -240,6 +270,8 @@ def parse_europepmc_json(payload_bytes: bytes) -> list[Paper]:
                 publication_year=pub_year,
                 venue=venue,
                 abstract=abstract,
+                pub_types=_parse_pub_types(entry.get("pubTypeList")),
+                cited_by_count=_parse_cited_by_count(entry.get("citedByCount")),
             )
         )
     return papers
