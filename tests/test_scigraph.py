@@ -29,6 +29,7 @@ from scigraph.models import (
     ClaimVerificationResult,
     ComparisonOperator,
     ContradictionKind,
+    DoiProvenance,
     EdgeRelation,
     EffectDirection,
     EvidenceEdge,
@@ -101,7 +102,7 @@ def test_layout_aware_pdf_extraction_on_5_open_access_papers() -> None:
         assert len(claims) == 2
 
         report = verify_paper_claims(paper, claims)
-        assert report.doi_verified is True
+        assert report.provenance_verified is True
         assert len(report.verified_claims) == 2
         assert len(report.rejected_claim_ids) == 0
 
@@ -282,7 +283,7 @@ def test_exporters_html_explorer_and_cli_integration(tmp_path: Path) -> None:
             PaperVerificationReport(
                 paper_id="bad-paper",
                 doi="10.1000/bad",
-                doi_verified=False,
+                provenance_verified=False,
                 claim_results=(
                     ClaimVerificationResult(
                         claim_id="bad-c1",
@@ -361,3 +362,139 @@ def test_exporters_html_explorer_and_cli_integration(tmp_path: Path) -> None:
 
     missing_out = tmp_dir / "missing_dir" / "out.json"
     assert main(["report", "--format", "json", "--output", str(missing_out)]) == 2
+
+
+def test_verify_paper_claims_provenance_gate_matrix() -> None:
+    # Value: protects=T1 provenance-aware DOI verification — connector_metadata
+    # papers verify claims without the DOI appearing in full_text, while
+    # fabricated 10.0000/* DOIs stay provenance-unverified yet still admit
+    # verified claims (corpus_loader no longer mass-rejects); fails_when=the
+    # verbatim DOI check is re-applied to non-parsed provenance or claim
+    # verification is re-coupled to provenance_verified (both collapse the
+    # connector/local-PDF admit rate to ~0); why_new=existing verifier tests
+    # only exercise PARSED papers; seam=none; no_claim=does not weaken the
+    # PARSED verbatim requirement (covered by the decoy test above).
+    sentence = (
+        "Treatment with DrugX under fatigue decreased reaction time "
+        "compared with placebo (n = 100, p = 0.01)."
+    )
+
+    connector_paper = Paper(
+        paper_id="conn-1",
+        doi="10.1234/conn.1",
+        doi_provenance=DoiProvenance.CONNECTOR_METADATA,
+        title="Connector Paper",
+        authors=("Ada Lovelace",),
+        publication_year=2025,
+        venue="EuropePMC",
+        full_text=f"Results\n{sentence}",
+    )
+    claims = extract_claims_from_paper(connector_paper)
+    assert len(claims) == 1
+    report = verify_paper_claims(connector_paper, claims)
+    assert report.doi_provenance is DoiProvenance.CONNECTOR_METADATA
+    assert report.provenance_verified is True
+    assert len(report.verified_claims) == 1
+    assert (
+        VerificationFailureReason.DOI_NOT_VERBATIM_IN_SOURCE
+        not in report.claim_results[0].failures
+    )
+
+    fabricated_paper = Paper(
+        paper_id="fab-1",
+        doi="10.0000/local.fab",
+        doi_provenance=DoiProvenance.PARSED,  # producer lies; must be coerced
+        title="Local PDF Paper",
+        authors=("Ada Lovelace",),
+        publication_year=2025,
+        venue="local-pdf",
+        full_text=f"Results\n{sentence}",
+    )
+    # 10.0000/* is coerced to FABRICATED at the model boundary.
+    assert fabricated_paper.doi_provenance is DoiProvenance.FABRICATED
+    fab_claims = extract_claims_from_paper(fabricated_paper)
+    assert len(fab_claims) == 1
+    fab_report = verify_paper_claims(fabricated_paper, fab_claims)
+    assert fab_report.doi_provenance is DoiProvenance.FABRICATED
+    assert fab_report.provenance_verified is False
+    assert len(fab_report.verified_claims) == 1
+    assert fab_report.rejected_claim_ids == ()
+
+
+def test_extract_claims_assigns_deterministic_content_hash_ids() -> None:
+    # Value: protects=T2 content-hash claim IDs — re-extraction must reproduce
+    # identical IDs and duplicate claim tuples must still get distinct IDs
+    # (claim_id keys ClaimGraph._claims, so a collision silently drops a claim,
+    # and unstable IDs churn diff/provenance signature records);
+    # fails_when=ID generation loses the duplicate ordinal (identical tuples
+    # collide) or stops being deterministic across calls; why_new=no test
+    # asserts claim_id values or their stability — existing tests assert counts
+    # only; seam=none; no_claim=does not pin the hash digest beyond the claim-
+    # prefix, determinism, and uniqueness.
+    sentence = (
+        "Treatment with DrugX under fatigue decreased reaction time "
+        "compared with placebo (n = 100, p = 0.01)."
+    )
+    paper = Paper(
+        paper_id="p-hash",
+        doi="10.1234/hash.1",
+        title="Hash ID Paper",
+        authors=("Ada Lovelace",),
+        publication_year=2025,
+        venue="Journal of Deterministic Tests",
+        full_text=f"DOI: 10.1234/hash.1\nResults\n{sentence} {sentence}",
+    )
+
+    first = extract_claims_from_paper(paper)
+    second = extract_claims_from_paper(paper)
+    assert len(first) == 2
+    assert [c.claim_id for c in first] == [c.claim_id for c in second]
+    assert len({c.claim_id for c in first}) == 2
+    assert all(c.claim_id.startswith("claim-") for c in first)
+
+    other_paper = paper.model_copy(update={"paper_id": "p-hash-other"})
+    other = extract_claims_from_paper(other_paper)
+    assert all(c.claim_id not in {f.claim_id for f in first} for c in other)
+
+
+def test_paper_fabricated_doi_namespace_always_coerces() -> None:
+    # Value: protects=models.py documented invariant — "10.0000/* namespace is
+    # reserved for synthesized placeholder DOIs; they are always FABRICATED
+    # regardless of what a producer claims." A Paper built (or JSON-loaded via
+    # corpus ingest) with a 10.0000/* DOI and no explicit doi_provenance must
+    # still coerce; fails_when=doi_provenance omits validate_default=True so
+    # the coercion validator is skipped for defaulted fields (RED at HEAD:
+    # observed doi_provenance stays PARSED) — JSON-corpus papers with
+    # placeholder DOIs then take the PARSED verbatim-DOI path and mass-reject;
+    # why_new=the connectors test only covers an explicitly-passed provenance;
+    # seam=none; no_claim=does not assert which default the producer intended,
+    # only that the reserved namespace cannot pass as PARSED.
+    sentence = (
+        "Treatment with DrugX under fatigue decreased reaction time "
+        "compared with placebo (n = 100, p = 0.01)."
+    )
+    built = Paper(
+        paper_id="ns-1",
+        doi="10.0000/local.ns",
+        title="Namespace Paper",
+        authors=("Ada Lovelace",),
+        publication_year=2025,
+        venue="local-pdf",
+        full_text=f"Results\n{sentence}",
+    )
+    assert built.doi_provenance is DoiProvenance.FABRICATED
+
+    loaded = Paper.model_validate_json(
+        json.dumps(
+            {
+                "paper_id": "ns-2",
+                "doi": "10.0000/local.ns2",
+                "title": "Namespace Paper 2",
+                "authors": ["Ada Lovelace"],
+                "publication_year": 2025,
+                "venue": "local-pdf",
+                "full_text": f"Results\n{sentence}",
+            }
+        )
+    )
+    assert loaded.doi_provenance is DoiProvenance.FABRICATED

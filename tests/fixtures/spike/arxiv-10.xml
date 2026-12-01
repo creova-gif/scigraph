@@ -1,0 +1,168 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/Q47qwHlLpdfVIj96POsEN09uAYU</id>
+  <title>arXiv Query: search_query=all:metformin&amp;id_list=&amp;start=0&amp;max_results=5</title>
+  <updated>2026-11-28T23:26:03Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=all:metformin&amp;start=0&amp;max_results=5&amp;id_list=" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>5</opensearch:itemsPerPage>
+  <opensearch:totalResults>17</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/2404.14353v1</id>
+    <title>Electroporation-mediated Metformin for effective anticancer treatment of triple-negative breast cancer cells</title>
+    <updated>2024-04-22T17:05:06Z</updated>
+    <link href="https://arxiv.org/abs/2404.14353v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2404.14353v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>In this research, we investigated the efficacy of Metformin, the most commonly administered type-2 diabetes drug for triple negative breast cancer (TNBC) treatment, due to its various anticancer properties. It is a plant-based bio-compound, synthesized as a novel biguanide, called dimethyl biguanide or metformin. One of the ways it operates is by hindering electron transport chain-complex I, in mitochondria, which causes a drop-in energy (ATP) generation. This eventually builds energetic stress and a decline in energy. Therefore, the natural cellular processes and proliferating tumor cells are obstructed. Here, we used electroporation, where, the MDA-MB-231, human TNBC cells were subjected to high intensity, short-duration electrical pulses (EP) in the presence of Metformin. The cell viability results indicate lower cell viability of 43.45% as compared to 85.20% with drug alone at 5mM concentration. This indicates that Metformin, the most common diabetes drug could also be explored for cancer treatment.</summary>
+    <category term="q-bio.BM" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="q-bio.CB" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2024-04-22T17:05:06Z</published>
+    <arxiv:primary_category term="q-bio.BM"/>
+    <author>
+      <name>Praveen Sahu</name>
+    </author>
+    <author>
+      <name>Ignacio G. Camarillo</name>
+    </author>
+    <author>
+      <name>Pragatheiswar Giri</name>
+    </author>
+    <author>
+      <name>Raji Sundararajan</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/1802.02516v1</id>
+    <title>Towards Understanding the Structure, Dynamics and Bio-activity of Diabetic Drug Metformin</title>
+    <updated>2018-02-07T16:47:11Z</updated>
+    <link href="https://arxiv.org/abs/1802.02516v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/1802.02516v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Small molecules are often found to exhibit extraordinarily diverse biological activities. Metformin is one of them. It is widely used as anti-diabetic drug for type-two diabetes. In addition to that, metformin hydrochloride shows anti-tumour activities and increases the survival rate of patients suffering from certain types of cancer namely colorectal, breast, pancreas and prostate cancer. However, theoretical studies of structure and dynamics of metformin have not yet been fully explored. In this work, we investigate the characteristic structural and dynamical features of three mono-protonated forms of metformin hydrochloride with the help of experiments, quantum chemical calculations and atomistic molecular dynamics simulations. We validate our force field by comparing simulation results to that of the experimental findings. Nevertheless, we discover that the non-planar tautomeric form is the most stable. Metformin forms strong hydrogen bonds with surrounding water molecules and its solvation dynamics show unique features. Because of an extended positive charge distribution, metformin possesses features of being a permanent cationic partner toward several targets. We study its interaction and binding ability with DNA using UV spectroscopy, circular dichroism, fluorimetry and metadynamics simulation. We find a non-intercalating mode of interaction. Metformin feasibly forms a minor/major groove-bound state within a few tens of nanoseconds, preferably with AT rich domains. A significant decrease in the free-energy of binding is observed when it binds to a minor groove of DNA.</summary>
+    <category term="q-bio.BM" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cond-mat.soft" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="physics.chem-ph" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2018-02-07T16:47:11Z</published>
+    <arxiv:comment>60 pages, 24 figures</arxiv:comment>
+    <arxiv:primary_category term="q-bio.BM"/>
+    <author>
+      <name>Sayantan Mondal</name>
+    </author>
+    <author>
+      <name>Rudra N Samajdar</name>
+    </author>
+    <author>
+      <name>Saumyak Mukherjee</name>
+    </author>
+    <author>
+      <name>Aninda J Bhattacharyya</name>
+    </author>
+    <author>
+      <name>Biman Bagchi</name>
+    </author>
+    <arxiv:doi>10.1021/acs.jpcb.7b11928</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1021/acs.jpcb.7b11928" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/1710.03268v1</id>
+    <title>Considerations of automated machine learning in clinical metabolic profiling: Altered homocysteine plasma concentration associated with metformin exposure</title>
+    <updated>2017-10-09T19:19:57Z</updated>
+    <link href="https://arxiv.org/abs/1710.03268v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/1710.03268v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>With the maturation of metabolomics science and proliferation of biobanks, clinical metabolic profiling is an increasingly opportunistic frontier for advancing translational clinical research. Automated Machine Learning (AutoML) approaches provide exciting opportunity to guide feature selection in agnostic metabolic profiling endeavors, where potentially thousands of independent data points must be evaluated. In previous research, AutoML using high-dimensional data of varying types has been demonstrably robust, outperforming traditional approaches. However, considerations for application in clinical metabolic profiling remain to be evaluated. Particularly, regarding the robustness of AutoML to identify and adjust for common clinical confounders. In this study, we present a focused case study regarding AutoML considerations for using the Tree-Based Optimization Tool (TPOT) in metabolic profiling of exposure to metformin in a biobank cohort. First, we propose a tandem rank-accuracy measure to guide agnostic feature selection and corresponding threshold determination in clinical metabolic profiling endeavors. Second, while AutoML, using default parameters, demonstrated potential to lack sensitivity to low-effect confounding clinical covariates, we demonstrated residual training and adjustment of metabolite features as an easily applicable approach to ensure AutoML adjustment for potential confounding characteristics. Finally, we present increased homocysteine with long-term exposure to metformin as a potentially novel, non-replicated metabolite association suggested by TPOT; an association not identified in parallel clinical metabolic profiling endeavors. While considerations are recommended, including adjustment approaches for clinical confounders, AutoML presents an exciting tool to enhance clinical metabolic profiling and advance translational research endeavors.</summary>
+    <category term="q-bio.MN" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="q-bio.PE" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="q-bio.QM" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="stat.AP" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="stat.ML" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2017-10-09T19:19:57Z</published>
+    <arxiv:comment>Manuscript - containing supplementary information - accepted (9/15/2017) for publication within Pacific Symposium on Biocomputing 2018 &lt;https://psb.stanford.edu/psb-online&gt;. Original supplementary information includes an additional 6 pages of content (18 pages total) and 8 figures (13 figures total)</arxiv:comment>
+    <arxiv:primary_category term="q-bio.MN"/>
+    <arxiv:journal_ref>Pacific Symposium on Biocomputing, 2018 (Vol. 23)</arxiv:journal_ref>
+    <author>
+      <name>Alena Orlenko</name>
+    </author>
+    <author>
+      <name>Jason H. Moore</name>
+    </author>
+    <author>
+      <name>Patryk Orzechowski</name>
+    </author>
+    <author>
+      <name>Randal S. Olson</name>
+    </author>
+    <author>
+      <name>Junmei Cairns</name>
+    </author>
+    <author>
+      <name>Pedro J. Caraballo</name>
+    </author>
+    <author>
+      <name>Richard M. Weinshilboum</name>
+    </author>
+    <author>
+      <name>Liewei Wang</name>
+    </author>
+    <author>
+      <name>Matthew K. Breitenstein</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/1309.2486v1</id>
+    <title>Entitymetrics: Measuring the Impact of Entities</title>
+    <updated>2013-09-10T12:45:47Z</updated>
+    <link href="https://arxiv.org/abs/1309.2486v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/1309.2486v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>This paper proposes entitymetrics to measure the impact of knowledge units. Entitymetrics highlight the importance of entities embedded in scientific literature for further knowledge discovery. In this paper, we use Metformin, a drug for diabetes, as an example to form an entity-entity citation network based on literature related to Metformin. We then calculate the network features and compare the centrality ranks of biological entities with results from Comparative Toxicogenomics Database (CTD). The comparison demonstrates the usefulness of entitymetrics to detect most of the outstanding interactions manually curated in CTD.</summary>
+    <category term="cs.DL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2013-09-10T12:45:47Z</published>
+    <arxiv:primary_category term="cs.DL"/>
+    <arxiv:journal_ref>PLOS ONE 8(8): e71416, 2013</arxiv:journal_ref>
+    <author>
+      <name>Ying Ding</name>
+    </author>
+    <author>
+      <name>Min Song</name>
+    </author>
+    <author>
+      <name>Jia Han</name>
+    </author>
+    <author>
+      <name>Qi Yu</name>
+    </author>
+    <author>
+      <name>Erjia Yan</name>
+    </author>
+    <author>
+      <name>Lili Lin</name>
+    </author>
+    <author>
+      <name>Tamy Chambers</name>
+    </author>
+    <arxiv:doi>10.1371/journal.pone.0071416</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1371/journal.pone.0071416" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2109.04038v2</id>
+    <title>A series acceleration algorithm for the gamma-Pareto (type I) convolution and related functions of interest for pharmacokinetics</title>
+    <updated>2021-09-12T23:28:40Z</updated>
+    <link href="https://arxiv.org/abs/2109.04038v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2109.04038v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>The gamma-Pareto type I convolution (GPC type I) distribution, which has a power function tail, was recently shown to describe the disposition kinetics of metformin in dogs precisely and better than sums of exponentials. However, this had very long run times and lost precision for its functional values at long times following intravenous injection. An accelerated algorithm and its computer code is now presented comprising two separate routines for short and long times and which, when applied to the dog data, completes in approximately 3 minutes per case. The new algorithm is a more practical research tool. Potential pharmacokinetic applications are discussed.</summary>
+    <category term="math.NA" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="q-bio.QM" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2021-09-09T05:13:27Z</published>
+    <arxiv:comment>In Press for the Journal of Pharmacokinetics and Pharmacodynamics, DOI will activate soon, Open Access</arxiv:comment>
+    <arxiv:primary_category term="math.NA"/>
+    <author>
+      <name>Carl A. Wesolowski</name>
+    </author>
+    <author>
+      <name>Jane Alcorn</name>
+    </author>
+    <author>
+      <name>Geoffrey T. Tucker</name>
+    </author>
+    <arxiv:doi>10.1007/s10928-021-09779-4</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1007/s10928-021-09779-4" title="doi"/>
+  </entry>
+</feed>

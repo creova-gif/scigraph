@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to SciGraph will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-11-26
+
+### Added
+
+- **Wave 1 — Core Claim Graph & Symbolic Contradiction Engine (ADR-001):**
+  - Typed claim tuples and strict Pydantic v2 domain models (`scigraph.models`).
+  - Verbatim evidence verification (`ingest.verifier`), claim graph (`graph.claim_graph`), symbolic contradiction solver (`solver.symbolic`), and 30-paper benchmark (`evals.benchmark`).
+- **Wave 2 — CLI, Exporters & Quantitative Regime Solver:**
+  - `scigraph` CLI (`scigraph.cli`), interactive HTML explorer (`scigraph.explorer`), quantitative regime boundary solver (`solver.regime`), SARIF/JSON/Markdown exporters (`scigraph.exporters`), and statistical power calculator.
+- **Wave 3 — PDF Ingestion & Persistent Graph Store (ADR-002):**
+  - FlateDecode PDF extraction and open-access corpus loaders (`ingest.corpus_loader`, `ingest.extractor`, `ingest.open_access_corpus`) and persistent graph storage (`graph.store`).
+- **Wave 4 — Multi-Tenant Workspaces, Scoring & HTTP Server (ADR-003):**
+  - Isolated multi-tenant workspaces (`scigraph.workspace`), evidence scoring (`graph.scoring`), graph diffing (`scigraph.diff`), and HTTP API server (`scigraph.server`).
+- **Wave 5 — Connectors, Provenance, RBAC & Pipeline (ADR-004):**
+  - Literature connectors (`ingest.connectors`), provenance tracking (`scigraph.provenance`), RBAC/security controls (`scigraph.security`), configuration (`scigraph.config`), and unified ingestion-to-solver pipeline (`scigraph.pipeline`).
+- **Wave 6 — Canonicalization, Prioritization & Alerts (ADR-005):**
+  - Entity canonicalization (`graph.canonicalizer`), experiment prioritizer (`solver.prioritizer`), and webhook/alerting (`scigraph.alerts`).
+- **Wave 7 — Diagrams, Tabular/PubMed Ingestion, Protocols & Doctor (ADR-006):**
+  - Mermaid and Graphviz DOT diagram generation (`scigraph.diagrams`), CSV/TSV and PubMed EFetch XML ingestion (`ingest.tabular`), experimental protocol generation (`solver.protocols`), and environment diagnostics (`scigraph.doctor`).
+- **Security:** Centralized SSRF network guards (`net_guard`) with redirect blocking, anti-eviction sliding-window rate limiting, and a documented `SECURITY.md` policy.
+- **Operations:** Shared atomic file writes (`io_utils`), SQLite WAL mode with query pushdown, RFC 9110 `HEAD /health` and `405 Allow` responses, `GET /metrics`, `Dockerfile`, and `.env.example`.
+- **Accessibility:** WCAG 2.1 AA semantics in the interactive HTML Claim-Graph Explorer (`aria-pressed`, `aria-live`, landmark regions, and keyboard-focusable tables).
+- **Lifecycle:** Workspace paper removal (`DELETE /api/v1/papers/{paper_id}` and `scigraph workspace remove-paper`), atomic compliance bundle export (`scigraph workspace export-bundle`), `GET /api/v1/consensus`, `GET /api/v1/prioritize`, `GET /api/v1/audit`, and GraphML diagram export (`scigraph diagram --format graphml`).
+- **Provenance & Verification (T0–T2):** Provenance-aware DOI verification (`ingest.verifier`), content-hash claim IDs stable across re-extraction (`ingest.extractor`), and a measured admit-rate spike (`docs/spikes/`) that motivated relaxing `StatisticalEvidence` gating.
+- **Platform Hardening (T3–T13, ADR-007/009):** Canonical topic keys across edges, consensus, contradiction detection, and watch diffs; schema versioning with additive-migration rules (`PRAGMA user_version`); `ingest_papers` reports + summary return; additive audit-event schema (`actor`, `idempotency_key`); webhook transport rescue; workspace backup/SPOF runbook (`docs/ops/workspace-backup.md`); consensus-flip watch diff plumbing (`scigraph.watch`).
+- **Adjudication (EXP-D, ADR-010):** Signature-keyed contradiction adjudication records (`scigraph.adjudication`, `scigraph.signatures`) with append-only fsync JSONL log, atomic split batches, derived supersession, orphan flagging, `adjudicator` ApiRole, REST (`GET`/`POST /api/v1/adjudications`), CLI (`workspace adjudicate`/`adjudications`), explorer badges + audit trail, and MCP tools.
+- **Evidence Weighting (EXP-E):** GRADE-style study-design tiers, recency, and citation weighting in `score_claim_evidence`/`compute_topic_consensus` (`graph.scoring`); `Paper.pub_types`/`cited_by_count` captured from EuropePMC (`ingest.connectors`); deterministic `as_of_year`.
+- **MCP Surface (EXP-F, ADR-011):** Model Context Protocol server exposing 12 tools over `SciGraphApp.handle_request` (identical authz/rate-limit/workspace semantics to REST) via the `scigraph[mcp]` extra — stdio and Streamable HTTP transports, bearer-token resolution, loopback-bind invariant, per-client rate-limit buckets.
+- **Verifier Hardening:** Multi-pass adversarial review of the statistical-evidence gate — fold-compound magnitude detection (stem × separator × suffix matrix with approximator/bound-idiom lookahead), claimed-statistic exemption forgery guard, homoglyph/invisible-character normalization, and a documented residual ledger in `TODOS.md`.
+- **Operations:** `.github/dependabot.yml` (pip + github-actions, weekly).

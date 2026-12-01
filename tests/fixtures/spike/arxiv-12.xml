@@ -1,0 +1,153 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/QHF16NNKS4uDA8lEJ9dWAd2i6tA</id>
+  <title>arXiv Query: search_query=all:protein OR all:folding&amp;id_list=&amp;start=0&amp;max_results=5</title>
+  <updated>2026-11-28T23:26:04Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=all:protein+OR+all:folding&amp;start=0&amp;max_results=5&amp;id_list=" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>5</opensearch:itemsPerPage>
+  <opensearch:totalResults>40666</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/cond-mat/9812291v1</id>
+    <title>Discrete molecular dynamics studies of the folding of a protein-like model</title>
+    <updated>1998-12-17T02:15:13Z</updated>
+    <link href="https://arxiv.org/abs/cond-mat/9812291v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/cond-mat/9812291v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>  Background: Many attempts have been made to resolve in time the folding of model proteins in computer simulations. Different computational approaches have emerged. Some of these approaches suffer from the insensitivity to the geometrical properties of the proteins (lattice models), while others are computationally heavy (traditional MD).
+  Results: We use a recently-proposed approach of Zhou and Karplus to study the folding of the protein model based on the discrete time molecular dynamics algorithm. We show that this algorithm resolves with respect to time the folding --- unfolding transition. In addition, we demonstrate the ability to study the coreof the model protein.
+  Conclusion: The algorithm along with the model of inter-residue interactions can serve as a tool to study the thermodynamics and kinetics of protein models.</summary>
+    <category term="cond-mat.stat-mech" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="q-bio" scheme="http://arxiv.org/schemas/atom"/>
+    <published>1998-12-17T02:15:13Z</published>
+    <arxiv:comment>15 pages including 20 figures (Folding &amp; Design in press)</arxiv:comment>
+    <arxiv:primary_category term="cond-mat.stat-mech"/>
+    <arxiv:journal_ref>Folding &amp; Design 3: 577--587 (1998)</arxiv:journal_ref>
+    <author>
+      <name>Nikolay V. Dokholyan</name>
+      <arxiv:affiliation>Center for Polymer Studies, Physics Department, Boston University, Boston</arxiv:affiliation>
+    </author>
+    <author>
+      <name>Sergey V. Buldyrev</name>
+      <arxiv:affiliation>Center for Polymer Studies, Physics Department, Boston University, Boston</arxiv:affiliation>
+    </author>
+    <author>
+      <name>H. Eugene Stanley</name>
+      <arxiv:affiliation>Center for Polymer Studies, Physics Department, Boston University, Boston</arxiv:affiliation>
+    </author>
+    <author>
+      <name>Eugene I. Shakhnovich</name>
+      <arxiv:affiliation>Department of Chemistry, Harvard University, Cambridge</arxiv:affiliation>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/1002.5013v1</id>
+    <title>Protein Folding: A Perspective From Statistical Physics</title>
+    <updated>2010-02-26T15:49:03Z</updated>
+    <link href="https://arxiv.org/abs/1002.5013v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/1002.5013v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>  In this paper, we introduce an approach to the protein folding problem from the point of view of statistical physics. Protein folding is a stochastic process by which a polypeptide folds into its characteristic and functional 3D structure from random coil. The process involves an intricate interplay between global geometry and local structure, and each protein seems to present special problems. We introduce CSAW (conditioned self-avoiding walk), a model of protein folding that combines the features of self-avoiding walk (SAW) and the Monte Carlo method. In this model, the unfolded protein chain is treated as a random coil described by SAW. Folding is induced by hydrophobic forces and other interactions, such as hydrogen bonding, which can be taken into account by imposing conditions on SAW. Conceptually, the mathematical basis is a generalized Langevin equation. To illustrate the flexibility and capabilities of the model, we consider several examples, including helix formation, elastic properties, and the transition in the folding of myoglobin. From the CSAW simulation and physical arguments, we find a universal elastic energy for proteins, which depends only on the radius of gyration $R_{g}$ and the residue number $N$. The elastic energy gives rise to scaling laws $R_{g}\sim N^ν$ in different regions with exponents $ν=3/5,3/7,2/5$, consistent with the observed unfolded stage, pre-globule, and molten globule, respectively. These results indicate that CSAW can serve as a theoretical laboratory to study universal principles in protein folding.</summary>
+    <category term="cond-mat.stat-mech" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cond-mat.soft" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="physics.bio-ph" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="q-bio.BM" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2010-02-26T15:49:03Z</published>
+    <arxiv:primary_category term="cond-mat.stat-mech"/>
+    <arxiv:journal_ref>Protein Folding, Eric C. Walters ed. NOVA Publishers, 2010, pp. 579-604</arxiv:journal_ref>
+    <author>
+      <name>Jinzhi Lei</name>
+    </author>
+    <author>
+      <name>Kerson Huang</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/cond-mat/9806323v1</id>
+    <title>Testing a New Monte Carlo Strategy for Folding Model Proteins</title>
+    <updated>1998-06-26T10:03:19Z</updated>
+    <link href="https://arxiv.org/abs/cond-mat/9806323v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/cond-mat/9806323v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>  We demonstrate that the recently proposed pruned-enriched Rosenbluth method PERM (P.~Grassberger, Phys.~Rev.~{\bf E 56} (1997)
+  3682) leads to very efficient algorithms for the folding of simple model proteins. We test it on several models for lattice heteropolymers, and compare to published Monte Carlo studies of the properties of particular sequences. In all cases our method is faster than the previous ones, and in several cases we find new minimal energy states. In addition to producing more reliable candidates for ground states, our method gives detailed information about the thermal spectrum and, thus, allows to analyze static aspects of the folding behavior of arbitrary sequences.</summary>
+    <category term="cond-mat.soft" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="q-bio" scheme="http://arxiv.org/schemas/atom"/>
+    <published>1998-06-26T10:03:19Z</published>
+    <arxiv:comment>17 pages, 21 figures, needs mprocl.sty (included), appears in Workshop on: Monte Carlo Approach to Biopolymers and Protein Folding, World Scientific 1998</arxiv:comment>
+    <arxiv:primary_category term="cond-mat.soft"/>
+    <author>
+      <name>H. Frauenkron</name>
+      <arxiv:affiliation>HLRZ c/o Forschungszentrum Jülich, Germany;</arxiv:affiliation>
+    </author>
+    <author>
+      <name>U. Bastolla</name>
+      <arxiv:affiliation>HLRZ c/o Forschungszentrum Jülich, Germany;</arxiv:affiliation>
+    </author>
+    <author>
+      <name>E. Gerstner</name>
+      <arxiv:affiliation>HLRZ c/o Forschungszentrum Jülich, Germany;</arxiv:affiliation>
+      <arxiv:affiliation>Physics Department, University of Wuppertal,Germany</arxiv:affiliation>
+    </author>
+    <author>
+      <name>P. Grassberger</name>
+      <arxiv:affiliation>HLRZ c/o Forschungszentrum Jülich, Germany;</arxiv:affiliation>
+      <arxiv:affiliation>Physics Department, University of Wuppertal,Germany</arxiv:affiliation>
+    </author>
+    <author>
+      <name>und W. Nadler</name>
+      <arxiv:affiliation>HLRZ c/o Forschungszentrum Jülich, Germany;</arxiv:affiliation>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2207.07410v1</id>
+    <title>AlphaFold predicts the most complex protein knot and composite protein knots</title>
+    <updated>2022-07-15T11:38:45Z</updated>
+    <link href="https://arxiv.org/abs/2207.07410v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2207.07410v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>The computer artificial intelligence system AlphaFold has recently predicted previously unknown three-dimensional structures of thousands of proteins. Focusing on the subset with high-confidence scores, we algorithmically analyze these predictions for cases where the protein backbone exhibits rare topological complexity, i.e. knotting. Amongst others, we discovered a $7_1$-knot, the most topologically complex knot ever found in a protein, as well several 6-crossing composite knots comprised of two methyltransferase or carbonic anhydrase domains, each containing a simple trefoil knot. These deeply embedded composite knots occur evidently by gene duplication and interconnection of knotted dimers. Finally, we report two new five-crossing knots including the first $5_1$-knot. Our list of analyzed structures forms the basis for future experimental studies to confirm these novel knotted topologies and to explore their complex folding mechanisms.</summary>
+    <category term="q-bio.BM" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cond-mat.soft" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="physics.bio-ph" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2022-07-15T11:38:45Z</published>
+    <arxiv:comment>This article appeared openly accessible in M. A. Brems et al., Protein Science. 2022; 31( 8):e4380 and may be found at https://doi.org/10.1002/pro.4380</arxiv:comment>
+    <arxiv:primary_category term="q-bio.BM"/>
+    <arxiv:journal_ref>Protein Science. 2022; 31( 8):e4380</arxiv:journal_ref>
+    <author>
+      <name>Maarten A. Brems</name>
+    </author>
+    <author>
+      <name>Robert Runkel</name>
+    </author>
+    <author>
+      <name>Todd O. Yeates</name>
+    </author>
+    <author>
+      <name>Peter Virnau</name>
+    </author>
+    <arxiv:doi>10.1002/pro.4380</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1002/pro.4380" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/1007.0300v1</id>
+    <title>The Energy Landscape, Folding Pathways and the Kinetics of a Knotted Protein</title>
+    <updated>2010-07-02T05:49:16Z</updated>
+    <link href="https://arxiv.org/abs/1007.0300v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/1007.0300v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>The folding pathway and rate coefficients of the folding of a knotted protein are calculated for a potential energy function with minimal energetic frustration. A kinetic transition network is constructed using the discrete path sampling approach, and the resulting potential energy surface is visualized by constructing disconnectivity graphs. Owing to topological constraints, the low-lying portion of the landscape consists of three distinct regions, corresponding to the native knotted state and to configurations where either the N- or C-terminus is not yet folded into the knot. The fastest folding pathways from denatured states exhibit early formation of the N-terminus portion of the knot and a rate-determining step where the C-terminus is incorporated. The low-lying minima with the N-terminus knotted and the C-terminus free therefore constitute an off-pathway intermediate for this model. The insertion of both the N- and C-termini into the knot occur late in the folding process, creating large energy barriers that are the rate limiting steps in the folding process. When compared to other protein folding proteins of a similar length, this system folds over six orders of magnitude more slowly.</summary>
+    <category term="q-bio.BM" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cond-mat.soft" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2010-07-02T05:49:16Z</published>
+    <arxiv:comment>19 pages</arxiv:comment>
+    <arxiv:primary_category term="q-bio.BM"/>
+    <arxiv:journal_ref>Prentiss MC, Wales DJ, Wolynes PG (2010) The Energy Landscape, Folding Pathways and the Kinetics of a Knotted Protein. PLoS Comput Biol 6(7)</arxiv:journal_ref>
+    <author>
+      <name>Michael C. Prentiss</name>
+    </author>
+    <author>
+      <name>David J. Wales</name>
+    </author>
+    <author>
+      <name>Peter G. Wolynes</name>
+    </author>
+    <arxiv:doi>10.1371/journal.pcbi.1000835</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1371/journal.pcbi.1000835" title="doi"/>
+  </entry>
+</feed>

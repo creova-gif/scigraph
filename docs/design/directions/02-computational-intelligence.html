@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SciGraph — Direction B · Computational Intelligence (Monochrome)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#141414; --ink-70:rgba(20,20,20,.7); --ink-45:rgba(20,20,20,.45);
+    --ink-25:rgba(20,20,20,.22); --ink-12:rgba(20,20,20,.12); --paper:#fafafa;
+    --grid-line:rgba(20,20,20,.07);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--paper);color:var(--ink);font-family:"Space Grotesk",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+  .board-label{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.14em;color:var(--ink-45);padding:18px 32px;border-bottom:1px solid var(--ink);display:flex;justify-content:space-between}
+  section{padding:64px 32px;border-bottom:1px solid var(--ink-12);max-width:1280px;margin:0 auto}
+  .sec-tag{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.16em;color:var(--ink-45);margin-bottom:32px}
+  .gridded{background-image:linear-gradient(var(--grid-line) 1px,transparent 1px),linear-gradient(90deg,var(--grid-line) 1px,transparent 1px);background-size:32px 32px}
+
+  /* Wordmark — the name as a typed expression */
+  .wordmark{font-family:"Space Grotesk",sans-serif;font-size:96px;font-weight:500;letter-spacing:-0.03em;line-height:.9;text-transform:lowercase}
+  .wordmark .tuple{font-family:"IBM Plex Mono",monospace;font-weight:400;font-size:80px;letter-spacing:0;color:var(--ink-45)}
+  .wm-note{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--ink-45);letter-spacing:.1em;margin-top:20px}
+  .wm-row{display:flex;align-items:baseline;gap:24px;flex-wrap:wrap}
+
+  /* Mark — the tuple cell */
+  .mark-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;margin-top:16px}
+  .mark-cell{border:1px solid var(--ink);aspect-ratio:1;display:flex;align-items:center;justify-content:center;background:#fff}
+  .mark-cap{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.12em;color:var(--ink-45);margin-top:8px;text-align:center}
+  .mark-wrap{display:flex;flex-direction:column;align-items:center}
+
+  /* Generative system */
+  .gen-strip{display:flex;gap:2px;margin-top:8px}
+  .gen-cell{flex:1;aspect-ratio:1;border:1px solid var(--ink-25);display:flex;align-items:center;justify-content:center;position:relative}
+
+  /* Type specimen */
+  .spec-row{border-top:1px solid var(--ink-12);padding:28px 0;display:grid;grid-template-columns:220px 1fr;gap:32px;align-items:baseline}
+  .spec-label{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em;color:var(--ink-45)}
+  .spec-display{font-size:42px;font-weight:500;letter-spacing:-0.02em;line-height:1.05}
+  .spec-expr{font-family:"IBM Plex Mono",monospace;font-size:16px;line-height:1.8}
+  .spec-body{font-size:14.5px;line-height:1.6;color:var(--ink-70);max-width:58ch}
+
+  /* Tuple grammar strip */
+  .grammar{border:1px solid var(--ink);padding:24px;background:#fff}
+  .grammar .g-line{font-family:"IBM Plex Mono",monospace;font-size:15px;line-height:2}
+  .g-k{color:var(--ink-45)}
+
+  /* Hero mock — terminal editoriale */
+  .hero{border:1px solid var(--ink);background:#fff}
+  .hero-bar{display:flex;justify-content:space-between;border-bottom:1px solid var(--ink);padding:12px 20px;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em}
+  .hero-body{display:grid;grid-template-columns:1.5fr 1fr;min-height:340px}
+  .hero-left{padding:36px;border-right:1px solid var(--ink)}
+  .hero-h{font-size:52px;font-weight:500;letter-spacing:-0.025em;line-height:1.0;margin:18px 0 20px}
+  .hero-h .expr{font-family:"IBM Plex Mono",monospace;font-weight:400;font-size:44px;color:var(--ink-45)}
+  .hero-sub{font-size:15px;line-height:1.55;color:var(--ink-70);max-width:46ch}
+  .hero-cta{margin-top:28px;display:flex;gap:2px}
+  .cta{border:1px solid var(--ink);padding:12px 20px;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.1em;background:var(--ink);color:var(--paper);text-decoration:none}
+  .cta.ghost{background:transparent;color:var(--ink)}
+  .hero-right{padding:24px;font-family:"IBM Plex Mono",monospace;font-size:11px;line-height:1.9;color:var(--ink-70);background-image:linear-gradient(var(--grid-line) 1px,transparent 1px),linear-gradient(90deg,var(--grid-line) 1px,transparent 1px);background-size:24px 24px}
+  .hero-right .hl{color:var(--ink)}
+
+  /* Studio — verifier workbench */
+  .studio{border:1px solid var(--ink);background:#fff}
+  .studio-head{display:flex;justify-content:space-between;padding:12px 20px;border-bottom:1px solid var(--ink);font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.12em}
+  .verify-grid{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--ink)}
+  .v-panel{padding:24px}
+  .v-panel + .v-panel{border-left:1px solid var(--ink)}
+  .v-title{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em;color:var(--ink-45);margin-bottom:16px}
+  .checklist{font-family:"IBM Plex Mono",monospace;font-size:12px;line-height:2.1}
+  .checklist .ok::before{content:"[PASS] ";font-weight:600}
+  .checklist .fail::before{content:"[FAIL] ";font-weight:600}
+  .checklist .field{color:var(--ink-45)}
+  .tuple-box{border:1px solid var(--ink);padding:16px;font-family:"IBM Plex Mono",monospace;font-size:13px;line-height:1.9;margin-bottom:16px}
+  .evidence-box{border:1px dashed var(--ink-45);padding:16px;font-family:"IBM Plex Mono",monospace;font-size:12px;line-height:1.8;background:var(--paper)}
+  .evidence-box mark{background:var(--ink);color:var(--paper);padding:1px 3px}
+
+  /* Graph concept — node matrix */
+  .graph-plate{border:1px solid var(--ink);background:#fff;padding:40px;display:flex;justify-content:center}
+  .graph-legend{border:1px solid var(--ink);border-top:none;padding:10px 20px;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.1em;color:var(--ink-45);display:flex;gap:32px;justify-content:center}
+
+  .argue{max-width:660px}
+  .argue p{font-size:14.5px;line-height:1.65;color:var(--ink-70);margin-bottom:14px}
+  .argue strong{color:var(--ink)}
+  .proscons{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:28px}
+  .pc h4{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em;margin-bottom:14px;color:var(--ink-45)}
+  .pc li{font-size:13px;line-height:1.55;color:var(--ink-70);margin-bottom:8px;list-style:none}
+  .pc li::before{content:"→ "}
+</style>
+</head>
+<body>
+
+<div class="board-label">
+  <span>SCIGRAPH · CREATIVE DIRECTION B</span>
+  <span>COMPUTATIONAL INTELLIGENCE · MONOCHROME SPECIMEN v1</span>
+</div>
+
+<!-- WORDMARK -->
+<section class="gridded">
+  <div class="sec-tag">01 — WORDMARK · THE NAME AS EXPRESSION</div>
+  <div class="wm-row">
+    <div class="wordmark">scigraph<span class="tuple">[I×C×O]</span></div>
+  </div>
+  <p class="wm-note">Space Grotesk 500 lowercase + tuple suffix in Plex Mono — the wordmark IS the product's claim structure. Dropped when crowded.</p>
+  <div class="wm-row" style="margin-top:40px">
+    <span style="font-size:28px;font-weight:500;letter-spacing:-.02em">scigraph</span>
+    <span class="mono" style="font-size:14px">scigraph[I×C×O]</span>
+    <span class="mono" style="font-size:11px;letter-spacing:.18em">SCIGRAPH</span>
+    <span class="wm-note" style="margin:0">— responsive degradation: full → grotesk only → mono smallcaps</span>
+  </div>
+</section>
+
+<!-- MARK -->
+<section>
+  <div class="sec-tag">02 — BRAND MARK · THE TUPLE CELL</div>
+  <div class="mark-grid">
+    <div class="mark-wrap"><div class="mark-cell">
+      <svg width="96" height="96" viewBox="0 0 96 96">
+        <rect x="14" y="14" width="68" height="68" fill="none" stroke="#141414" stroke-width="3"/>
+        <text x="48" y="42" font-family="IBM Plex Mono, monospace" font-size="19" fill="#141414" text-anchor="middle" font-weight="600">I×C</text>
+        <text x="48" y="66" font-family="IBM Plex Mono, monospace" font-size="19" fill="#141414" text-anchor="middle" font-weight="600">×O</text>
+      </svg></div><div class="mark-cap">PRIMARY — the tuple cell: I×C×O as the mark itself</div></div>
+    <div class="mark-wrap"><div class="mark-cell">
+      <svg width="96" height="96" viewBox="0 0 96 96">
+        <line x1="24" y1="24" x2="72" y2="72" stroke="#141414" stroke-width="4"/>
+        <line x1="72" y1="24" x2="24" y2="72" stroke="#141414" stroke-width="4"/>
+        <circle cx="48" cy="48" r="12" fill="#fafafa" stroke="#141414" stroke-width="3"/>
+        <circle cx="48" cy="48" r="4" fill="#141414"/>
+      </svg></div><div class="mark-cap">×-NODE — the multiplied claim, 16px essence</div></div>
+    <div class="mark-wrap"><div class="mark-cell">
+      <svg width="96" height="96" viewBox="0 0 96 96">
+        <rect x="18" y="18" width="20" height="20" fill="none" stroke="#141414" stroke-width="2.5"/>
+        <rect x="58" y="18" width="20" height="20" fill="#141414"/>
+        <rect x="18" y="58" width="20" height="20" fill="#141414"/>
+        <rect x="58" y="58" width="20" height="20" fill="none" stroke="#141414" stroke-width="2.5" stroke-dasharray="4 3"/>
+      </svg></div><div class="mark-cap">RELATION QUAD — 4 cells for 4 edge types (solid/filled/outline/dashed)</div></div>
+    <div class="mark-wrap"><div class="mark-cell" style="background:#141414">
+      <svg width="96" height="96" viewBox="0 0 96 96">
+        <rect x="14" y="14" width="68" height="68" fill="none" stroke="#fafafa" stroke-width="3"/>
+        <text x="48" y="42" font-family="IBM Plex Mono, monospace" font-size="19" fill="#fafafa" text-anchor="middle" font-weight="600">I×C</text>
+        <text x="48" y="66" font-family="IBM Plex Mono, monospace" font-size="19" fill="#fafafa" text-anchor="middle" font-weight="600">×O</text>
+      </svg></div><div class="mark-cap">REVERSED</div></div>
+  </div>
+</section>
+
+<!-- GENERATIVE IDENTITY -->
+<section>
+  <div class="sec-tag">03 — GENERATIVE IDENTITY · EVERY CLAIM MINTS A MARK</div>
+  <p class="spec-body" style="margin-bottom:24px">Each verified claim hashes to a 3×3 glyph grid — the cell pattern encodes (intervention, condition, outcome) tokens. Nine pattern primitives × deterministic seed = a claim's verifiable fingerprint. The identity is not one mark; it is the system that mints marks. Marketing uses large seeded fields; the product shows a claim's own glyph beside its ID.</p>
+  <div class="gen-strip">
+    <div class="gen-cell"><svg width="40" height="40"><rect x="4" y="4" width="32" height="32" fill="#141414"/></svg></div>
+    <div class="gen-cell"><svg width="40" height="40"><rect x="4" y="4" width="32" height="32" fill="none" stroke="#141414" stroke-width="2"/></svg></div>
+    <div class="gen-cell"><svg width="40" height="40"><rect x="4" y="4" width="32" height="32" fill="none" stroke="#141414" stroke-width="2" stroke-dasharray="4 3"/></svg></div>
+    <div class="gen-cell"><svg width="40" height="40"><line x1="4" y1="4" x2="36" y2="36" stroke="#141414" stroke-width="3"/><line x1="36" y1="4" x2="4" y2="36" stroke="#141414" stroke-width="3"/></svg></div>
+    <div class="gen-cell"><svg width="40" height="40"><line x1="4" y1="36" x2="36" y2="4" stroke="#141414" stroke-width="3"/></svg></div>
+    <div class="gen-cell"><svg width="40" height="40"><circle cx="20" cy="20" r="12" fill="none" stroke="#141414" stroke-width="2.5"/></svg></div>
+    <div class="gen-cell"><svg width="40" height="40"><circle cx="20" cy="20" r="8" fill="#141414"/></svg></div>
+    <div class="gen-cell"><svg width="40" height="40"><line x1="4" y1="20" x2="36" y2="20" stroke="#141414" stroke-width="3"/></svg></div>
+    <div class="gen-cell"><svg width="40" height="40"><line x1="20" y1="4" x2="20" y2="36" stroke="#141414" stroke-width="3"/><line x1="4" y1="20" x2="36" y2="20" stroke="#141414" stroke-width="3"/></svg></div>
+  </div>
+  <p class="mono" style="margin-top:14px;font-size:10px;letter-spacing:.12em;color:var(--ink-45)">SEED = sha256(paper_id + normalized_tuple + span_start) → deterministic 9-cell field · claim glyph travels with the data</p>
+</section>
+
+<!-- TUPLE GRAMMAR -->
+<section>
+  <div class="sec-tag">04 — GRAPHIC LANGUAGE · THE GRAMMAR STRIP</div>
+  <div class="grammar">
+    <p class="g-line"><span class="g-k">claim</span>        := ( intervention × condition × outcome ) → direction</p>
+    <p class="g-line"><span class="g-k">verify</span>       := doi∈source ∧ span[s:e]=verbatim ∧ p∈source ∧ n∈source</p>
+    <p class="g-line"><span class="g-k">edges</span>        := SUPPORTS — | REPLICATES ∥ | CONTRADICTS ╳ | QUALIFIES ┄</p>
+    <p class="g-line"><span class="g-k">contradiction</span> := UNSAT{ direction(a) ≠ direction(b) | conditions equal }</p>
+    <p class="g-line"><span class="g-k">experiment</span>     := propose( Δcondition → falsify(h) | n≥10, α&lt;1 )</p>
+    <p class="g-line"><span class="g-k">receipt</span>       := [section start:end] · doi · sha256</p>
+  </div>
+  <p style="margin-top:16px;font-size:13px;line-height:1.6;color:var(--ink-70);max-width:60ch">The product's own formal grammar rendered as display text. Appears on the homepage, reports, repo README, CLI splash, and graph legends — the brand teaches the notation it then uses everywhere.</p>
+</section>
+
+<!-- TYPE -->
+<section>
+  <div class="sec-tag">05 — TYPOGRAPHY · GROTESK + MONO ONLY</div>
+  <div class="spec-row"><span class="spec-label">DISPLAY · Space Grotesk 500</span><p class="spec-display">Claims, verified verbatim.</p></div>
+  <div class="spec-row"><span class="spec-label">EXPRESSION · Plex Mono</span><p class="spec-expr">verify(claim) → doi ∧ span ∧ p ∧ n → admit | reject(reason)</p></div>
+  <div class="spec-row"><span class="spec-label">BODY · Space Grotesk 400</span><p class="spec-body">A deterministic gate admits only claims whose DOI, quotation span, p-value, and sample size exist verbatim in the source. The graph contains verified claims — never confident-sounding extractions.</p></div>
+</section>
+
+<!-- MARKETING HERO -->
+<section>
+  <div class="sec-tag">06 — MARKETING HOMEPAGE CONCEPT</div>
+  <div class="hero">
+    <div class="hero-bar"><span>SCIGRAPH[I×C×O]</span><span>VERIFIED-CLAIM ENGINE · v0.1.0</span></div>
+    <div class="hero-body">
+      <div class="hero-left">
+        <p class="mono" style="font-size:10px;letter-spacing:.14em;color:var(--ink-45)">VERIFY → GRAPH → SOLVE → PROPOSE</p>
+        <h2 class="hero-h">Every claim.<br>Verbatim, or<br><span class="expr">rejected[r].</span></h2>
+        <p class="hero-sub">SciGraph admits only claims whose DOI, quotation, and statistics exist verbatim in the source — then solves the contradictions between them into falsifiable experiments.</p>
+        <div class="hero-cta"><a class="cta" href="#">RUN THE BENCHMARK</a><a class="cta ghost" href="#">READ THE GATE</a></div>
+      </div>
+      <div class="hero-right">
+        <span class="hl">$ scigraph benchmark</span><br>
+        corpus: 30 papers · 5 PDF layouts<br>
+        admitted: <span class="hl">60/60 claims</span><br>
+        decoys rejected: <span class="hl">150/150</span><br>
+        F1: <span class="hl">1.0000</span> · 0 FP · 0 FN<br>
+        contradictions: <span class="hl">11 UNSAT-cored</span><br>
+        latency: <span class="hl">3.4ms</span> median<br>
+        <span style="color:var(--ink-45)">— measured on the benchmark corpus</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PRODUCT: VERIFIER WORKBENCH -->
+<section>
+  <div class="sec-tag">07 — PRODUCT · THE VERIFIER WORKBENCH (RESEARCH STUDIO)</div>
+  <div class="studio">
+    <div class="studio-head"><span>SG·WS·CARDIO-02 — VERIFY QUEUE</span><span>RECORD SG-2026-0041</span></div>
+    <div class="verify-grid">
+      <div class="v-panel">
+        <p class="v-title">CANDIDATE CLM-0077 — GATE CHECKS</p>
+        <div class="checklist">
+          <div class="ok"><span class="field">doi</span>    10.1016/j.metabol.2019.154003</div>
+          <div class="ok"><span class="field">span</span>   [RESULTS 2847:3012] verbatim</div>
+          <div class="ok"><span class="field">p</span>      "&lt; 0.01" ∈ source</div>
+          <div class="ok"><span class="field">n</span>      "48" ∈ source</div>
+          <div class="fail"><span class="field">direction</span> increases → but span asserts decrease</div>
+          <div style="margin-top:12px;font-weight:600">→ ADMITTED AS REJECTED — reason: tuple_field_mismatch</div>
+        </div>
+      </div>
+      <div class="v-panel">
+        <p class="v-title">SOURCE SPAN — VERBATIM EVIDENCE</p>
+        <div class="tuple-box">
+          intervention: metformin<br>
+          condition:    850 mg/day<br>
+          outcome:      hepatic glucose output<br>
+          direction:    decreases <span style="color:var(--ink-45)">← proposed "increases"</span>
+        </div>
+        <div class="evidence-box">"Metformin treatment was associated with a <mark>22% reduction</mark> in hepatic glucose output (n = <mark>48</mark>, p &lt; <mark>0.01</mark>)."<br><span style="font-size:10px;color:var(--ink-45)">[RESULTS 2847:3012] — matched tokens highlighted; extraction proposed the wrong direction. Rejected, reason recorded, nothing hidden.</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- GRAPH -->
+<section>
+  <div class="sec-tag">08 — GRAPH CONCEPT · RELATION-TYPED EDGE MATRIX</div>
+  <div class="graph-plate">
+    <svg width="720" height="340" viewBox="0 0 720 340">
+      <defs>
+        <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2="6" stroke="#141414" stroke-width="1.5"/>
+        </pattern>
+      </defs>
+      <g stroke="#141414" fill="none">
+        <rect x="60" y="60" width="26" height="26" fill="#141414" stroke="none"/>
+        <rect x="60" y="250" width="26" height="26" stroke-width="2"/>
+        <rect x="340" y="150" width="26" height="26" fill="url(#hatch)" stroke="#141414" stroke-width="2"/>
+        <rect x="620" y="60" width="26" height="26" stroke-width="2" stroke-dasharray="5 4"/>
+        <rect x="620" y="250" width="26" height="26" stroke-width="2"/>
+        <!-- SUPPORTS solid -->
+        <line x1="86" y1="73" x2="340" y2="155" stroke-width="1.5"/>
+        <!-- REPLICATES parallel -->
+        <line x1="86" y1="258" x2="340" y2="168" stroke-width="1.5"/>
+        <line x1="86" y1="264" x2="340" y2="174" stroke-width="1.5"/>
+        <!-- CONTRADICTS crossed -->
+        <line x1="366" y1="163" x2="620" y2="70" stroke-width="1.5"/>
+        <line x1="470" y1="95" x2="480" y2="140" stroke-width="1.5"/>
+        <line x1="480" y1="95" x2="470" y2="140" stroke-width="1.5"/>
+        <!-- QUALIFIES dashed -->
+        <line x1="366" y1="168" x2="620" y2="255" stroke-width="1.5" stroke-dasharray="6 5"/>
+      </g>
+      <g font-family="IBM Plex Mono, monospace" font-size="9.5" fill="#141414" letter-spacing="1">
+        <text x="56" y="50">CLM-0077</text>
+        <text x="56" y="296">CLM-0081</text>
+        <text x="330" y="140">CLM-0090</text>
+        <text x="610" y="50">CLM-0103</text>
+        <text x="610" y="296">CLM-0117</text>
+        <text x="180" y="95">SUPPORTS</text>
+        <text x="170" y="215">REPLICATES</text>
+        <text x="480" y="80">CONTRADICTS</text>
+        <text x="480" y="225">QUALIFIES</text>
+      </g>
+      <text x="60" y="325" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="rgba(20,20,20,.45)">node fill = verification state (solid: verified · outline: candidate · hatch: contested · dashed: insufficient)</text>
+    </svg>
+  </div>
+  <div class="graph-legend"><span>— SUPPORTS</span><span>∥ REPLICATES</span><span>╳ CONTRADICTS</span><span>┄ QUALIFIES</span><span>▨ CONTESTED</span><span>▢ CANDIDATE</span></div>
+</section>
+
+<!-- ARGUMENT -->
+<section>
+  <div class="sec-tag">09 — THE ARGUMENT</div>
+  <div class="argue">
+    <p><strong>Why this direction:</strong> Direction B doesn't decorate the product — it <em>is</em> the product, typeset. The tuple I×C×O is the wordmark, the claim hash is the mark-generator, the grammar strip is the tagline system. It is the most defensible answer to "avoid generic connected-node logos": the generative field is deterministic, seeded by real claim hashes — a visual identity that could only belong to a verification engine.</p>
+    <p><strong>Color trajectory (not finalized):</strong> monochrome base permanent; one signal accent for PASS/gate states — candidates: phosphor green-black terminal, or fluorescent safety-chartreuse; decided at Gate B.</p>
+    <p><strong>OpsGraph relationship:</strong> shares mono-data grammar and tag discipline; differentiated by generative identity, expression typography, and node-fill semantics vs. OpsGraph's instrument marks.</p>
+  </div>
+  <div class="proscons">
+    <div class="pc"><h4>STRENGTHS</h4><ul>
+      <li>Identity generated by the product — maximally defensible originality</li>
+      <li>Developer/AI-engineer audiences read it instantly; strongest CLI/GitHub fit</li>
+      <li>Generative system scales infinitely (every claim = a mark)</li>
+      <li>Self-documenting: the brand teaches the product's own notation</li>
+    </ul></div>
+    <div class="pc"><h4>RISKS</h4><ul>
+      <li>Could read "engineering tool" to clinical/biotech buyers — cold for non-technical executives</li>
+      <li>Generative glyph system needs rules to stay legible at small sizes</li>
+      <li>Lowest editorial warmth — depends on mono-heavy voice carrying trust</li>
+    </ul></div>
+  </div>
+</section>
+
+</body>
+</html>

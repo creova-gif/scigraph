@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SciGraph — Request Eval License</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#FAFAF7;color:#0E0E0D;font-family:'Space Grotesk',sans-serif}
+  .mono{font-family:'IBM Plex Mono',monospace}
+  header{border-bottom:1.5px solid #0E0E0D;padding:18px 48px;display:flex;justify-content:space-between;align-items:baseline}
+  nav a{font-family:'IBM Plex Mono';font-size:11px;letter-spacing:.08em;color:#0E0E0D;text-decoration:none;margin-left:28px}
+  main{max-width:960px;margin:56px auto;padding:0 24px;display:grid;grid-template-columns:1fr 1fr;gap:64px}
+  h1{font-size:32px;margin:0 0 16px}
+  .pitch{font-size:15px;color:#3A3A38;line-height:1.7}
+  .pitch li{margin-bottom:10px}
+  .pitch ul{padding-left:18px}
+  .form{border:1.5px solid #0E0E0D;padding:28px;display:flex;flex-direction:column;gap:18px}
+  label{font-family:'IBM Plex Mono';font-size:10px;letter-spacing:.08em;color:#6B6B65;display:block;margin-bottom:6px}
+  input,select,textarea{width:100%;border:1px solid #0E0E0D;background:#FAFAF7;padding:10px;font-family:'IBM Plex Mono';font-size:13px;box-sizing:border-box}
+  .cta{background:#0E0E0D;color:#FAFAF7;border:none;padding:14px;font-family:'IBM Plex Mono';font-size:12px;letter-spacing:.08em;cursor:pointer}
+  .small{font-family:'IBM Plex Mono';font-size:10px;color:#6B6B65;line-height:1.7}
+  footer{border-top:1.5px solid #0E0E0D;margin-top:64px;padding:18px 48px;font-family:'IBM Plex Mono';font-size:10px;color:#6B6B65}
+</style>
+</head>
+<body>
+<header>
+  <span><b>scigraph</b> <span class="mono" style="font-size:12px">[I×C×O]</span></span>
+  <nav><a href="#">PRODUCT</a><a href="#">METHOD</a><a href="#">DOCS</a><a href="#">PRICING</a></nav>
+</header>
+<main>
+  <div>
+    <h1>Request an eval license</h1>
+    <div class="pitch">
+      <p>30 days, your corpus, your infrastructure. The license gates nothing in the pipeline — it gates the support channel and the benchmark harness.</p>
+      <ul><li>Full verification pipeline, air-gap capable</li><li>bench-corpus-27 included so numbers are comparable</li><li>One hour with an engineer, not a sales rep</li></ul>
+      <p style="font-family:'IBM Plex Mono';font-size:11px;color:#6B6B65">What we will not do on the call: promise accuracy numbers we have not measured on your corpus.</p>
+    </div>
+  </div>
+  <div class="form">
+    <div><label>WORK EMAIL</label><input placeholder="name@institution.edu"></div>
+    <div><label>TEAM SIZE</label><select><option>1–10</option><option>11–50</option><option>50+</option></select></div>
+    <div><label>CORPUS — papers / scale</label><input placeholder="e.g. 3,000 PDFs, neuroscience"></div>
+    <div><label>DEPLOYMENT</label><select><option>air-gapped</option><option>on-prem, outbound allowed</option><option>hosted workspace</option></select></div>
+    <div><label>WHAT ARE YOU VERIFYING?</label><textarea rows="3" placeholder="systematic review · grant claims · internal reports…"></textarea></div>
+    <button class="cta">REQUEST EVAL LICENSE →</button>
+    <span class="small">We reply within 2 business days. No nurture sequence — one human email.</span>
+  </div>
+</main>
+<footer>■ VERIFIED SOURCE ≠ SCIENTIFIC TRUTH</footer>
+</body>
+</html>

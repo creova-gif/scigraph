@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SciGraph — Direction A · Research Modernism (Monochrome)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#111110; --ink-70:rgba(17,17,16,.7); --ink-45:rgba(17,17,16,.45);
+    --ink-25:rgba(17,17,16,.25); --ink-12:rgba(17,17,16,.12); --paper:#fbfbfa;
+    --well:#f4f4f2;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--paper);color:var(--ink);font-family:"Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .serif{font-family:"Newsreader","Source Serif 4",Georgia,serif}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+  .board-label{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.14em;color:var(--ink-45);padding:18px 40px;border-bottom:1px solid var(--ink-12);display:flex;justify-content:space-between}
+  section{padding:72px 40px;border-bottom:1px solid var(--ink-12);max-width:1280px;margin:0 auto}
+  .sec-tag{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.16em;color:var(--ink-45);margin-bottom:28px}
+
+  /* Wordmark */
+  .wm-row{display:flex;align-items:baseline;gap:24px}
+  .wordmark{font-family:"Newsreader",serif;font-size:104px;font-weight:600;letter-spacing:-0.025em;line-height:.95}
+  .wordmark .dot{font-style:normal}
+  .wm-note{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--ink-45);letter-spacing:.1em}
+  .wm-small{margin-top:56px;display:flex;align-items:baseline;gap:16px}
+  .wm-24{font-family:"Newsreader",serif;font-size:24px;font-weight:600;letter-spacing:-0.01em}
+  .wm-14{font-family:"Newsreader",serif;font-size:14px;font-weight:600}
+  .wm-mono{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.18em}
+
+  /* Mark */
+  .mark-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:40px;margin-top:16px}
+  .mark-cell{border:1px solid var(--ink-12);aspect-ratio:1;display:flex;align-items:center;justify-content:center;background:#fff}
+  .mark-cap{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.12em;color:var(--ink-45);margin-top:10px;text-align:center}
+  .mark-wrap{display:flex;flex-direction:column;align-items:center}
+
+  /* Type specimen */
+  .spec-row{border-top:1px solid var(--ink-12);padding:32px 0;display:grid;grid-template-columns:200px 1fr;gap:32px;align-items:baseline}
+  .spec-label{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em;color:var(--ink-45)}
+  .spec-display{font-size:44px;font-weight:500;line-height:1.1;letter-spacing:-0.015em}
+  .spec-body{font-size:15px;line-height:1.65;color:var(--ink-70);max-width:56ch}
+  .spec-mono{font-size:13px;line-height:1.7}
+  .spec-italic{font-size:34px;font-style:italic;font-weight:400;line-height:1.2}
+  .spec-quote{font-size:19px;line-height:1.55;font-style:italic;font-weight:350;max-width:52ch}
+  .footnote{font-size:12.5px;line-height:1.6;color:var(--ink-70);max-width:60ch}
+  .footnote sup{font-size:9px;margin-right:2px}
+
+  /* Marginalia demo */
+  .margin-demo{display:grid;grid-template-columns:1fr 300px;gap:48px;margin-top:8px}
+  .margin-note{border-left:1px solid var(--ink-25);padding-left:16px;font-size:12.5px;line-height:1.6;color:var(--ink-70)}
+  .margin-note .mono{font-size:10px;letter-spacing:.1em;color:var(--ink-45);display:block;margin-bottom:6px}
+
+  /* Hero mock */
+  .hero{border:1px solid var(--ink-12);background:#fff;padding:56px 48px;display:grid;grid-template-columns:1.4fr 1fr;gap:64px}
+  .hero h2{font-family:"Newsreader",serif;font-size:56px;font-weight:500;letter-spacing:-0.02em;line-height:1.02;margin:20px 0 24px}
+  .hero h2 em{font-style:italic;font-weight:400}
+  .hero-sub{font-size:16px;line-height:1.6;color:var(--ink-70);max-width:44ch}
+  .hero-cta{margin-top:32px;display:flex;gap:24px;align-items:baseline}
+  .cta-primary{font-family:"IBM Plex Mono",monospace;font-size:12px;letter-spacing:.1em;border-bottom:1.5px solid var(--ink);padding-bottom:3px;text-decoration:none;color:var(--ink)}
+  .cta-ghost{font-family:"IBM Plex Mono",monospace;font-size:12px;letter-spacing:.1em;color:var(--ink-45);text-decoration:none}
+  .hero-apparatus{border-left:1px solid var(--ink-12);padding-left:32px;font-size:12.5px}
+  .app-row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--ink-12);font-family:"IBM Plex Mono",monospace;font-size:11px}
+  .app-row .v{color:var(--ink-70)}
+  .folio-nav{display:flex;justify-content:space-between;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em;color:var(--ink-45);border-bottom:1px solid var(--ink);padding-bottom:12px}
+
+  /* Studio mock — contradiction specimen */
+  .studio{border:1px solid var(--ink-12);background:#fff}
+  .studio-head{display:flex;justify-content:space-between;padding:14px 24px;border-bottom:1px solid var(--ink);font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.12em;color:var(--ink-45)}
+  .studio-title{padding:28px 32px 8px;display:flex;align-items:baseline;justify-content:space-between}
+  .studio-title h3{font-family:"Newsreader",serif;font-size:30px;font-weight:500;letter-spacing:-0.01em}
+  .kind-tag{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.12em;border:1px solid var(--ink);padding:4px 10px}
+  .claims{display:grid;grid-template-columns:1fr 60px 1fr;padding:16px 32px 32px;gap:0}
+  .claim{border:1px solid var(--ink-25);padding:20px}
+  .claim + .claim{border-left:none}
+  .claim-head{display:flex;justify-content:space-between;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.1em;color:var(--ink-45);margin-bottom:14px}
+  .claim-tuple{font-family:"Newsreader",serif;font-size:19px;line-height:1.35;margin-bottom:14px}
+  .claim-tuple .rel{font-style:italic;color:var(--ink-45)}
+  .stats{display:flex;gap:16px;font-family:"IBM Plex Mono",monospace;font-size:11px;margin-bottom:14px}
+  .quote{border-top:1px solid var(--ink-12);padding-top:12px;font-family:"Newsreader",serif;font-style:italic;font-size:14.5px;line-height:1.5;color:var(--ink-70)}
+  .quote .addr{display:block;font-style:normal;font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.1em;color:var(--ink-45);margin-top:8px}
+  .vs-col{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px}
+  .vs-dot{width:8px;height:8px;background:var(--ink);border-radius:0;transform:rotate(45deg)}
+  .vs-lines{width:1px;flex:1;background:var(--ink-25)}
+  .unsat-row{display:flex;gap:8px;padding:0 32px 28px;flex-wrap:wrap}
+  .unsat{font-family:"IBM Plex Mono",monospace;font-size:10px;border:1px dashed var(--ink-45);padding:4px 8px;color:var(--ink-70)}
+
+  /* Graph concept */
+  .graph-plate{border:1px solid var(--ink-12);background:#fff;padding:40px;display:flex;justify-content:center}
+  .graph-note{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.12em;color:var(--ink-45);text-align:right;padding:8px 40px;border:1px solid var(--ink-12);border-top:none;background:#fff}
+
+  .argue{max-width:640px}
+  .argue p{font-size:15px;line-height:1.7;color:var(--ink-70);margin-bottom:16px}
+  .argue strong{color:var(--ink)}
+  .proscons{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:32px}
+  .pc h4{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em;margin-bottom:14px;color:var(--ink-45)}
+  .pc li{font-size:13.5px;line-height:1.6;color:var(--ink-70);margin-bottom:8px;list-style:none}
+  .pc li::before{content:"— "}
+</style>
+</head>
+<body>
+
+<div class="board-label">
+  <span>SCIGRAPH · CREATIVE DIRECTION A</span>
+  <span>RESEARCH MODERNISM · MONOCHROME SPECIMEN v1</span>
+</div>
+
+<!-- WORDMARK -->
+<section>
+  <div class="sec-tag">01 — WORDMARK</div>
+  <div class="wm-row">
+    <div class="wordmark serif">SciGraph<span class="dot">.</span></div>
+    <div class="wm-note">Newsreader 600 · −0.025em · terminal full stop = the claim, settled</div>
+  </div>
+  <div class="wm-small">
+    <span class="wm-24 serif">SciGraph.</span>
+    <span class="wm-14 serif">SciGraph.</span>
+    <span class="wm-mono">SCIGRAPH</span>
+    <span class="wm-note">— responsive: serif down to 14px, mono smallcaps below</span>
+  </div>
+</section>
+
+<!-- MARK -->
+<section>
+  <div class="sec-tag">02 — BRAND MARK · THE APPARATUS ASTERISK</div>
+  <div class="mark-grid">
+    <div class="mark-wrap"><div class="mark-cell">
+      <svg width="96" height="96" viewBox="0 0 96 96">
+        <!-- asterisk built from four distinct strokes = the four edge relations -->
+        <line x1="48" y1="14" x2="48" y2="82" stroke="#111110" stroke-width="6"/><!-- SUPPORTS: solid vertical -->
+        <line x1="18" y1="31" x2="78" y2="65" stroke="#111110" stroke-width="6"/><!-- REPLICATES -->
+        <line x1="78" y1="31" x2="18" y2="65" stroke="#111110" stroke-width="2.5" stroke-dasharray="7 5"/><!-- QUALIFIES: dashed -->
+        <circle cx="48" cy="48" r="7" fill="#fbfbfa" stroke="#111110" stroke-width="3.5"/><!-- CONTRADICTS: the node it breaks around -->
+      </svg></div><div class="mark-cap">PRIMARY — the claim asterisk: four relation-strokes meeting at a verified node</div></div>
+    <div class="mark-wrap"><div class="mark-cell">
+      <svg width="96" height="96" viewBox="0 0 96 96">
+        <line x1="48" y1="14" x2="48" y2="82" stroke="#111110" stroke-width="10"/>
+        <line x1="18" y1="31" x2="78" y2="65" stroke="#111110" stroke-width="10"/>
+        <circle cx="48" cy="48" r="8" fill="#111110"/>
+      </svg></div><div class="mark-cap">SMALL / 16px essence — stroke count preserved, weight up</div></div>
+    <div class="mark-wrap"><div class="mark-cell" style="background:#111110">
+      <svg width="96" height="96" viewBox="0 0 96 96">
+        <line x1="48" y1="14" x2="48" y2="82" stroke="#fbfbfa" stroke-width="6"/>
+        <line x1="18" y1="31" x2="78" y2="65" stroke="#fbfbfa" stroke-width="6"/>
+        <line x1="78" y1="31" x2="18" y2="65" stroke="#fbfbfa" stroke-width="2.5" stroke-dasharray="7 5"/>
+        <circle cx="48" cy="48" r="7" fill="#111110" stroke="#fbfbfa" stroke-width="3.5"/>
+      </svg></div><div class="mark-cap">REVERSED</div></div>
+    <div class="mark-wrap"><div class="mark-cell">
+      <svg width="120" height="96" viewBox="0 0 120 96">
+        <line x1="20" y1="48" x2="20" y2="14" stroke="#111110" stroke-width="4"/>
+        <line x1="20" y1="48" x2="20" y2="82" stroke="#111110" stroke-width="4" stroke-dasharray="5 4"/>
+        <line x1="20" y1="48" x2="60" y2="48" stroke="#111110" stroke-width="4"/>
+        <circle cx="74" cy="48" r="10" fill="none" stroke="#111110" stroke-width="4"/>
+        <line x1="74" y1="48" x2="104" y2="20" stroke="#111110" stroke-width="4"/>
+        <line x1="74" y1="48" x2="104" y2="76" stroke="#111110" stroke-width="4"/>
+      </svg></div><div class="mark-cap">ALT — the reference mark: an asterisk deconstructed into a citation glyph</div></div>
+  </div>
+  <p style="margin-top:28px;font-size:13.5px;line-height:1.65;color:var(--ink-70);max-width:64ch">
+    The asterisk is scholarship's oldest annotation mark — it points you at the evidence.
+    Rebuilt here from the product's own grammar: three solid relation strokes (supports / replicates / qualifies, one dashed)
+    terminating at a hollow node — the claim, held open for inspection. It reads at 16px, engraves cleanly,
+    and is meaningless as decoration — it only exists where verification exists.</p>
+</section>
+
+<!-- TYPOGRAPHY -->
+<section>
+  <div class="sec-tag">03 — TYPOGRAPHY · THE EDITORIAL STACK</div>
+  <div class="spec-row"><span class="spec-label">DISPLAY · Newsreader 500</span><p class="spec-display serif">Every claim carries its evidence.</p></div>
+  <div class="spec-row"><span class="spec-label">EDITORIAL ITALIC</span><p class="spec-italic serif">“A verified source quotation is not scientific truth — it is a <em>starting</em> point.”</p></div>
+  <div class="spec-row"><span class="spec-label">EVIDENCE QUOTE · Newsreader 350 italic</span><p class="spec-quote serif">"Metformin treatment was associated with a 22% reduction in hepatic glucose output (n = 48, p &lt; 0.01)."</p></div>
+  <div class="spec-row"><span class="spec-label">DATA · IBM Plex Mono</span><p class="spec-mono mono">[RESULTS 2847:3012] · doi:10.1038/s41586-021-03319-w · SUPPORTS · REPLICATES · CONTRADICTS · QUALIFIES · UNSAT{dose-A, temp-B}</p></div>
+  <div class="spec-row"><span class="spec-label">BODY · Inter 400</span><p class="spec-body">SciGraph verifies that every extracted claim's DOI, quotation, p-value, and sample size exist verbatim in the source text before the claim enters the graph. Rejected candidates are retained with typed failure reasons — nothing disappears silently.</p></div>
+  <div class="spec-row"><span class="spec-label">FOOTNOTE APPARATUS</span><p class="footnote"><sup>1</sup> Verification checks DOI presence, character-offset span fidelity, and numeric tokens against the extracted source text. <sup>2</sup> Verification confirms the quotation exists verbatim; it does not assess study quality.</p></div>
+</section>
+
+<!-- GRAPHIC LANGUAGE: MARGINALIA -->
+<section>
+  <div class="sec-tag">04 — GRAPHIC LANGUAGE · MARGINALIA &amp; APPARATUS</div>
+  <div class="margin-demo">
+    <div>
+      <p style="font-family:'Newsreader',serif;font-size:24px;line-height:1.5;font-weight:450">
+        Two papers report opposite directions on the same
+        intervention<span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--ink-45)"><sup>†</sup></span>
+        — resolved here by a discriminating experimental condition.
+      </p>
+      <p style="margin-top:24px;font-size:14.5px;line-height:1.7;color:var(--ink-70);max-width:56ch">
+        The graphic language borrows the scholarly margin: editorial marks († ‡ §), foliation,
+        cross-references, and the footnote as furniture. Claims sit in the text column;
+        the apparatus — addresses, relation types, verification marks — lives in the margin,
+        exactly where scholarship has kept it for five centuries. Nothing glows; everything cites.</p>
+    </div>
+    <div class="margin-note">
+      <span class="mono">† CONTRA-0027 · DIRECT_DIRECTION_CONFLICT</span>
+      Claims diverge on effect direction. Discriminating factor: dosage ≥ 850 mg/day.
+      See constraint record, fig. 4.<br><br>
+      <span class="mono">§ EVIDENCE APPARATUS</span>
+      Each claim carries an address [SECTION start:end], a DOI, and a verification mark — the scholarly margin made structural.
+    </div>
+  </div>
+</section>
+
+<!-- MARKETING HERO -->
+<section>
+  <div class="sec-tag">05 — MARKETING HOMEPAGE CONCEPT</div>
+  <div class="hero">
+    <div>
+      <div class="folio-nav"><span>SCIGRAPH · EVIDENCE ENGINE</span><span>VOL. 01 — 2026</span></div>
+      <h2 class="serif">Literature, taken <em>on the record.</em></h2>
+      <p class="hero-sub">SciGraph extracts typed scientific claims, verifies every quotation and statistic verbatim against the source, and resolves contradictions into falsifiable experiments. No claim enters the graph without its evidence.</p>
+      <div class="hero-cta">
+        <a class="cta-primary" href="#">READ THE METHOD →</a>
+        <a class="cta-ghost" href="#">SCIGRAPH BENCHMARK →</a>
+      </div>
+    </div>
+    <div class="hero-apparatus">
+      <div class="app-row"><span>CORPUS</span><span class="v">30 papers · 5 PDF layouts</span></div>
+      <div class="app-row"><span>VERIFIED CLAIMS</span><span class="v">60 admitted / 0 fabricated</span></div>
+      <div class="app-row"><span>DECOYS REJECTED</span><span class="v">150 / 150</span></div>
+      <div class="app-row"><span>CONTRADICTIONS</span><span class="v">11 typed · UNSAT-cored</span></div>
+      <div class="app-row"><span>EXPERIMENTS</span><span class="v">proposed · expert review required</span></div>
+      <div class="app-row"><span>PROVENANCE</span><span class="v">SHA-256 manifest</span></div>
+      <p style="margin-top:20px;font-style:italic;font-family:'Newsreader',serif;font-size:13px;color:var(--ink-70);line-height:1.5">Benchmark figures are measured on the 30-paper corpus and are not claims about arbitrary literature.</p>
+    </div>
+  </div>
+</section>
+
+<!-- PRODUCT: CONTRADICTION SPECIMEN -->
+<section>
+  <div class="sec-tag">06 — PRODUCT · CONTRADICTION SPECIMEN (RESEARCH STUDIO)</div>
+  <div class="studio">
+    <div class="studio-head"><span>SG · WORKSPACE CARDIO-02 · CLAIM GRAPH · REV 3</span><span>VERIFIED ARTIFACT</span></div>
+    <div class="studio-title"><h3 class="serif">Metformin × hepatic glucose output</h3><span class="kind-tag mono">DIRECT_DIRECTION_CONFLICT</span></div>
+    <div class="claims">
+      <div class="claim">
+        <div class="claim-head"><span>CLAIM-A · PAPER-014</span><span>10.1016/j.metabol.2019.154003</span></div>
+        <p class="claim-tuple serif">metformin <span class="rel">decreases</span> hepatic glucose output <span class="rel">at</span> 850 mg/day</p>
+        <div class="stats mono"><span>p &lt; 0.01</span><span>n = 48</span><span>effect −22%</span></div>
+        <p class="quote serif">"Metformin treatment was associated with a 22% reduction in hepatic glucose output…"<span class="addr">[RESULTS 2847:3012] · VERIFIED</span></p>
+      </div>
+      <div class="vs-col"><div class="vs-lines"></div><div class="vs-dot"></div><div class="vs-lines"></div></div>
+      <div class="claim">
+        <div class="claim-head"><span>CLAIM-B · PAPER-021</span><span>10.2337/dc20-1147</span></div>
+        <p class="claim-tuple serif">metformin <span class="rel">no effect on</span> hepatic glucose output <span class="rel">at</span> 500 mg/day</p>
+        <div class="stats mono"><span>p = 0.31</span><span>n = 36</span><span>effect −3%</span></div>
+        <p class="quote serif">"No significant change in hepatic glucose output was observed under low-dose metformin…"<span class="addr">[RESULTS 1922:2105] · VERIFIED</span></p>
+      </div>
+    </div>
+    <div class="unsat-row">
+      <span class="unsat">direction(A) = −1</span><span class="unsat">direction(B) = 0</span><span class="unsat">dose(A)=850 ≥ dose(B)=500</span><span class="unsat">→ discriminating: dose</span>
+    </div>
+  </div>
+</section>
+
+<!-- GRAPH CONCEPT -->
+<section>
+  <div class="sec-tag">07 — GRAPH VISUALIZATION CONCEPT · THE CITATION PLATE</div>
+  <div class="graph-plate">
+    <svg width="780" height="380" viewBox="0 0 780 380">
+      <g stroke="#111110" fill="none">
+        <!-- claims as open squares (folios), edges as relation-typed lines -->
+        <rect x="60" y="160" width="14" height="14" fill="none" stroke-width="2"/>
+        <rect x="300" y="60" width="14" height="14" fill="none" stroke-width="2"/>
+        <rect x="300" y="260" width="14" height="14" fill="none" stroke-width="2"/>
+        <rect x="560" y="160" width="14" height="14" fill="#111110" stroke="none"/>
+        <rect x="720" y="160" width="14" height="14" fill="none" stroke-width="2"/>
+        <!-- SUPPORTS: solid -->
+        <line x1="74" y1="164" x2="300" y2="70" stroke-width="1.5"/>
+        <line x1="314" y1="70" x2="560" y2="164" stroke-width="1.5"/>
+        <!-- REPLICATES: double line -->
+        <line x1="76" y1="170" x2="298" y2="270" stroke-width="1.5"/>
+        <line x1="76" y1="176" x2="298" y2="276" stroke-width="1.5"/>
+        <!-- CONTRADICTS: crossing diagonal -->
+        <line x1="314" y1="267" x2="560" y2="167" stroke-width="1.5"/>
+        <line x1="436" y1="190" x2="452" y2="244" stroke-width="1.5"/>
+        <!-- QUALIFIES: dashed -->
+        <line x1="574" y1="167" x2="720" y2="167" stroke-width="1.5" stroke-dasharray="6 5"/>
+      </g>
+      <g font-family="IBM Plex Mono, monospace" font-size="9" fill="#111110" letter-spacing="1">
+        <text x="60" y="200">CLM-0012</text>
+        <text x="300" y="50">CLM-0044</text>
+        <text x="300" y="296">CLM-0051</text>
+        <text x="560" y="200">CLM-0077</text>
+        <text x="700" y="200">CLM-0103</text>
+        <text x="170" y="100">SUPPORTS</text>
+        <text x="140" y="250">REPLICATES</text>
+        <text x="440" y="230">CONTRADICTS</text>
+        <text x="620" y="152">QUALIFIES</text>
+      </g>
+      <g font-family="Newsreader, serif" font-size="11" fill="rgba(17,17,16,.45)" font-style="italic">
+        <text x="60" y="340">fig. 2 — relation-typed edges; every edge selects to reveal its rationale.</text>
+      </g>
+    </svg>
+  </div>
+  <div class="graph-note">EDGE LEGEND — SUPPORTS solid · REPLICATES parallel · CONTRADICTS crossing-cut · QUALIFIES dashed · open node = verified · filled node = contested</div>
+</section>
+
+<!-- THE ARGUMENT -->
+<section>
+  <div class="sec-tag">08 — THE ARGUMENT</div>
+  <div class="argue">
+    <p><strong>Why this direction:</strong> SciGraph's customers are trained in scientific publishing — the serif, the footnote, the margin are their native grammar of trust. Research Modernism treats SciGraph as a <em>press that verifies</em>: Newsreader gives the product the authority of scholarship without looking like a university website, and the apparatus (addresses, relation tags, footnotes) turns the verification moat into the visual identity.</p>
+    <p><strong>Color trajectory (not finalized):</strong> near-monochrome permanently; a single functional accent reserved for verification states — candidates: archival ink-black + one oxidized cinnabar or oxidized-blue hand-mark, introduced only at Gate B after direction approval.</p>
+    <p><strong>OpsGraph relationship:</strong> shares hairline/rule discipline, record headers, and honesty semantics; differentiated by serif display, marginalia, italic apparatus, and an asterisk mark vs. OpsGraph's dial.</p>
+  </div>
+  <div class="proscons">
+    <div class="pc"><h4>STRENGTHS</h4><ul>
+      <li>Highest scientific credibility; native to the audience's reading grammar</li>
+      <li>Evidence quotes and footnotes become identity, not styling</li>
+      <li>Distinctive in a category of sans-serif SaaS</li>
+      <li>Serif marks a clean break from OpsGraph's Cabinet Grotesk</li>
+    </ul></div>
+    <div class="pc"><h4>RISKS</h4><ul>
+      <li>Could read "academic journal" if typography isn't pushed contemporary</li>
+      <li>Serif rendering on low-DPI screens needs QA at small sizes</li>
+      <li>Editorial restraint may under-sell the engine's computational power</li>
+    </ul></div>
+  </div>
+</section>
+
+</body>
+</html>

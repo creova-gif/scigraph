@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S08 — Experiment Detail · SciGraph</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0E0E0D;--i70:rgba(14,13,12,.7);--i45:rgba(14,13,12,.45);--i25:rgba(14,13,12,.25);--i10:rgba(14,13,12,.10);--paper:#FAFAF7;--well:#F2F2EE;--sigt:#0A7A3B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:"Space Grotesk",sans-serif;font-size:13px}
+.mono{font-family:"IBM Plex Mono",monospace}
+.hdr{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;padding:12px 24px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between}
+.wrap{max-width:980px;margin:0 auto;padding:32px 24px}
+.banner{border:1.5px dashed var(--i45);padding:14px 20px;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;color:var(--i70);display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+.banner b{color:var(--ink)}
+.acc{display:inline-flex;gap:10px;align-items:center;border:1.5px solid var(--ink);padding:8px 14px;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.1em;border-style:dashed}
+.lz{width:9px;height:9px;transform:rotate(45deg);border:1.5px dashed var(--ink)}
+h1{font-size:26px;font-weight:600;letter-spacing:-.01em;margin:20px 0 6px}
+.sub{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--i45);letter-spacing:.1em;margin-bottom:28px}
+.rows{border:1.5px solid var(--ink)}
+.row{display:grid;grid-template-columns:200px 1fr;border-bottom:1px solid var(--i10)}
+.row:last-child{border-bottom:none}
+.row .k{font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.14em;color:var(--i45);padding:14px;border-right:1px solid var(--i10)}
+.row .v{font-family:"IBM Plex Mono",monospace;font-size:12px;padding:14px;line-height:1.8}
+.row .v .flag{border:1px solid var(--i45);padding:2px 8px;font-size:9px;margin-left:8px;color:var(--i70)}
+.row .v .diff{background:var(--ink);color:var(--paper);padding:0 4px}
+.lineage{margin:28px 0;font-family:"IBM Plex Mono",monospace;font-size:11px;line-height:2}
+.lineage .l{color:var(--i45)}
+.lineage a{color:var(--ink);border-bottom:1.5px solid var(--ink);text-decoration:none}
+.review{display:flex;gap:12px;margin-top:28px}
+.btn{font-family:"IBM Plex Mono",monospace;font-size:10.5px;letter-spacing:.1em;padding:12px 20px;border:1.5px solid var(--ink);background:transparent;cursor:pointer}
+.btn.solid{background:var(--ink);color:var(--paper)}
+.stamp{font-family:"IBM Plex Mono",monospace;font-size:10px;border:1.5px solid var(--ink);padding:12px 20px;color:var(--i45);margin-left:auto;display:flex;align-items:center}
+.honesty{margin-top:28px;font-family:"IBM Plex Mono",monospace;font-size:9px;color:var(--i45);line-height:1.8;border-top:1px solid var(--i10);padding-top:14px}
+.honesty b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="hdr"><span>SCIGRAPH · <b>SG-WS-CARDIO-02</b> · DISCOVERY / EXPERIMENTS</span><span>S08</span></div>
+<div class="wrap">
+  <div class="banner"><span><b>PROPOSED — EXPERT REVIEW REQUIRED.</b> This experiment has not been run. Export embeds the proposal stamp.</span><span>□ Rung P</span></div>
+  <span class="acc"><span class="lz"></span>EXP-0008</span>
+  <h1>Dose-ranging: metformin × hepatic glucose output</h1>
+  <p class="sub">ORIGIN: CONTRA-0027 · PROPOSED BY SOLVER · REVIEW: PENDING</p>
+  <div class="rows">
+    <div class="row"><div class="k">HYPOTHESIS</div><div class="v">direction(metformin → hepatic glucose output) depends on <span class="diff">dose</span>: ≥850 mg/day yields −1, ≤500 mg/day yields 0.</div></div>
+    <div class="row"><div class="k">DISCRIMINATING CONDITION</div><div class="v">dose — the only condition differing across CONTRA-0027</div></div>
+    <div class="row"><div class="k">DESIGN</div><div class="v">three arms: 500 / 850 / 1700 mg/day · 12 wk · adults T2D · overnight fasting</div></div>
+    <div class="row"><div class="k">FALSIFICATION</div><div class="v">if direction(dose ≤ 500) ≠ 0 under equivalent conditions → hypothesis fails</div></div>
+    <div class="row"><div class="k">PROPOSED n</div><div class="v">64 total<span class="flag">proposed — not power calc</span></div></div>
+    <div class="row"><div class="k">ASSUMPTIONS</div><div class="v">comparable assay methods across arms · adherence verified · no dose × duration interaction</div></div>
+    <div class="row"><div class="k">LIMITATIONS</div><div class="v">CLM-0090 dose unreported — regime boundary uncertain · single outcome measured</div></div>
+  </div>
+  <div class="lineage"><span class="l">LINEAGE —</span> <a>CONTRA-0027</a> (CLM-0077 × CLM-0103) · supports <a>CLM-0090</a> · regime <a>REGIME-A/B</a> · <span class="l">the proposal carries its reason for existing</span></div>
+  <div class="review"><button class="btn solid">STAMP REVIEWED</button><button class="btn">REJECT PROPOSAL</button><span class="stamp">REVIEWED [initials · date] — human gate, recorded on the record</span></div>
+  <p class="honesty"><b>A PROPOSAL IS NOT A RESULT.</b> EXP records can never render as findings, never enter the claim graph as verified nodes, and never export without the PROPOSED stamp.</p>
+</div>
+</body>
+</html>

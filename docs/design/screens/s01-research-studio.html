@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S01 — Research Studio · SciGraph</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0E0E0D;--i70:rgba(14,13,12,.7);--i45:rgba(14,13,12,.45);--i25:rgba(14,13,12,.25);--i10:rgba(14,13,12,.10);--paper:#FAFAF7;--well:#F2F2EE;--sig:#00E053;--sigt:#0A7A3B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:"Space Grotesk",sans-serif;font-size:13px}
+.mono{font-family:"IBM Plex Mono",monospace}
+.hdr{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;padding:12px 24px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between;align-items:center}
+.hdr b{letter-spacing:.02em}
+.btn{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.1em;padding:7px 14px;border:1.5px solid var(--ink);background:transparent;cursor:pointer}
+.btn.solid{background:var(--ink);color:var(--paper)}
+.app{display:grid;grid-template-columns:170px 380px 1fr 330px;height:calc(100vh - 43px)}
+.col{border-right:1px solid var(--i25);overflow:auto;display:flex;flex-direction:column}
+.col:last-child{border-right:none}
+.ct{font-family:"IBM Plex Mono",monospace;font-size:9px;letter-spacing:.16em;color:var(--i45);padding:10px 14px;border-bottom:1px solid var(--i10)}
+.stages{font-family:"IBM Plex Mono",monospace;font-size:10.5px;line-height:2.1;padding:12px 14px}
+.stages div{display:flex;justify-content:space-between}
+.stages .ok{color:var(--sigt)}.stages .n{color:var(--i45)}
+.rail{margin-top:auto;border-top:1.5px solid var(--ink);padding:12px 14px;font-family:"IBM Plex Mono",monospace;font-size:10px}
+.rail .rej{display:flex;justify-content:space-between;padding:8px 10px;border:1.5px dashed var(--i45);color:var(--i70);cursor:pointer}
+.filter{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid var(--i10);flex-wrap:wrap}
+.fchip{font-family:"IBM Plex Mono",monospace;font-size:9px;letter-spacing:.1em;border:1.5px solid var(--ink);padding:4px 8px;cursor:pointer}
+.fchip.off{border-color:var(--i25);color:var(--i45)}
+.tbl{width:100%;border-collapse:collapse;font-family:"IBM Plex Mono",monospace;font-size:10.5px}
+.tbl th{font-size:8.5px;letter-spacing:.14em;text-align:left;color:var(--i45);font-weight:500;padding:8px 12px;border-bottom:1.5px solid var(--ink);position:sticky;top:0;background:var(--paper)}
+.tbl td{padding:9px 12px;border-bottom:1px solid var(--i10);white-space:nowrap}
+.tbl tr{cursor:pointer}
+.tbl tr.sel td{background:var(--well);box-shadow:inset 2px 0 0 var(--ink)}
+.tbl .v{color:var(--sigt)}
+.mid{display:flex;flex-direction:column}
+.mtabs{display:flex;border-bottom:2px solid var(--ink)}
+.mtabs span{font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.14em;padding:9px 16px;color:var(--i45);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px}
+.mtabs span.on{color:var(--ink);border-color:var(--ink);font-weight:600}
+.graph{flex:1;position:relative;background:repeating-linear-gradient(0deg,transparent 0 47px,var(--i10) 47px 48px),repeating-linear-gradient(90deg,transparent 0 47px,var(--i10) 47px 48px)}
+.node{position:absolute;font-family:"IBM Plex Mono",monospace;font-size:9px;background:#fff;border:1.5px solid var(--ink);padding:4px 8px;cursor:pointer}
+.node.sel{outline:2px solid var(--ink);outline-offset:1px}
+.node .lz{display:inline-block;width:7px;height:7px;margin-right:6px;transform:rotate(45deg)}
+.lz.v{background:var(--sigt)}.lz.c{border:1.5px solid var(--ink)}.lz.i{border:1.5px dashed var(--ink)}
+.node.cand{border-style:dashed}
+.band{position:absolute;border:1px dashed var(--i25);font-family:"IBM Plex Mono",monospace;font-size:8.5px;letter-spacing:.12em;color:var(--i45);padding:6px 8px}
+.legend{position:absolute;left:14px;bottom:14px;background:#fff;border:1.5px solid var(--ink);padding:10px 12px;font-family:"IBM Plex Mono",monospace;font-size:9.5px;line-height:1.9}
+.legend .t{font-size:8px;letter-spacing:.14em;color:var(--i45);margin-bottom:4px}
+.unmapped{position:absolute;border:1.5px dashed var(--i45);color:var(--i45);font-family:"IBM Plex Mono",monospace;font-size:9px;letter-spacing:.14em;display:flex;align-items:center;justify-content:center;text-align:center}
+.insp{padding:0;font-size:12px}
+.acc{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.1em;padding:12px 16px;border-bottom:1.5px solid var(--ink);display:flex;justify-content:space-between}
+.acc .st{color:var(--sigt);font-weight:600}
+.tuple{margin:14px 16px;font-family:"IBM Plex Mono",monospace;font-size:11px;line-height:1.95;border:1px solid var(--i25);padding:12px}
+.tuple .k{color:var(--i45)}
+.stats{display:flex;gap:14px;padding:0 16px;font-family:"IBM Plex Mono",monospace;font-size:11px}
+.dir{font-weight:600;font-size:17px;padding:10px 16px 0;letter-spacing:-.01em}
+.chk{margin:14px 16px;font-family:"IBM Plex Mono",monospace;font-size:10px;line-height:1.9;border-top:1px solid var(--i10);padding-top:12px}
+.chk .p::before{content:"[PASS] ";color:var(--sigt);font-weight:600}
+.glyph{display:grid;grid-template-columns:repeat(3,1fr);width:44px;height:44px;border:1.5px solid var(--ink);padding:3px;gap:1px}
+.glyph span{display:flex;align-items:center;justify-content:center;font-size:7px}
+.src{margin:14px 16px;border-top:1.5px solid var(--ink);padding-top:10px}
+.src .lbl{font-family:"IBM Plex Mono",monospace;font-size:8.5px;letter-spacing:.14em;color:var(--i45)}
+.src p{font-size:12.5px;line-height:1.6;color:var(--i70);border-left:2px solid var(--ink);padding:8px 10px;margin:8px 0}
+.src mark{background:var(--ink);color:var(--paper);padding:0 3px}
+.src .a{font-family:"IBM Plex Mono",monospace;font-size:8.5px;letter-spacing:.1em;color:var(--i45)}
+.honesty{margin:auto 0 0;border-top:1px solid var(--i10);padding:10px 16px;font-family:"IBM Plex Mono",monospace;font-size:8.5px;color:var(--i45);line-height:1.7}
+</style>
+</head>
+<body>
+<div class="hdr"><span><b>scigraph</b>[I×C×O] &nbsp; SG-WS-CARDIO-02 · rev 7 · manifest a41f…e7</span><span><button class="btn">EXPORT ▾</button> <button class="btn solid">REPORT</button></span></div>
+<div class="app">
+  <div class="col">
+    <div class="ct">PIPELINE</div>
+    <div class="stages">
+      <div>INGEST <span class="ok">✓ 14</span></div>
+      <div>EXTRACT <span class="ok">✓ 14</span></div>
+      <div>VERIFY <span class="n">60 admitted</span></div>
+      <div>GRAPH <span class="ok">✓</span></div>
+      <div>SOLVE <span class="ok">✓ instant</span></div>
+    </div>
+    <div class="ct">VIEWS</div>
+    <div class="stages"><div>Claims <span class="n">60</span></div><div>Contradictions <span class="n">11</span></div><div>Experiments <span class="n">3</span></div><div>Benchmarks <span class="n">→</span></div></div>
+    <div class="rail"><div class="rej">REJECTED <span>150 →</span></div><p style="margin-top:8px;color:var(--i45);font-size:8.5px;letter-spacing:.06em">retained, with reasons</p></div>
+  </div>
+  <div class="col">
+    <div class="ct">CLAIM INDEX · 60</div>
+    <div class="filter"><span class="fchip">▼ decreases</span><span class="fchip">hepatic</span><span class="fchip off">state: all</span><span class="fchip off">+ filter</span></div>
+    <table class="tbl"><tr><th>ACC</th><th>DIR</th><th>p</th><th>ST</th></tr>
+    <tr class="sel"><td>CLM-0077</td><td>↓</td><td>&lt;0.01</td><td class="v">■</td></tr>
+    <tr><td>CLM-0103</td><td>·</td><td>0.31</td><td class="v">■</td></tr>
+    <tr><td>CLM-0090</td><td>↓</td><td>&lt;0.05</td><td class="v">■</td></tr>
+    <tr><td>CLM-0117</td><td>—</td><td>—</td><td>▢</td></tr>
+    <tr><td>CLM-0121</td><td>↓</td><td>&lt;0.01</td><td class="v">■</td></tr>
+    <tr><td>CLM-0204</td><td>·</td><td>0.42</td><td class="v">■</td></tr>
+    <tr><td>CLM-0211</td><td>↑</td><td>&lt;0.05</td><td>□</td></tr>
+    <tr><td>CLM-0233</td><td>↓</td><td>&lt;0.01</td><td class="v">■</td></tr>
+    <tr><td>CLM-0240</td><td>↓</td><td>0.02</td><td>▨</td></tr>
+    <tr><td>CLM-0258</td><td>—</td><td>—</td><td>▢</td></tr></table>
+  </div>
+  <div class="col mid">
+    <div class="mtabs"><span class="on">GRAPH</span><span>EVIDENCE</span><span>REGIME</span><span style="margin-left:auto;color:var(--i45)">group: outcome ▾</span></div>
+    <div class="graph">
+      <div class="band" style="top:16px;left:16px;width:46%;height:44%">OUTCOME: HEPATIC GLUCOSE OUTPUT</div>
+      <div class="band" style="top:16px;right:16px;width:44%;height:44%">OUTCOME: HbA1c</div>
+      <div class="node sel" style="top:80px;left:60px"><span class="lz v"></span>CLM-0077 ↓</div>
+      <div class="node" style="top:150px;left:200px"><span class="lz v"></span>CLM-0090 ↓</div>
+      <div class="node" style="top:110px;left:340px"><span class="lz v"></span>CLM-0103 ·</div>
+      <div class="node" style="top:80px;right:80px"><span class="lz v"></span>CLM-0204 ·</div>
+      <div class="node" style="top:160px;right:140px"><span class="lz v"></span>CLM-0233 ↓</div>
+      <div class="node cand" style="top:200px;right:60px"><span class="lz c"></span>CLM-0211 ↑</div>
+      <svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" viewBox="0 0 700 400" preserveAspectRatio="none"><g stroke="#0E0E0D" fill="none">
+        <line x1="150" y1="95" x2="205" y2="165" stroke-width="1.5"/>
+        <line x1="250" y1="120" x2="345" y2="125" stroke-width="1.5"/><line x1="290" y1="107" x2="302" y2="140" stroke-width="2"/><line x1="302" y1="107" x2="290" y2="140" stroke-width="2"/>
+        <line x1="390" y1="95" x2="480" y2="100" stroke-width="1.5" stroke-dasharray="6 5"/>
+        <line x1="480" y1="150" x2="470" y2="180" stroke-width="1.5"/><line x1="480" y1="156" x2="470" y2="186" stroke-width="1.5"/>
+      </g></svg>
+      <div class="unmapped" style="left:16px;bottom:60px;width:46%;height:26%">UNMAPPED — renal outcomes<br>no verified claims</div>
+      <div class="legend"><div class="t">EDGE LEGEND</div>— SUPPORTS &nbsp; ∥ REPLICATES<br>╳ CONTRADICTS &nbsp; ┄ QUALIFIES<div class="t" style="margin-top:4px">NODES</div>■ verified □ cand ▨ contest ▢ insuf</div>
+    </div>
+  </div>
+  <div class="col insp">
+    <div class="acc"><span>CLM-0077 · PPR-014</span><span class="st">■ VERIFIED</span></div>
+    <p class="dir">↓ decreases hepatic glucose output</p>
+    <div class="stats"><span>p&lt;0.01</span><span>n=48</span><span>−22%</span></div>
+    <div class="tuple"><span class="k">intervention:</span> metformin<br><span class="k">condition:</span>&nbsp;&nbsp;&nbsp;850 mg/day<br><span class="k">outcome:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;hepatic glucose output<br><span class="k">direction:</span>&nbsp;&nbsp;&nbsp;decreases</div>
+    <div style="padding:0 16px;display:flex;align-items:center;gap:12px"><div class="glyph"><span>■</span><span>○</span><span>╳</span><span>─</span><span>▩</span><span>●</span><span>┼</span><span>╱</span><span>□</span></div><span class="mono" style="font-size:8.5px;color:var(--i45)">glyph · sha256 7f3a…<br>deterministic</span></div>
+    <div class="chk"><div class="p">doi&nbsp;&nbsp;&nbsp;10.1016/j.metabol.2019.154003</div><div class="p">span&nbsp;&nbsp;[RESULTS 2847:3012] verbatim</div><div class="p">p&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"&lt;0.01" ∈ source</div><div class="p">n&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"48" ∈ source</div></div>
+    <div class="src"><span class="lbl">SOURCE — VERBATIM SPAN</span><p>"Metformin treatment was associated with a <mark>22% reduction</mark> in hepatic glucose output (n=<mark>48</mark>, p&lt;<mark>0.01</mark>)."</p><span class="a">[RESULTS 2847:3012] · two-col · 165 chars</span></div>
+    <p class="honesty">VERIFIED SOURCE ≠ SCIENTIFIC TRUTH. Quotation, DOI, and statistics confirmed verbatim — not study quality.</p>
+  </div>
+</div>
+</body>
+</html>

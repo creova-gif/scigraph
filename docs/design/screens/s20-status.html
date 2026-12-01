@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SciGraph — Status</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#FAFAF7;color:#0E0E0D;font-family:'Space Grotesk',sans-serif}
+  .mono{font-family:'IBM Plex Mono',monospace}
+  header{border-bottom:1.5px solid #0E0E0D;padding:18px 48px}
+  main{max-width:880px;margin:56px auto;padding:0 24px}
+  .banner{border:1.5px solid #0E0E0D;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;margin-bottom:48px}
+  .banner b{font-size:20px}
+  .dot{color:#00E053;font-size:20px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  td,th{border-bottom:1px solid #D9D9D4;padding:14px 8px;text-align:left}
+  th{font-family:'IBM Plex Mono';font-size:10px;letter-spacing:.08em;color:#6B6B65;font-weight:400}
+  .ok{font-family:'IBM Plex Mono';font-size:11px}
+  .inc{border-top:1px solid #D9D9D4;margin-top:48px;padding-top:24px;font-family:'IBM Plex Mono';font-size:12px;color:#3A3A38;line-height:1.9}
+  .note{font-family:'IBM Plex Mono';font-size:11px;color:#6B6B65;margin-top:32px;line-height:1.7}
+  footer{border-top:1.5px solid #0E0E0D;margin-top:64px;padding:18px 48px;font-family:'IBM Plex Mono';font-size:10px;color:#6B6B65}
+</style>
+</head>
+<body>
+<header><span><b>scigraph</b> <span class="mono" style="font-size:12px">status</span></span></header>
+<main>
+  <div class="banner"><b>All systems operational</b><span class="dot">■</span></div>
+  <table>
+    <tr><th>COMPONENT</th><th>STATE</th><th>UPTIME 90D</th><th>LATENCY P50</th></tr>
+    <tr><td>scigraph.dev + docs</td><td class="ok">■ operational</td><td>99.98%</td><td>84ms</td></tr>
+    <tr><td>Manifest API (hosted workspaces)</td><td class="ok">■ operational</td><td>99.95%</td><td>41ms</td></tr>
+    <tr><td>Bench corpus registry</td><td class="ok">■ operational</td><td>100%</td><td>—</td></tr>
+    <tr><td>eval-license provisioning</td><td class="ok">■ operational</td><td>99.92%</td><td>—</td></tr>
+  </table>
+  <div class="inc">
+    INCIDENTS — past 90 days<br>
+    INC-0007 · 2026-10-02 · manifest API degraded 41m · cause: registry index rebuild · resolved, postmortem published<br>
+    INC-0006 · 2026-09-14 · docs deploy lag 12m · cause: CDN cache purge ordering · resolved
+  </div>
+  <div class="note">NOTE — local-first by design: the engine runs on your infrastructure. This page covers hosted surfaces only. Uptime figures are measured from our edge probes, not self-reported by the service.</div>
+</main>
+<footer>■ VERIFIED SOURCE ≠ SCIENTIFIC TRUTH — even about ourselves</footer>
+</body>
+</html>

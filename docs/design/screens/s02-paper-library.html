@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S02 — Paper Library + Import · SciGraph</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0E0E0D;--i70:rgba(14,13,12,.7);--i45:rgba(14,13,12,.45);--i25:rgba(14,13,12,.25);--i10:rgba(14,13,12,.10);--paper:#FAFAF7;--well:#F2F2EE;--sigt:#0A7A3B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:"Space Grotesk",sans-serif;font-size:13px}
+.mono{font-family:"IBM Plex Mono",monospace}
+.hdr{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;padding:12px 24px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between}
+.wrap{max-width:1180px;margin:0 auto;padding:32px 24px}
+h1{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.16em;font-weight:500;color:var(--i45);margin-bottom:16px}
+.tbl{width:100%;border-collapse:collapse;font-family:"IBM Plex Mono",monospace;font-size:11px;border:1.5px solid var(--ink)}
+.tbl th{font-size:9px;letter-spacing:.14em;text-align:left;color:var(--i45);font-weight:500;padding:10px 14px;border-bottom:1.5px solid var(--ink);background:var(--well)}
+.tbl td{padding:10px 14px;border-bottom:1px solid var(--i10)}
+.tbl .g{color:var(--sigt);font-weight:600}
+.tbl tr.miss{background:repeating-linear-gradient(45deg,transparent 0 8px,rgba(14,13,12,.02) 8px 10px)}
+.tbl tr.miss td{color:var(--i70)}
+.tbl .sha{font-size:9px;color:var(--i45)}
+.drop{border:1.5px dashed var(--i45);padding:48px;text-align:center;font-family:"IBM Plex Mono",monospace;font-size:12px;letter-spacing:.14em;color:var(--i70);margin:16px 0 28px}
+.import{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+.paper{border:1px solid var(--i25);padding:16px;background:#fff}
+.paper .id{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.1em;display:flex;justify-content:space-between;margin-bottom:12px}
+.stages{font-family:"IBM Plex Mono",monospace;font-size:10px;display:flex;gap:2px}
+.stages span{flex:1;padding:6px 0;border:1.5px solid var(--i25);color:var(--i45);text-align:center}
+.stages .ok{border-color:var(--ink);color:var(--sigt)}
+.stages .fail{border-color:var(--ink);color:var(--ink);text-decoration:line-through}
+.paper .note{font-family:"IBM Plex Mono",monospace;font-size:9px;color:var(--i45);margin-top:10px}
+.paper .note.bad{color:var(--ink)}
+.sum{font-family:"IBM Plex Mono",monospace;font-size:11px;border-left:2px solid var(--ink);padding:10px 14px;margin:24px 0;line-height:1.9;color:var(--i70)}
+.sum b{color:var(--ink)}
+.honesty{margin-top:28px;font-family:"IBM Plex Mono",monospace;font-size:9px;color:var(--i45);line-height:1.8;border-top:1px solid var(--i10);padding-top:14px}
+.honesty b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="hdr"><span>SCIGRAPH · <b>SG-WS-CARDIO-02</b> · RESEARCH / LIBRARY</span><span>S02</span></div>
+<div class="wrap">
+<h1>PAPER LIBRARY — ARCHIVE ACCESSIONS, NOT FILE UPLOADS</h1>
+<table class="tbl">
+  <tr><th>ACCESSION</th><th>TITLE</th><th>DOI</th><th>LAYOUT</th><th>SPANS</th><th>CLAIMS</th><th>STATE</th></tr>
+  <tr><td>PPR-014</td><td>Metformin and hepatic glucose output…</td><td>10.1016/…4003</td><td>two-col</td><td>142</td><td>7 / 2</td><td class="g">VERIFIED-SOURCE</td></tr>
+  <tr><td>PPR-019</td><td>Low-dose metformin outcomes trial…</td><td>10.2334/…0884</td><td>single-col</td><td>98</td><td>5 / 1</td><td class="g">VERIFIED-SOURCE</td></tr>
+  <tr><td>PPR-022</td><td>AMPK signaling meta-analysis…</td><td>10.1038/…2211</td><td>tables-heavy</td><td>211</td><td>12 / 4</td><td class="g">VERIFIED-SOURCE</td></tr>
+  <tr class="miss"><td>PPR-027</td><td>Scanned proceedings — 1998</td><td>10.1155/…0092</td><td>scanned-meta</td><td>0</td><td>0 / 0</td><td>SOURCE-MISSING</td></tr>
+  <tr><td colspan="7" class="sha">manifest sha256 a41f…e7 · ingested 2025-… · 14 papers · 1 source-missing · 0 dupes</td></tr>
+</table>
+<p class="honesty" style="margin-top:14px"><b>SOURCE-MISSING STAYS VISIBLE.</b> PPR-027 has metadata but no extracted text — it is a catalog entry, never evidence. Claims can never be minted from it.</p>
+
+<h1 style="margin-top:48px">IMPORT — VERIFIED INGEST</h1>
+<div class="drop">DROP PDFS — VERIFIED INGEST<br><span style="font-size:9px;color:var(--i45)">each paper gets its own gate strip · failures land in the failures row, never silently</span></div>
+<div class="import">
+  <div class="paper"><div class="id"><span>PPR-028</span><span>new</span></div><div class="stages"><span class="ok">INGEST</span><span class="ok">EXTRACT</span><span class="ok">VERIFY</span></div><div class="note">✓ 6 claims admitted · doi resolved</div></div>
+  <div class="paper"><div class="id"><span>PPR-029</span><span>new</span></div><div class="stages"><span class="ok">INGEST</span><span class="ok">EXTRACT</span><span class="fail">VERIFY</span></div><div class="note bad">✗ parse-failure[layout] — figure-caption spans out of scope</div></div>
+  <div class="paper"><div class="id"><span>PPR-014</span><span>dupe</span></div><div class="stages"><span class="ok">INGEST</span><span class="fail">EXTRACT</span><span>VERIFY</span></div><div class="note bad">✗ DUPLICATE[10.1016/…4003] — linked, not re-ingested</div></div>
+</div>
+<p class="sum"><b>POST-INGEST:</b> 14 admitted · 1 source-missing · 1 parse-failure[layout] · 1 duplicate[linked].<br>Bulk operations: [RE-EXTRACT] [EXPORT MANIFEST] [RE-LINK DOI]</p>
+<p class="honesty"><b>NO FAKE PAGE PREVIEWS.</b> The source reader shows extracted text with span addresses — the product never renders a facsimile it can't verify.</p>
+</div>
+</body>
+</html>

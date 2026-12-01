@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S05 — Claim Graph · SciGraph</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0E0E0D;--i70:rgba(14,13,12,.7);--i45:rgba(14,13,12,.45);--i25:rgba(14,13,12,.25);--i10:rgba(14,13,12,.10);--paper:#FAFAF7;--well:#F2F2EE;--sigt:#0A7A3B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:"Space Grotesk",sans-serif;font-size:13px;height:100vh;display:flex;flex-direction:column}
+.mono{font-family:"IBM Plex Mono",monospace}
+.hdr{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;padding:12px 24px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between}
+.frail{display:flex;gap:8px;padding:10px 24px;border-bottom:1px solid var(--i10);font-family:"IBM Plex Mono",monospace;font-size:9.5px}
+.frail span{border:1.5px solid var(--ink);padding:4px 10px;letter-spacing:.1em}
+.frail span.off{border-color:var(--i25);color:var(--i45)}
+.frail .end{margin-left:auto;border:none;color:var(--i45)}
+.graph{flex:1;position:relative;overflow:auto;background:repeating-linear-gradient(0deg,transparent 0 47px,var(--i10) 47px 48px),repeating-linear-gradient(90deg,transparent 0 47px,var(--i10) 47px 48px)}
+.band{position:absolute;border:1px dashed var(--i25);font-family:"IBM Plex Mono",monospace;font-size:8.5px;letter-spacing:.12em;color:var(--i45);padding:8px}
+.node{position:absolute;font-family:"IBM Plex Mono",monospace;font-size:9.5px;background:#fff;border:1.5px solid var(--ink);padding:5px 10px;cursor:pointer;display:flex;align-items:center;gap:6px}
+.node.sel{outline:2px solid var(--ink);outline-offset:1px}
+.node.cand{border-style:dashed}
+.node.cont{border-width:2px}
+.lz{width:7px;height:7px;transform:rotate(45deg);flex-shrink:0}
+.lz.v{background:var(--sigt)}.lz.c{border:1.5px solid var(--ink)}.lz.k{background:repeating-linear-gradient(45deg,var(--ink) 0 2px,transparent 2px 4px);border:1px solid var(--ink)}.lz.p{border:1.5px dashed var(--ink)}
+.glyph{width:14px;height:14px;display:grid;grid-template-columns:repeat(3,1fr);font-size:4px;line-height:1;margin-left:4px}
+.unmapped{position:absolute;border:1.5px dashed var(--i45);color:var(--i45);font-family:"IBM Plex Mono",monospace;font-size:9px;letter-spacing:.14em;display:flex;align-items:center;justify-content:center;text-align:center;line-height:2}
+.legend{position:absolute;left:16px;bottom:16px;background:#fff;border:1.5px solid var(--ink);padding:12px 14px;font-family:"IBM Plex Mono",monospace;font-size:9.5px;line-height:1.95;z-index:5}
+.legend .t{font-size:8px;letter-spacing:.14em;color:var(--i45)}
+.minimap{position:absolute;right:16px;bottom:16px;width:128px;height:96px;background:#fff;border:1.5px solid var(--ink)}
+.hud{position:absolute;top:16px;right:16px;font-family:"IBM Plex Mono",monospace;font-size:9px;color:var(--i45);text-align:right;line-height:1.9;z-index:5}
+.foot{font-family:"IBM Plex Mono",monospace;font-size:9.5px;color:var(--i45);padding:10px 24px;border-top:1px solid var(--i10);display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<div class="hdr"><span>SCIGRAPH · <b>SG-WS-CARDIO-02</b> · REASONING / CLAIM GRAPH</span><span>S05 · group: outcome ▾ · [EXPORT ▾]</span></div>
+<div class="frail"><span>▼ decreases</span><span class="off">direction: all</span><span class="off">outcome</span><span class="off">intervention</span><span class="off">state: all</span><span class="off">REGIME overlay</span><span class="end">n=60 · 11 UNSAT · minimap ⌘M</span></div>
+<div class="graph">
+  <div class="hud">ACHROMATIC EDGES · GLYPH = sha256<br>CLICK EDGE → SPECIMEN · CLICK NODE → INSPECTOR</div>
+  <div class="band" style="top:24px;left:24px;width:44%;height:56%">OUTCOME: HEPATIC GLUCOSE OUTPUT · 12 claims</div>
+  <div class="band" style="top:24px;right:24px;width:44%;height:40%">OUTCOME: HbA1c · 9 claims</div>
+  <div class="node sel" style="top:90px;left:70px"><span class="lz v"></span>CLM-0077 ↓<span class="glyph"><i>■</i><i>○</i><i>╳</i><i>─</i><i>▩</i><i>●</i><i>┼</i><i>╱</i><i>□</i></span></div>
+  <div class="node" style="top:160px;left:230px"><span class="lz v"></span>CLM-0090 ↓</div>
+  <div class="node cont" style="top:110px;left:390px"><span class="lz v"></span>CLM-0103 ·</div>
+  <div class="node" style="top:230px;left:120px"><span class="lz v"></span>CLM-0121 ↓</div>
+  <div class="node" style="top:280px;left:320px"><span class="lz k"></span>CLM-0240 ↓</div>
+  <div class="node" style="top:90px;right:90px"><span class="lz v"></span>CLM-0204 ·</div>
+  <div class="node" style="top:170px;right:150px"><span class="lz v"></span>CLM-0233 ↓</div>
+  <div class="node cand" style="top:240px;right:70px"><span class="lz c"></span>CLM-0211 ↑</div>
+  <div class="node" style="top:60px;right:320px"><span class="lz p"></span>CLM-0117 —</div>
+  <svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" viewBox="0 0 1200 600" preserveAspectRatio="none"><g stroke="#0E0E0D" fill="none">
+    <line x1="180" y1="100" x2="235" y2="172" stroke-width="1.5"/>
+    <line x1="150" y1="240" x2="220" y2="180" stroke-width="1.5"/>
+    <line x1="330" y1="125" x2="395" y2="128" stroke-width="1.5"/><line x1="355" y1="112" x2="367" y2="143" stroke-width="2.2"/><line x1="367" y1="112" x2="355" y2="143" stroke-width="2.2"/>
+    <line x1="300" y1="290" x2="380" y2="135" stroke-width="1.5" stroke-dasharray="6 5"/>
+    <line x1="850" y1="100" x2="950" y2="100" stroke-width="1.5" stroke-dasharray="6 5"/>
+    <line x1="920" y1="175" x2="1000" y2="245" stroke-width="1.5"/><line x1="920" y1="181" x2="1000" y2="251" stroke-width="1.5"/>
+  </g></svg>
+  <div class="unmapped" style="left:24px;bottom:60px;width:44%;height:26%">UNMAPPED — renal outcomes<br>no verified claims in this region yet</div>
+  <div class="legend"><div class="t">EDGE LEGEND — ALWAYS ON</div>— SUPPORTS &nbsp;&nbsp; ∥ REPLICATES<br>╳ CONTRADICTS &nbsp;&nbsp; ┄ QUALIFIES<div class="t" style="margin-top:6px">NODE STATES</div>■ verified □ candidate ▨ contested ▢ insufficient</div>
+  <div class="minimap"><svg width="126" height="94" viewBox="0 0 120 90"><g fill="#0E0E0D"><rect x="14" y="14" width="4" height="4"/><rect x="34" y="26" width="4" height="4"/><rect x="58" y="18" width="4" height="4"/><rect x="20" y="40" width="4" height="4"/><rect x="48" y="48" width="4" height="4"/><rect x="88" y="16" width="4" height="4"/><rect x="98" y="30" width="4" height="4"/><rect x="104" y="44" width="4" height="4"/></g><rect x="8" y="8" width="64" height="46" fill="none" stroke="#0E0E0D" stroke-width="1"/></svg></div>
+</div>
+<div class="foot"><span>DEGENERATE: n&lt;3 → accession list · 0 UNSAT → "corpus consistent (or small)"</span><span>EXPORT: GRAPHML · DOT · MERMAID · PNG(+legend+sha)</span></div>
+</body>
+</html>

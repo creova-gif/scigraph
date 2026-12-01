@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SciGraph — Case Study</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#FAFAF7;color:#0E0E0D;font-family:'Space Grotesk',sans-serif}
+  .mono{font-family:'IBM Plex Mono',monospace}
+  header{border-bottom:1.5px solid #0E0E0D;padding:18px 48px;display:flex;justify-content:space-between;align-items:baseline}
+  nav a{font-family:'IBM Plex Mono';font-size:11px;letter-spacing:.08em;color:#0E0E0D;text-decoration:none;margin-left:28px}
+  main{max-width:960px;margin:56px auto;padding:0 24px}
+  .acc{font-family:'IBM Plex Mono';font-size:11px;color:#6B6B65;letter-spacing:.08em}
+  h1{font-size:34px;margin:8px 0 24px;max-width:700px}
+  .grid{display:grid;grid-template-columns:1fr 340px;gap:48px;margin-top:40px}
+  .body{font-size:15px;line-height:1.75;color:#3A3A38}
+  .body h2{color:#0E0E0D;font-size:18px;margin-top:28px}
+  aside{border-left:1px solid #D9D9D4;padding-left:32px}
+  .stat{border-bottom:1px solid #D9D9D4;padding:18px 0}
+  .stat .n{font-size:36px;font-weight:600}
+  .stat .l{font-family:'IBM Plex Mono';font-size:10px;color:#6B6B65;letter-spacing:.06em;margin-top:4px}
+  .quote{border:1.5px solid #0E0E0D;padding:24px;margin-top:32px;font-size:15px;line-height:1.7}
+  .quote .who{font-family:'IBM Plex Mono';font-size:10px;color:#6B6B65;margin-top:12px}
+  .qual{font-family:'IBM Plex Mono';font-size:10px;color:#6B6B65;margin-top:40px;line-height:1.8;border-top:1px solid #D9D9D4;padding-top:20px}
+  footer{border-top:1.5px solid #0E0E0D;margin-top:64px;padding:18px 48px;font-family:'IBM Plex Mono';font-size:10px;color:#6B6B65}
+</style>
+</head>
+<body>
+<header>
+  <span><b>scigraph</b> <span class="mono" style="font-size:12px">[I×C×O]</span></span>
+  <nav><a href="#">PRODUCT</a><a href="#">METHOD</a><a href="#">DOCS</a><a href="#">PRICING</a></nav>
+</header>
+<main>
+  <div class="acc">CASE-0003 · SYSTEMATIC REVIEW · NEUROSCIENCE CONSORTIUM</div>
+  <h1>2,400 papers re-verified in 11 days — including 37 claims the original review had wrong</h1>
+  <div class="grid">
+    <div class="body">
+      <h2>The problem</h2>
+      <p>A consortium updating a living systematic review faced 2,400 source papers and a backlog of manual cross-checks. Their estimate for one verification pass: four person-months.</p>
+      <h2>What ran</h2>
+      <p>Full ingest → extract → verify pipeline on-prem. Every claim bound to a verbatim span; every statistic cross-checked against the stated figure. The reject drawer kept 411 claims that failed gates — with reasons the reviewers could audit.</p>
+      <h2>What it found</h2>
+      <p>37 claims in the published review did not match their cited spans — mostly transposed effect sizes and one DOI pointing at the wrong paper entirely. Each was stamped CONTRA-#### with the divergence named, not smoothed.</p>
+      <div class="quote">"The reject drawer alone justified the eval. We finally know which claims we couldn't verify — and why."<div class="who">REVIEW LEAD · NAME WITHHELD PER AGREEMENT</div></div>
+    </div>
+    <aside>
+      <div class="stat"><div class="n">2,412</div><div class="l">PAPERS INGESTED · PPR-REGISTER</div></div>
+      <div class="stat"><div class="n">18,847</div><div class="l">CLAIMS EXTRACTED</div></div>
+      <div class="stat"><div class="n">411</div><div class="l">REJECTED — REASONS RETAINED</div></div>
+      <div class="stat"><div class="n">37</div><div class="l">CONTRADICTIONS STAMPED</div></div>
+      <div class="stat"><div class="n">11d</div><div class="l">WALL CLOCK · ON-PREM</div></div>
+    </aside>
+  </div>
+  <div class="qual">QUALIFIERS — figures are from this customer's run on their corpus; they are not a benchmark and do not generalize. The customer reviews their own data before publication of this page. Name withheld at their request — the register hashes are available under NDA.</div>
+</main>
+<footer>■ VERIFIED SOURCE ≠ SCIENTIFIC TRUTH — case studies included</footer>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SciGraph — Deck Template (AXIOM C-register)</title>
+<style>
+:root{--ink:#0E0E0D;--paper:#FAFAF7;--well:#F2F2EE;--signal:#00E053;--hair:#D9D9D4;--dim:#6B6B65}
+*{margin:0;box-sizing:border-box}
+body{font-family:"Space Grotesk",system-ui,sans-serif;background:#E8E8E3;color:var(--ink);padding:40px;display:flex;flex-direction:column;gap:40px;align-items:center}
+.mono{font-family:"IBM Plex Mono",monospace}
+.slide{width:960px;height:540px;background:var(--paper);position:relative;padding:56px 64px;overflow:hidden}
+.scr{background:var(--ink);color:var(--paper)}
+.acc{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);position:absolute;top:28px;right:32px}
+.foot{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);position:absolute;bottom:28px;left:64px;right:64px;display:flex;justify-content:space-between}
+.kicker{font-family:"IBM Plex Mono",monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;margin-bottom:24px}
+h1.blast{font-family:"Archivo Black",sans-serif;font-size:88px;line-height:.92;letter-spacing:-0.02em;text-transform:uppercase}
+.scr h1.blast{color:var(--paper)}
+h2.sec{font-size:44px;font-weight:700;letter-spacing:-0.02em;line-height:1.05;max-width:640px}
+.body{font-size:16px;line-height:1.5;color:#3D3D39;max-width:520px;margin-top:20px}
+.scr .body{color:#B8B8B0}
+.sig{color:var(--signal)}
+.scr .sig{color:var(--signal)}
+.mark{position:absolute;bottom:80px;right:64px;font-family:"IBM Plex Mono",monospace;font-size:13px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:36px;max-width:760px}
+.colh{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:10px;border-bottom:1.5px solid currentColor;padding-bottom:8px}
+.colp{font-size:14px;line-height:1.5;color:#3D3D39}
+.scr .colp{color:#B8B8B0}
+.num{font-family:"IBM Plex Mono",monospace;font-size:64px;font-weight:600;line-height:1}
+.numblock{margin-top:48px;display:flex;gap:56px}
+.numblock .lbl{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-top:6px}
+.scr .numblock .lbl{color:#8A8A82}
+.quote{font-size:34px;font-weight:600;line-height:1.2;max-width:680px;margin-top:60px}
+.wm{font-size:22px;font-weight:700;letter-spacing:-0.02em}
+.wmext{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--dim)}
+</style>
+</head>
+<body>
+
+<!-- SLIDE 1 · TITLE (C-register blast) -->
+<section class="slide scr">
+  <div class="acc">PPR-DECK-001 · CONFIDENTIAL</div>
+  <div style="margin-top:120px">
+    <div class="kicker sig">SciGraph · Enterprise Eval</div>
+    <h1 class="blast">Evidence,<br>with receipts.</h1>
+  </div>
+  <div class="mark"><span class="wm">scigraph</span> <span class="wmext" style="color:#8A8A82">[I×C×O]</span></div>
+  <div class="foot" style="color:#8A8A82"><span>SciGraph · Enterprise Deck Template v1.0</span><span>■ verified source ≠ scientific truth</span></div>
+</section>
+
+<!-- SLIDE 2 · PROBLEM -->
+<section class="slide">
+  <div class="acc">01 / PROBLEM</div>
+  <div class="kicker">The status quo</div>
+  <h2 class="sec">Your literature review is unverifiable at scale.</h2>
+  <p class="body">Summarizers produce prose with no receipt. When two papers disagree, nothing names the conflict. Reviewers re-read everything because nothing is bound to its source span.</p>
+  <div class="foot"><span>SciGraph · Enterprise Deck</span><span>02</span></div>
+</section>
+
+<!-- SLIDE 3 · NUMBERS (always corpus-qualified) -->
+<section class="slide scr">
+  <div class="acc" style="color:#8A8A82">02 / EVIDENCE</div>
+  <div class="kicker sig">On bench-corpus-27 — not a promise about your papers</div>
+  <div class="numblock">
+    <div><div class="num">311</div><div class="lbl">accepted claims</div></div>
+    <div><div class="num">189</div><div class="lbl">rejected · retained</div></div>
+    <div><div class="num">19</div><div class="lbl">contradictions named</div></div>
+    <div><div class="num">8</div><div class="lbl">gaps mapped</div></div>
+  </div>
+  <p class="body" style="margin-top:48px">Reproduce: <span class="mono" style="font-size:13px">scigraph benchmark --corpus bench-####</span></p>
+  <div class="foot" style="color:#8A8A82"><span>SciGraph · Enterprise Deck</span><span>03</span></div>
+</section>
+
+<!-- SLIDE 4 · TWO-COLUMN ARGUMENT -->
+<section class="slide">
+  <div class="acc">03 / DIFFERENCE</div>
+  <h2 class="sec">Verification is structural, not rhetorical.</h2>
+  <div class="cols">
+    <div>
+      <div class="colh">Summarizers</div>
+      <p class="colp">Confident prose. No span binding. Conflicts smoothed over. Rejections invisible. Claims can't be traced or re-run.</p>
+    </div>
+    <div>
+      <div class="colh">SciGraph</div>
+      <p class="colp">Verbatim span + statistical check per claim. Contradictions emitted as specimens. Rejects retained with reasons. Deterministic — same corpus, same receipts.</p>
+    </div>
+  </div>
+  <div class="foot"><span>SciGraph · Enterprise Deck</span><span>04</span></div>
+</section>
+
+<!-- SLIDE 5 · CLOSER -->
+<section class="slide scr">
+  <div class="acc" style="color:#8A8A82">04 / CLOSE</div>
+  <div class="quote">Run it on your corpus. <span class="sig">Keep the receipts.</span></div>
+  <p class="body" style="margin-top:28px">Eval license · air-gap compatible · procurement FAQ on request.</p>
+  <div class="mark"><span class="wm">scigraph</span> <span class="wmext" style="color:#8A8A82">[I×C×O]</span></div>
+  <div class="foot" style="color:#8A8A82"><span>scigraph.dev/enterprise</span><span>05</span></div>
+</section>
+
+</body>
+</html>

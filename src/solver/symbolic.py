@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from itertools import combinations
 from typing import assert_never
 
+from graph.canonicalizer import EntityCanonicalizer
 from graph.claim_graph import ClaimGraph
 from scigraph.models import (
     ContradictionKind,
@@ -87,12 +88,21 @@ def direction_to_symbolic_int(direction: EffectDirection) -> int:
 
 def check_claim_set_satisfiability(
     claims: Sequence[ScientificClaim],
+    canonicalizer: EntityCanonicalizer | None = None,
 ) -> tuple[bool, tuple[str, ...]]:
+    canon = canonicalizer or EntityCanonicalizer()
     assignments: dict[tuple[str, str, str], tuple[int, ScientificClaim]] = {}
     unsat_core: list[str] = []
 
     for claim in claims:
-        key = claim.claim_tuple.normalized_key()
+        ct = claim.claim_tuple
+        key = (
+            _normalize_entity(canon.canonicalize_text(ct.intervention, "intervention")),
+            _normalize_entity(canon.canonicalize_text(ct.condition, "condition")),
+            _normalize_entity(canon.canonicalize_text(ct.outcome, "outcome")),
+        )
+        if not all(key):
+            continue
         val = direction_to_symbolic_int(claim.claim_tuple.direction)
         if key not in assignments:
             assignments[key] = (val, claim)
@@ -112,23 +122,40 @@ def check_claim_set_satisfiability(
 def detect_contradictions(graph: ClaimGraph) -> tuple[ContradictionPair, ...]:
     by_io: dict[tuple[str, str], list[ScientificClaim]] = {}
     for claim in graph.claims:
-        by_io.setdefault(claim.claim_tuple.intervention_outcome_key(), []).append(claim)
+        ct = claim.claim_tuple
+        io_key = (
+            graph.canonical_topic_key(ct.intervention, "intervention"),
+            graph.canonical_topic_key(ct.outcome, "outcome"),
+        )
+        if not all(io_key):
+            continue
+        by_io.setdefault(io_key, []).append(claim)
 
     contradictions: list[ContradictionPair] = []
     counter = 1
 
     for (norm_i, norm_o), group in sorted(by_io.items()):
-        for claim_a, claim_b in combinations(group, 2):
+        ordered = sorted(group, key=lambda claim: claim.claim_id)
+        for claim_a, claim_b in combinations(ordered, 2):
             val_a = direction_to_symbolic_int(claim_a.claim_tuple.direction)
             val_b = direction_to_symbolic_int(claim_b.claim_tuple.direction)
             if val_a == val_b:
                 continue
 
-            cond_a = _normalize_entity(claim_a.claim_tuple.condition)
-            cond_b = _normalize_entity(claim_b.claim_tuple.condition)
+            cond_a = graph.canonical_topic_key(
+                claim_a.claim_tuple.condition, "condition"
+            )
+            cond_b = graph.canonical_topic_key(
+                claim_b.claim_tuple.condition, "condition"
+            )
 
             unsat: tuple[str, ...]
-            if cond_a == cond_b:
+            same_condition = (
+                cond_a == cond_b
+                if cond_a and cond_b
+                else claim_a.claim_tuple.condition == claim_b.claim_tuple.condition
+            )
+            if same_condition:
                 if val_a != 0 and val_b != 0:
                     kind = ContradictionKind.DIRECT_DIRECTION_CONFLICT
                     discriminating = (

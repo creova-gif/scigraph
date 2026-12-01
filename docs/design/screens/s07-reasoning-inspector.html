@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S07/S10 — Reasoning Inspector + Research Gaps · SciGraph</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0E0E0D;--i70:rgba(14,13,12,.7);--i45:rgba(14,13,12,.45);--i25:rgba(14,13,12,.25);--i10:rgba(14,13,12,.10);--paper:#FAFAF7;--well:#F2F2EE;--sigt:#0A7A3B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:"Space Grotesk",sans-serif;font-size:13px}
+.mono{font-family:"IBM Plex Mono",monospace}
+.hdr{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;padding:12px 24px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between}
+.wrap{max-width:1180px;margin:0 auto;padding:32px 24px}
+h1{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.16em;font-weight:500;color:var(--i45);margin:32px 0 14px}
+h1:first-child{margin-top:0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.panel{border:1.5px solid var(--ink)}
+.ph{font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.14em;padding:10px 14px;border-bottom:1.5px solid var(--ink);background:var(--well);display:flex;justify-content:space-between}
+.rows{font-family:"IBM Plex Mono",monospace;font-size:11px}
+.row{padding:12px 14px;border-bottom:1px solid var(--i10);line-height:1.8}
+.row:last-child{border-bottom:none}
+.row .id{color:var(--i45);font-size:9px;letter-spacing:.1em;display:block}
+.unsat{display:inline-block;border:1.5px dashed var(--i45);padding:4px 10px;color:var(--i70);font-size:10px;margin-top:4px}
+.sat{color:var(--sigt);font-weight:600}
+.reg{display:flex;flex-direction:column;gap:0;font-family:"IBM Plex Mono",monospace;font-size:11px}
+.band{border:1.5px dashed var(--i45);margin:12px 14px;padding:14px}
+.band .b{font-size:9px;letter-spacing:.14em;color:var(--i45);margin-bottom:8px}
+.band .items{display:flex;gap:8px;flex-wrap:wrap}
+.band .items span{border:1.5px solid var(--ink);padding:4px 10px;font-size:10px}
+.band .items span.x{border-width:2px}
+.gap{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+.gcell{border:1.5px dashed var(--i45);padding:24px;text-align:center;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.12em;color:var(--i45);line-height:2}
+.gcell b{color:var(--i70)}
+.note{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--i70);border-left:2px solid var(--ink);padding:10px 14px;line-height:1.9;margin:16px 0}
+.honesty{margin-top:32px;font-family:"IBM Plex Mono",monospace;font-size:9px;color:var(--i45);line-height:1.8;border-top:1px solid var(--i10);padding-top:14px}
+.honesty b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="hdr"><span>SCIGRAPH · <b>SG-WS-CARDIO-02</b> · REASONING</span><span>S07 + S10</span></div>
+<div class="wrap">
+<h1>S07 — REASONING INSPECTOR · THE SOLVER, LEGIBLE</h1>
+<div class="cols">
+  <div class="panel"><div class="ph"><span>CONSTRAINTS — EVERY CLAIM A PREDICATE</span><span>60</span></div>
+    <div class="rows">
+      <div class="row"><span class="id">CLM-0077</span>dir(metformin, 850mg → hepatic_glucose) = −1 &nbsp;<span class="sat">SAT</span></div>
+      <div class="row"><span class="id">CLM-0103</span>dir(metformin, 500mg → hepatic_glucose) = 0 &nbsp;<span class="sat">SAT</span></div>
+      <div class="row"><span class="id">CLM-0090</span>dir(metformin, ?dose → hepatic_glucose) = −1 &nbsp;<span class="sat">SAT</span></div>
+      <div class="row"><span class="id">CLM-0211</span>dir(metformin, 1700mg → HbA1c) = +1 &nbsp;<span style="color:var(--i45)">CANDIDATE — excluded from solve</span></div>
+    </div></div>
+  <div class="panel"><div class="ph"><span>UNSAT CORES — MINIMAL INCONSISTENT SETS</span><span>11</span></div>
+    <div class="rows">
+      <div class="row"><span class="id">CORE-003 · CONTRA-0027</span>{CLM-0077, CLM-0103} — resolve: dose<span class="unsat">UNSAT{dir=−1 ≠ dir=0 | dose}</span></div>
+      <div class="row"><span class="id">CORE-007 · CONTRA-0031</span>{CLM-0155, CLM-0162, CLM-0171} — resolve: population<span class="unsat">UNSAT{3-way | pop}</span></div>
+      <div class="row"><span class="id">CORE-011 · CONTRA-0044</span>{CLM-0240, CLM-0243} — resolve: duration<span class="unsat">UNSAT{stat_incompatible}</span></div>
+    </div></div>
+</div>
+<div class="panel" style="margin-top:24px"><div class="ph"><span>REGIME BANDS — COMPATIBLE CONDITION SETS</span><span>COMPATIBLE ≠ AGREE</span></div>
+  <div class="reg">
+    <div class="band"><div class="b">REGIME A — dose ≥ 850 mg/day · adults T2D · overnight</div><div class="items"><span>CLM-0077</span><span>CLM-0121</span><span>CLM-0233</span></div></div>
+    <div class="band"><div class="b">REGIME B — dose ≤ 500 mg/day · adults T2D · overnight</div><div class="items"><span class="x">CLM-0103</span><span>CLM-0204</span></div></div>
+    <div class="band"><div class="b">REGIME ? — dose unreported</div><div class="items"><span style="border-style:dashed;color:var(--i70)">CLM-0090</span><span style="border-style:dashed;color:var(--i70)">CLM-0117</span></div></div>
+  </div></div>
+<p class="note">The solver is an instrument — <b>instant</b>, deterministic, explainable. Never "thinking…", never confidence spinners. Solver output renders verbatim in mono; no editorializing layer.</p>
+
+<h1>S10 — RESEARCH GAPS · UNMAPPED TERRITORY</h1>
+<div class="gap">
+  <div class="gcell">UNMAPPED —<br><b>renal outcomes</b><br>no verified claims</div>
+  <div class="gcell">UNMAPPED —<br><b>dose 1700 mg/day</b><br>regime never sampled</div>
+  <div class="gcell">SINGLETON —<br><b>CLM-0211 (HbA1c ↑)</b><br>no corroboration · candidate</div>
+</div>
+<p class="honesty"><b>GAPS ARE FINDINGS, NOT ERRORS.</b> An unmapped region means the corpus doesn't cover it — which is itself a result worth reporting. Gaps link to DISCOVERY proposals; they never invent coverage.</p>
+</div>
+</body>
+</html>

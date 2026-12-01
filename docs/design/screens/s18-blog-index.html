@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SciGraph — Research Log</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#FAFAF7;color:#0E0E0D;font-family:'Space Grotesk',sans-serif}
+  .mono{font-family:'IBM Plex Mono',monospace}
+  header{border-bottom:1.5px solid #0E0E0D;padding:18px 48px;display:flex;justify-content:space-between;align-items:baseline}
+  nav a{font-family:'IBM Plex Mono';font-size:11px;letter-spacing:.08em;color:#0E0E0D;text-decoration:none;margin-left:28px}
+  main{max-width:880px;margin:64px auto;padding:0 24px}
+  h1{font-size:36px;margin:0 0 8px}
+  .sub{font-family:'IBM Plex Mono';font-size:12px;color:#6B6B65;margin-bottom:48px}
+  article{border-top:1px solid #D9D9D4;padding:28px 0;display:grid;grid-template-columns:180px 1fr;gap:32px}
+  article .meta{font-family:'IBM Plex Mono';font-size:11px;color:#6B6B65;line-height:1.9}
+  article h2{font-size:20px;margin:0 0 8px;font-weight:600}
+  article p{font-size:14px;color:#3A3A38;margin:0;line-height:1.6}
+  .tag{display:inline-block;font-family:'IBM Plex Mono';font-size:10px;letter-spacing:.08em;border:1px solid #0E0E0D;padding:2px 8px;margin-top:10px}
+  footer{border-top:1.5px solid #0E0E0D;margin-top:64px;padding:18px 48px;display:flex;justify-content:space-between;font-family:'IBM Plex Mono';font-size:10px;color:#6B6B65}
+  .rss{border:1px solid #0E0E0D;padding:2px 10px}
+</style>
+</head>
+<body>
+<header>
+  <span><b>scigraph</b> <span class="mono" style="font-size:12px">[I×C×O]</span></span>
+  <nav><a href="#">PRODUCT</a><a href="#">METHOD</a><a href="#">DOCS</a><a href="#">PRICING</a><a href="#" class="rss">RSS</a></nav>
+</header>
+<main>
+  <h1>Research log</h1>
+  <div class="sub">ENGINEERING + METHOD NOTES · every claim in a post carries its span binding where the source is public</div>
+  <article>
+    <div class="meta">LOG-0042<br>2026-11-24<br>VERIFIED ■</div>
+    <div><h2>Why we keep the reject drawer</h2><p>Verification systems hide failures. Ours retains 189 rejected claims with reasons — and that drawer is the product's audit trail, not its embarrassment.</p><span class="tag">METHOD</span></div>
+  </article>
+  <article>
+    <div class="meta">LOG-0041<br>2026-11-17<br>VERIFIED ■</div>
+    <div><h2>Gate-check: how a claim earns the green lozenge</h2><p>Five gates — quote-bound, stat-check, DOI, duplicate, qualifier — and the exact order they run in. With timings on bench-corpus-27.</p><span class="tag">ENGINEERING</span></div>
+  </article>
+  <article>
+    <div class="meta">LOG-0040<br>2026-11-10<br>VERIFIED ■</div>
+    <div><h2>UNSAT cores as research gaps</h2><p>When the solver returns unsatisfiable, the core names precisely which constraints collided. We map that to "what to read next."</p><span class="tag">METHOD</span></div>
+  </article>
+  <article>
+    <div class="meta">LOG-0039<br>2026-11-03<br>VERIFIED ■</div>
+    <div><h2>Deterministic claim glyphs from sha256</h2><p>Every claim mints a visual glyph from its own hash. Same claim, same glyph — a checksum you can see.</p><span class="tag">DESIGN</span></div>
+  </article>
+</main>
+<footer><span>■ VERIFIED SOURCE ≠ SCIENTIFIC TRUTH</span><span>scigraph[I×C×O] · AXIOM v1.0</span></footer>
+</body>
+</html>

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AXIOM v1.0 — Component Specimen</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0E0E0D;--i70:rgba(14,13,12,.7);--i45:rgba(14,13,12,.45);--i25:rgba(14,13,12,.25);--i10:rgba(14,13,12,.10);--paper:#FAFAF7;--well:#F2F2EE;--inkfield:#111110;--sig:#00E053;--sigt:#0A7A3B;--sigd:#3DFF8A}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:"Space Grotesk",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+.hdr{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.14em;padding:16px 32px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between;position:sticky;top:0;background:var(--paper);z-index:10}
+.hdr .a{color:var(--sigt)}
+.wrap{max-width:1320px;margin:0 auto;padding:0 32px}
+section{padding:48px 0;border-bottom:1px solid var(--i10)}
+.tag{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.16em;color:var(--i45);margin-bottom:24px;display:flex;justify-content:space-between}
+.grid{display:grid;gap:24px}
+.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+.cell{border:1px solid var(--i25);background:#fff;padding:20px;position:relative}
+.cell .cid{position:absolute;top:8px;right:10px;font-family:"IBM Plex Mono",monospace;font-size:8.5px;letter-spacing:.1em;color:var(--i45)}
+.cap{font-family:"IBM Plex Mono",monospace;font-size:9px;letter-spacing:.12em;color:var(--i45);margin-top:8px}
+
+/* atoms */
+.acc{display:inline-flex;gap:10px;align-items:center;border:1.5px solid var(--ink);padding:8px 14px;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.1em}
+.lz{width:9px;height:9px;transform:rotate(45deg);flex-shrink:0}
+.lz.v{background:var(--sigt)}.lz.c{background:transparent;border:1.5px solid var(--ink)}.lz.k{background:repeating-linear-gradient(45deg,var(--ink) 0 2px,transparent 2px 4px);border:1px solid var(--ink)}.lz.p{background:transparent;border:1.5px dashed var(--ink)}
+.axtag{display:inline-block;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.12em;border:1.5px solid var(--ink);padding:4px 10px}
+.axtag.sig{border-color:var(--sigt);color:var(--sigt)}
+.axtag.dash{border-style:dashed;color:var(--i70)}
+.btn{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.1em;padding:11px 18px;border:1.5px solid var(--ink);background:var(--ink);color:var(--paper);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn.text{background:transparent;border-color:transparent;color:var(--i45)}
+.field{border:1.5px solid var(--ink);padding:10px 14px;font-family:"IBM Plex Mono",monospace;font-size:12px;width:100%;background:#fff}
+.tabs{display:flex;gap:0;border-bottom:2px solid var(--ink)}
+.tabs span{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em;padding:10px 16px;border-bottom:2px solid transparent;margin-bottom:-2px;color:var(--i45)}
+.tabs span.on{color:var(--ink);border-color:var(--ink);font-weight:600}
+.tbl{width:100%;border-collapse:collapse;font-family:"IBM Plex Mono",monospace;font-size:12px}
+.tbl th{font-size:9.5px;letter-spacing:.14em;text-align:left;color:var(--i45);font-weight:500;padding:8px 10px;border-bottom:1.5px solid var(--ink)}
+.tbl td{padding:9px 10px;border-bottom:1px solid var(--i10)}
+.tbl tr.sel td{background:var(--well)}
+.stages{font-family:"IBM Plex Mono",monospace;font-size:11px;display:flex;gap:2px}
+.stages span{padding:8px 14px;border:1.5px solid var(--ink-25);border:1.5px solid var(--i25);color:var(--i45)}
+.stages .done{border-color:var(--ink);color:var(--sigt)}
+.stages .work{border-color:var(--ink);color:var(--ink)}
+.stages .fail{border-color:var(--ink);color:var(--ink);text-decoration:line-through}
+
+/* scientific */
+.claim{border:1.5px solid var(--ink);padding:18px;background:#fff}
+.claim-head{display:flex;justify-content:space-between;font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.12em;color:var(--i45);margin-bottom:12px}
+.claim-head .st{color:var(--sigt)}
+.tuple{font-family:"IBM Plex Mono",monospace;font-size:12.5px;line-height:2;border:1px solid var(--i25);padding:14px;margin-bottom:12px}
+.tuple .k{color:var(--i45)}
+.tuple .bad{background:var(--ink);color:var(--paper);padding:0 4px}
+.stats{display:flex;gap:16px;font-family:"IBM Plex Mono",monospace;font-size:11px;margin-bottom:12px}
+.ev{border-left:2px solid var(--ink);padding:12px 14px;font-size:13.5px;line-height:1.55;color:var(--i70)}
+.ev mark{background:var(--ink);color:var(--paper);padding:1px 3px}
+.ev .addr{display:block;font-family:"IBM Plex Mono",monospace;font-size:9px;letter-spacing:.1em;color:var(--i45);margin-top:8px}
+.chk{font-family:"IBM Plex Mono",monospace;font-size:12px;line-height:2.15}
+.chk .p::before{content:"[PASS] ";color:var(--sigt);font-weight:600}
+.chk .f::before{content:"[FAIL] ";font-weight:600}
+.chk .fld{opacity:.5}
+.verdict{margin-top:12px;display:inline-block;font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:600;border:1.5px solid var(--sigt);color:var(--sigt);padding:6px 12px;letter-spacing:.08em}
+.verdict.r{border-color:var(--ink);color:var(--ink);border-style:dashed}
+.unsat{font-family:"IBM Plex Mono",monospace;font-size:10.5px;border:1.5px dashed var(--i45);padding:6px 11px;color:var(--i70);display:inline-block}
+.glyph{display:grid;grid-template-columns:repeat(3,1fr);width:72px;height:72px;border:1.5px solid var(--ink);padding:5px;gap:1px}
+.glyph span{display:flex;align-items:center;justify-content:center;font-size:11px}
+.honesty{font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.08em;color:var(--i45);line-height:1.7;border-top:1px solid var(--i10);padding-top:12px;margin-top:14px}
+.honesty b{color:var(--ink)}
+.specimen{display:grid;grid-template-columns:1fr 2px 1fr;border:1.5px solid var(--ink)}
+.specimen .seam{background:var(--sig)}
+.specimen>div:last-child{border-left:none}
+.matrix{width:100%;border-collapse:collapse;font-family:"IBM Plex Mono",monospace;font-size:11px}
+.matrix th,.matrix td{border:1px solid var(--i25);padding:8px 10px;text-align:left}
+.matrix th{font-size:9px;letter-spacing:.12em;color:var(--i45);font-weight:500}
+.matrix .diff{border:1.5px solid var(--ink);font-weight:600}
+.matrix .miss{color:var(--i45)}
+.unmapped{border:1.5px dashed var(--i45);padding:32px;text-align:center;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.14em;color:var(--i45)}
+.dark{background:var(--inkfield);color:var(--paper)}
+.dark .chk .p::before{color:var(--sigd)}
+.dark .cell{border-color:rgba(250,250,247,.25)}
+</style>
+</head>
+<body>
+<div class="hdr"><span>SCIGRAPH · <span class="a">AXIOM v1.0</span> COMPONENT SPECIMEN</span><span>GATE B APPROVED · LIVE REFERENCE</span></div>
+<div class="wrap">
+
+<section>
+  <div class="tag"><span>ATOMS — ACCESSION · LOZENGE · TAG · BUTTON · INPUT · TABS · TABLE · STAGES</span></div>
+  <div class="grid g4">
+    <div class="cell"><span class="cid">ax-accession</span>
+      <span class="acc"><span class="lz v"></span>CLM-0077</span><br><br>
+      <span class="acc"><span class="lz c"></span>CLM-0103</span><br><br>
+      <span class="acc"><span class="lz k"></span>CONTRA-0027</span><br><br>
+      <span class="acc"><span class="lz p"></span>EXP-0008</span>
+      <p class="cap">■ verified · □ candidate · ▨ contested · dashed proposed</p></div>
+    <div class="cell"><span class="cid">ax-tag</span>
+      <span class="axtag sig">[PASS] VERIFIED</span><br><br>
+      <span class="axtag">CONTRADICTS</span><br><br>
+      <span class="axtag dash">PROPOSED</span><br><br>
+      <span class="axtag">! SYSTEM ERROR</span>
+      <p class="cap">signal border = gate-pass only</p></div>
+    <div class="cell"><span class="cid">ax-button / ax-input</span>
+      <button class="btn">RUN BENCHMARK</button> <button class="btn ghost">EXPORT</button> <button class="btn text">CANCEL</button><br><br>
+      <input class="field" value="CLM-" spellcheck="false">
+      <p class="cap">square, mono-label; ghost = secondary</p></div>
+    <div class="cell"><span class="cid">ax-stages</span>
+      <div class="stages"><span class="done">INGEST</span><span class="done">EXTRACT</span><span class="work">VERIFY</span><span>GRAPH</span><span>SOLVE</span></div><br>
+      <div class="stages"><span class="done">INGEST</span><span class="fail">EXTRACT</span><span>VERIFY</span></div>
+      <p class="cap">real stage names — no spinners</p></div>
+  </div>
+  <div class="grid g2" style="margin-top:24px">
+    <div class="cell"><span class="cid">ax-tabs</span>
+      <div class="tabs"><span class="on">CLAIMS 60</span><span>CONTRADICTIONS 11</span><span>EXPERIMENTS 3</span><span>REJECTED 150</span></div>
+      <p class="cap">active = 2px ink underline</p></div>
+    <div class="cell"><span class="cid">ax-table</span>
+      <table class="tbl"><tr><th>ACCESSION</th><th>DIRECTION</th><th>p</th><th>n</th><th>STATE</th></tr>
+      <tr class="sel"><td>CLM-0077</td><td>decreases</td><td>&lt;0.01</td><td>48</td><td style="color:var(--sigt)">VERIFIED</td></tr>
+      <tr><td>CLM-0103</td><td>no effect</td><td>0.31</td><td>36</td><td>VERIFIED</td></tr>
+      <tr><td>CLM-0117</td><td>— not reported</td><td>—</td><td>—</td><td>INSUFFICIENT</td></tr></table>
+      <p class="cap">mono tabular; missing = "— not reported"</p></div>
+  </div>
+</section>
+
+<section>
+  <div class="tag"><span>SCIENTIFIC — CLAIM · TUPLE · EVIDENCE · GATE · GLYPH · UNSAT</span></div>
+  <div class="grid g2">
+    <div class="claim"><span class="cid">sg-claim-card</span>
+      <div class="claim-head"><span>CLM-0077 · PPR-014</span><span class="st">■ VERIFIED</span></div>
+      <div class="tuple"><span class="k">intervention:</span> metformin<br><span class="k">condition:</span>&nbsp;&nbsp;&nbsp;850 mg/day<br><span class="k">outcome:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;hepatic glucose output<br><span class="k">direction:</span>&nbsp;&nbsp;&nbsp;decreases</div>
+      <div class="stats"><span>p&lt;0.01</span><span>n=48</span><span>effect −22%</span></div>
+      <div class="ev">"Metformin treatment was associated with a <mark>22% reduction</mark> in hepatic glucose output (n = <mark>48</mark>, p &lt; <mark>0.01</mark>)."<span class="addr">[RESULTS 2847:3012] · 10.1016/j.metabol.2019.154003</span></div>
+      <p class="honesty"><b>Verified source ≠ scientific truth.</b> Quotation, DOI, and statistics confirmed verbatim — not study quality or correctness.</p></div>
+    <div>
+      <div class="cell" style="padding:18px"><span class="cid">sg-gate-checklist</span>
+        <div class="chk"><div class="p"><span class="fld">doi</span>&nbsp;&nbsp;&nbsp;10.1016/j.metabol.2019.154003</div><div class="p"><span class="fld">span</span>&nbsp;&nbsp;[RESULTS 2847:3012] verbatim</div><div class="p"><span class="fld">p</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"&lt;0.01" ∈ source</div><div class="f"><span class="fld">n</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"4,800" ∉ source</div></div>
+        <span class="verdict r">→ REJECTED[stat_mismatch] — retained</span></div>
+      <div class="cell" style="padding:18px;margin-top:24px"><span class="cid">sg-claim-glyph + sg-unsat</span>
+        <div style="display:flex;gap:20px;align-items:center">
+          <div class="glyph"><span>■</span><span>○</span><span>╳</span><span>─</span><span>▩</span><span>●</span><span>┼</span><span>╱</span><span>□</span></div>
+          <div><span class="unsat">UNSAT{dir(A)=−1, dir(B)=0}</span><br><br><span class="unsat">dose 850 ≠ 500 → discriminating</span></div>
+        </div></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="tag"><span>CONTRADICTION SPECIMEN + CONDITION MATRIX</span></div>
+  <div class="specimen">
+    <div style="padding:20px"><div class="claim-head"><span>CLM-0077 · 850 MG/DAY</span><span class="st">■ VERIFIED</span></div>
+      <p style="font-weight:600;font-size:19px;letter-spacing:-.01em">↓ decreases hepatic glucose output</p>
+      <div class="stats"><span>p&lt;0.01</span><span>n=48</span><span>−22%</span></div></div>
+    <div class="seam"></div>
+    <div style="padding:20px"><div class="claim-head"><span>CLM-0103 · 500 MG/DAY</span><span class="st">■ VERIFIED</span></div>
+      <p style="font-weight:600;font-size:19px;letter-spacing:-.01em">· no effect on hepatic glucose output</p>
+      <div class="stats"><span>p=0.31</span><span>n=36</span><span>−3%</span></div></div>
+  </div>
+  <p class="cap">sg-contradiction · phosphor seam = both verified · CONTRA-0027</p>
+  <div class="cell" style="margin-top:24px"><span class="cid">sg-condition-matrix</span>
+    <table class="matrix"><tr><th></th><th>CLM-0077</th><th>CLM-0103</th><th>CLM-0090</th></tr>
+    <tr><td>dose</td><td class="diff">850 mg/day</td><td class="diff">500 mg/day</td><td class="miss">— not reported</td></tr>
+    <tr><td>population</td><td>adults T2D</td><td>adults T2D</td><td>adults T2D</td></tr>
+    <tr><td>duration</td><td>12 wk</td><td class="diff">24 wk</td><td>12 wk</td></tr></table>
+    <p class="cap">differing cells framed — dose = discriminating condition</p></div>
+</section>
+
+<section>
+  <div class="tag"><span>EXPERIMENT CARD · EDGE LEGEND · UNMAPPED · DARK</span></div>
+  <div class="grid g3">
+    <div class="cell"><span class="cid">sg-experiment</span>
+      <div class="claim-head"><span>EXP-0008</span><span>□ PROPOSED</span></div>
+      <p style="font-weight:600;font-size:15px;margin-bottom:10px">Dose-ranging: metformin 500/850/1700 mg/day × hepatic glucose output</p>
+      <div class="tuple" style="margin-bottom:10px"><span class="k">discriminating:</span> dose<br><span class="k">falsify:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;direction(dose≤500)=0 → h fails<br><span class="k">n:</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;64 (proposed — not power calc)</div>
+      <span class="axtag dash">PROPOSED — EXPERT REVIEW REQUIRED</span></div>
+    <div class="cell"><span class="cid">sg-edge-legend</span>
+      <svg width="280" height="150" viewBox="0 0 280 150"><g stroke="#0E0E0D" fill="none">
+        <line x1="10" y1="20" x2="80" y2="20" stroke-width="1.5"/><text x="95" y="24" font-family="IBM Plex Mono" font-size="10" fill="#0E0E0D">SUPPORTS —</text>
+        <line x1="10" y1="48" x2="80" y2="48" stroke-width="1.5"/><line x1="10" y1="54" x2="80" y2="54" stroke-width="1.5"/><text x="95" y="54" font-family="IBM Plex Mono" font-size="10" fill="#0E0E0D">REPLICATES ∥</text>
+        <line x1="10" y1="82" x2="80" y2="82" stroke-width="1.5"/><line x1="38" y1="68" x2="50" y2="96" stroke-width="2"/><line x1="50" y1="68" x2="38" y2="96" stroke-width="2"/><text x="95" y="86" font-family="IBM Plex Mono" font-size="10" fill="#0E0E0D">CONTRADICTS ╳</text>
+        <line x1="10" y1="116" x2="80" y2="116" stroke-width="1.5" stroke-dasharray="6 5"/><text x="95" y="120" font-family="IBM Plex Mono" font-size="10" fill="#0E0E0D">QUALIFIES ┄</text>
+      </g></svg>
+      <p class="cap">achromatic · always printed · labels mandatory</p></div>
+    <div class="cell"><span class="cid">sg-unmapped</span>
+      <div class="unmapped">UNMAPPED —<br>no verified claims<br>in this region yet</div>
+      <p class="cap">empty state = research gap, not an error</p></div>
+  </div>
+  <div class="cell dark" style="margin-top:24px"><span class="cid" style="color:rgba(250,250,247,.45)">dark surface</span>
+    <div class="chk"><div class="p">CLM-0090 · VERIFIED</div><div class="p">CLM-0204 · VERIFIED</div><div style="opacity:.7">CONTRA-0027 · UNSAT{dir≠dir | dose}</div></div>
+    <p class="cap" style="color:rgba(250,250,247,.45)">signal-dark #3DFF8A on inkfield — same rules</p></div>
+</section>
+
+</div>
+</body>
+</html>

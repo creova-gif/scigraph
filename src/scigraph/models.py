@@ -1,10 +1,132 @@
 import re
+import unicodedata
 from enum import StrEnum
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+
+from scigraph.io_utils import (
+    is_boundary_invisible,
+    is_format_or_mark,
+    is_punct_glue,
+    is_word_glue,
+    strip_format_chars,
+)
 
 DOI_PATTERN = re.compile(r"^10\.\d{4,9}/[-._;()/:A-Za-z0-9]+$")
+
+# Left-boundary guarded: a DOI embedded in a longer token (``9910.1234/x``,
+# ``v1.10.1234/x``) is not a verbatim occurrence.
+DOI_SEARCH_PATTERN = re.compile(r"(?<![\w.+-])10\.\d{4,9}/[-._;()/:A-Za-z0-9]+")
+# Trailing prose punctuation never counts as part of an attested DOI —
+# "doi: 10.x/y." at sentence end still attests 10.x/y.
+_DOI_TRAILING_PROSE = ".,;:)]}"
+
+
+def clean_doi_token(token: str) -> str:
+    """Strip trailing prose punctuation from a raw DOI capture so stored DOIs
+    match attestation semantics (``doi_is_verbatim`` rstrips the same set)."""
+    return token.rstrip(_DOI_TRAILING_PROSE)
+
+
+def doi_is_verbatim(doi: str, text: str) -> bool:
+    """True iff ``doi`` appears in ``text`` as a complete DOI token.
+
+    DOI candidates are extracted with longest-match semantics, so a declared
+    "10.1234/a" cannot attest inside text containing "10.1234/abc" — the
+    extracted token is the longer DOI and the comparison is exact.
+
+    Invisible chars (format controls, non-spacing marks, non-printing
+    C*) are stripped first, so ``99\\u206010.1234/x`` cannot attest
+    ``10.1234/x`` (it renders ``9910.1234/x`` — glued) and
+    ``10.1234/x\\u200b`` still attests.
+
+    Boundaries are evaluated with the same scan as stat raws: invisible
+    chars and combining marks are walked past on the left (``x−10.``
+    with U+2212, ``x\\x0110.`` render glued), and a mark or word char
+    continuing right after the charset match keeps the token going
+    (``10.1234/x\\u093fy`` renders ``x\\u093fy`` — not ``x``).
+    """
+    if not doi or not text:
+        return False
+    stripped = strip_format_chars(text)
+    for match in DOI_SEARCH_PATTERN.finditer(stripped):
+        left = match.start() - 1
+        while left >= 0 and is_boundary_invisible(stripped[left]):
+            left -= 1
+        if left >= 0 and is_word_glue(stripped[left]):
+            continue
+        # Marks after the charset match render on the last char's
+        # cluster (Mc keeps a glyph); a word/glue char behind them means
+        # the rendered token continues past the match.
+        pos = match.end()
+        while pos < len(stripped) and is_format_or_mark(stripped[pos]):
+            pos += 1
+        if pos > match.end():
+            continue
+        if pos < len(stripped) and is_word_glue(stripped[pos]):
+            # Punct-shaped glue (``․``/``…``/``–`` …) is only a
+            # continuation when a word-like char follows it — at end or
+            # before whitespace it is trailing prose punctuation, same
+            # as the attested ``10.1234/x.``/``10.1234/x…`` forms. The
+            # whole prose-punct run is consumed (``x․.``/``x․․``/
+            # ``x．`` attest like ``x.``); a word/glue char behind the
+            # run still means the rendered token continues.
+            def _prose_punct(ch: str) -> bool:
+                return is_punct_glue(ch) or unicodedata.normalize(
+                    "NFKC", ch
+                ) in ".,"
+
+            if _prose_punct(stripped[pos]):
+                nxt = pos + 1
+                while nxt < len(stripped):
+                    while nxt < len(stripped) and is_format_or_mark(stripped[nxt]):
+                        nxt += 1
+                    if nxt < len(stripped) and _prose_punct(stripped[nxt]):
+                        nxt += 1
+                    else:
+                        break
+                if nxt < len(stripped) and is_word_glue(stripped[nxt]):
+                    continue
+            else:
+                continue
+        if match.group(0).rstrip(_DOI_TRAILING_PROSE) == doi:
+            return True
+    return False
+
+
+def derive_doi_provenance(doi: str, full_text: str) -> "DoiProvenance":
+    """Evidence-derived DOI provenance — never trusts a declared tier.
+
+    A DOI attested verbatim in the source text is ``PARSED``; a DOI that
+    exists only as a record field is ``RECORD_DECLARED`` (unverified).
+    The ``10.0000/*`` reserved namespace always stays ``FABRICATED``.
+    """
+    if doi.startswith("10.0000/"):
+        return DoiProvenance.FABRICATED
+    if doi_is_verbatim(doi, full_text):
+        return DoiProvenance.PARSED
+    return DoiProvenance.RECORD_DECLARED
+
+
+def rederive_untrusted_doi_provenance(paper: "Paper") -> "Paper":
+    """Re-derive ``doi_provenance`` on a Paper built from untrusted bytes.
+
+    Used at every deserialization boundary (JSON corpus, HTTP body, store
+    files) so a record cannot self-assert ``CONNECTOR_METADATA`` trust or a
+    ``PARSED`` tier its own text does not attest.
+    """
+    derived = derive_doi_provenance(paper.doi, paper.full_text)
+    if paper.doi_provenance is derived:
+        return paper
+    return paper.model_copy(update={"doi_provenance": derived})
 
 
 class SectionKind(StrEnum):
@@ -26,6 +148,7 @@ class ComparisonOperator(StrEnum):
     EQ = "="
     LT = "<"
     LE = "<="
+    GE = ">="
 
 
 class EdgeRelation(StrEnum):
@@ -33,6 +156,15 @@ class EdgeRelation(StrEnum):
     CONTRADICTS = "contradicts"
     REPLICATES = "replicates"
     QUALIFIES = "qualifies"
+
+
+class DoiProvenance(StrEnum):
+    """How a paper's DOI was obtained — what identity evidence the DOI carries."""
+
+    PARSED = "parsed"
+    CONNECTOR_METADATA = "connector_metadata"
+    RECORD_DECLARED = "record_declared"
+    FABRICATED = "fabricated"
 
 
 class VerificationFailureReason(StrEnum):
@@ -44,6 +176,7 @@ class VerificationFailureReason(StrEnum):
     P_VALUE_NUMERIC_MISMATCH = "p_value_numeric_mismatch"
     SAMPLE_SIZE_NOT_VERBATIM = "sample_size_not_verbatim"
     SAMPLE_SIZE_NUMERIC_MISMATCH = "sample_size_numeric_mismatch"
+    EFFECT_SIZE_NOT_VERBATIM = "effect_size_not_verbatim"
 
 
 class ContradictionKind(StrEnum):
@@ -90,18 +223,40 @@ class Paper(BaseModel):
 
     paper_id: str = Field(min_length=1)
     doi: str = Field(min_length=5)
+    doi_provenance: DoiProvenance = Field(
+        default=DoiProvenance.PARSED, validate_default=True
+    )
     title: str = Field(min_length=1)
     authors: tuple[str, ...] = Field(min_length=1)
     publication_year: int = Field(ge=1900, le=2100)
     venue: str = Field(min_length=1)
     full_text: str = Field(min_length=1)
     sections: tuple[PaperSection, ...] = Field(default=())
+    # Connector-supplied publication-type labels (e.g. EuropePMC pubTypeList:
+    # "Randomized Controlled Trial", "Review"). Empty when the source has no
+    # such metadata (arXiv, local corpora) — scoring treats that as neutral.
+    pub_types: tuple[str, ...] = Field(default=())
+    # Citation count reported by the source index (EuropePMC citedByCount).
+    # None means "source does not report citations" — neutral, not zero.
+    cited_by_count: int | None = Field(default=None, ge=0)
 
     @field_validator("doi")
     @classmethod
     def _validate_doi(cls, value: str) -> str:
         if not DOI_PATTERN.match(value):
             raise ValueError(f"Invalid DOI format: {value}")
+        return value
+
+    @field_validator("doi_provenance", mode="after")
+    @classmethod
+    def _coerce_fabricated_provenance(
+        cls, value: DoiProvenance, info: ValidationInfo
+    ) -> DoiProvenance:
+        """The 10.0000/* namespace is reserved for synthesized placeholder DOIs;
+        they are always FABRICATED regardless of what a producer claims."""
+        doi = info.data.get("doi")
+        if isinstance(doi, str) and doi.startswith("10.0000/"):
+            return DoiProvenance.FABRICATED
         return value
 
 
@@ -204,11 +359,29 @@ class PaperVerificationReport(BaseModel):
 
     paper_id: str = Field(min_length=1)
     doi: str = Field(min_length=1)
-    doi_verified: bool
+    doi_provenance: DoiProvenance = Field(
+        default=DoiProvenance.PARSED, validate_default=True
+    )
+    provenance_verified: bool
     claim_results: tuple[ClaimVerificationResult, ...]
     verified_claims: tuple[ScientificClaim, ...]
     rejected_claim_ids: tuple[str, ...]
     elapsed_ms: float = Field(ge=0.0)
+
+    @property
+    def admitted(self) -> bool:
+        """Single admit-gate predicate shared by ingest, pipeline, workspace, watch."""
+        return self.provenance_verified or bool(self.verified_claims)
+
+    @field_validator("doi_provenance", mode="after")
+    @classmethod
+    def _coerce_fabricated_provenance(
+        cls, value: DoiProvenance, info: ValidationInfo
+    ) -> DoiProvenance:
+        doi = info.data.get("doi")
+        if isinstance(doi, str) and doi.startswith("10.0000/"):
+            return DoiProvenance.FABRICATED
+        return value
 
 
 class ContradictionPair(BaseModel):

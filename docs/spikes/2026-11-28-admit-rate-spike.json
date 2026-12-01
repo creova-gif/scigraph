@@ -1,0 +1,16 @@
+{
+  "admit_rate": 0.0,
+  "claims_admitted": 0,
+  "claims_extracted": 0,
+  "papers": 63,
+  "papers_with_admitted_claims": 0,
+  "papers_with_extracted_claims": 0,
+  "papers_with_p_and_n_anywhere": 1,
+  "papers_with_p_values": 5,
+  "papers_with_sample_sizes": 4,
+  "papers_with_stat_sentences": 0,
+  "reject_reason_histogram": {},
+  "stat_paper_admit_rate": null,
+  "stat_papers_admitting": 0,
+  "stat_sentences_seen": 0
+}

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SciGraph — Security</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#FAFAF7;color:#0E0E0D;font-family:'Space Grotesk',sans-serif}
+  .mono{font-family:'IBM Plex Mono',monospace}
+  header{border-bottom:1.5px solid #0E0E0D;padding:18px 48px;display:flex;justify-content:space-between;align-items:baseline}
+  nav a{font-family:'IBM Plex Mono';font-size:11px;letter-spacing:.08em;color:#0E0E0D;text-decoration:none;margin-left:28px}
+  main{max-width:960px;margin:56px auto;padding:0 24px}
+  h1{font-size:36px;margin:0 0 8px}
+  .sub{font-family:'IBM Plex Mono';font-size:12px;color:#6B6B65;margin-bottom:48px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#D9D9D4;border:1px solid #D9D9D4}
+  .cell{background:#FAFAF7;padding:28px}
+  .cell h2{font-size:16px;margin:0 0 10px;font-family:'IBM Plex Mono';letter-spacing:.04em}
+  .cell p,.cell li{font-size:14px;color:#3A3A38;line-height:1.65}
+  .cell ul{margin:0;padding-left:18px}
+  .prog{border:1px dashed #0E0E0D;padding:16px;margin-top:24px;font-family:'IBM Plex Mono';font-size:11px;line-height:1.9}
+  .prog b{color:#0E0E0D}
+  footer{border-top:1.5px solid #0E0E0D;margin-top:64px;padding:18px 48px;font-family:'IBM Plex Mono';font-size:10px;color:#6B6B65}
+</style>
+</head>
+<body>
+<header>
+  <span><b>scigraph</b> <span class="mono" style="font-size:12px">[I×C×O]</span></span>
+  <nav><a href="#">PRODUCT</a><a href="#">METHOD</a><a href="#">DOCS</a><a href="#">PRICING</a></nav>
+</header>
+<main>
+  <h1>Security posture</h1>
+  <div class="sub">WHAT WE DO / WHAT WE DO NOT CLAIM · updated 2026-11-28</div>
+  <div class="grid">
+    <div class="cell"><h2>ARCHITECTURE</h2><ul>
+      <li>Local-first engine — corpus and claims stay on your infrastructure</li>
+      <li>Zero network egress during verify runs (air-gap mode ships as a flag, not a plan)</li>
+      <li>Deterministic pipeline — no LLM inside the verification loop</li></ul></div>
+    <div class="cell"><h2>AUDIT</h2><ul>
+      <li>Every decision is a stamped record: accession, reviewer, timestamp, reason</li>
+      <li>Reject drawer retained — nothing is silently dropped</li>
+      <li>Manifest is content-addressed; tamper-evident by construction</li></ul></div>
+    <div class="cell"><h2>DISCLOSURE</h2><ul>
+      <li>security@scigraph.dev — PGP key published at /.well-known/security.txt</li>
+      <li>90-day coordinated disclosure standard</li>
+      <li>We credit researchers unless they ask otherwise</li></ul></div>
+    <div class="cell"><h2>DATA HANDLING</h2><ul>
+      <li>DPA available for hosted workspaces on request</li>
+      <li>No training on customer corpora — written into the license</li>
+      <li>Deletion is a flag, not a ticket: <span class="mono">scigraph purge --workspace</span></li></ul></div>
+  </div>
+  <div class="prog">
+    IN PROGRESS — NOT CLAIMED:<br>
+    <b>SOC 2 Type II</b> — engagement started, observation window open · <b>ISO 27001</b> — scoping ·
+    These are listed precisely because they are not done. We do not print badges we have not earned.
+  </div>
+</main>
+<footer>■ VERIFIED SOURCE ≠ SCIENTIFIC TRUTH — security claims included</footer>
+</body>
+</html>

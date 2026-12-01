@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SciGraph — Enterprise One-Pager</title>
+<style>
+:root{--ink:#0E0E0D;--paper:#FAFAF7;--well:#F2F2EE;--signal:#00E053;--hair:#D9D9D4;}
+*{margin:0;box-sizing:border-box}
+body{font-family:"Space Grotesk",system-ui,sans-serif;background:var(--paper);color:var(--ink);-webkit-print-color-adjust:exact}
+.mono{font-family:"IBM Plex Mono",monospace}
+.page{max-width:900px;margin:0 auto;padding:56px 48px}
+header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:3px solid var(--ink);padding-bottom:20px}
+.wordmark{font-size:32px;font-weight:700;letter-spacing:-0.02em}
+.ext{font-family:"IBM Plex Mono",monospace;font-size:14px;font-weight:500}
+.acc{font-family:"IBM Plex Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#6B6B65}
+h1{font-size:40px;font-weight:700;line-height:1.05;letter-spacing:-0.02em;margin:44px 0 14px;max-width:640px}
+.lede{font-size:17px;line-height:1.5;max-width:560px;color:#3D3D39;margin-bottom:44px}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border:1.5px solid var(--ink)}
+.cell{padding:22px 18px;border-right:1px solid var(--hair)}
+.cell:last-child{border-right:none}
+.cell h3{font-family:"IBM Plex Mono",monospace;font-size:11px;text-transform:uppercase;letter-spacing:.1em;margin-bottom:10px}
+.cell p{font-size:13.5px;line-height:1.45;color:#3D3D39}
+.stat{border:1.5px solid var(--ink);padding:22px;margin-top:28px;display:flex;justify-content:space-between;align-items:center}
+.stat .num{font-family:"IBM Plex Mono",monospace;font-size:34px;font-weight:600}
+.stat .lbl{font-family:"IBM Plex Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#6B6B65}
+.qual{font-size:11px;color:#6B6B65;margin-top:8px}
+.honesty{margin-top:40px;padding:26px;border:1.5px solid var(--ink);background:var(--well)}
+.honesty .h{font-family:"IBM Plex Mono",monospace;font-size:11px;text-transform:uppercase;letter-spacing:.1em;margin-bottom:10px}
+.honesty p{font-size:16px;line-height:1.45}
+.honesty p strong{font-weight:700}
+.honesty p em{font-style:normal;border-bottom:2px solid var(--signal)}
+footer{margin-top:36px;display:flex;justify-content:space-between;align-items:baseline;font-family:"IBM Plex Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#6B6B65}
+.cue{display:flex;gap:14px;margin-top:36px;flex-wrap:wrap}
+.chip{font-family:"IBM Plex Mono",monospace;font-size:11px;border:1.5px solid var(--ink);padding:7px 14px}
+.chip.solid{background:var(--ink);color:var(--paper)}
+</style>
+</head>
+<body>
+<div class="page">
+<header>
+  <div><span class="wordmark">scigraph</span> <span class="ext">[I×C×O]</span></div>
+  <div class="acc">PPR-SALES-001 · V1.0</div>
+</header>
+
+<h1>The evidence engine that keeps its receipts.</h1>
+<p class="lede">SciGraph ingests research papers, extracts claims with verbatim source spans, verifies each against its evidence, and names the contradictions it can't resolve — deterministically, on your infrastructure.</p>
+
+<div class="grid">
+  <div class="cell"><h3>Verify, not summarize</h3><p>Every admitted claim carries a literal quotation and a statistical check. Rejected claims are retained with the reason — the audit trail includes negatives.</p></div>
+  <div class="cell"><h3>Contradictions are data</h3><p>When two verified claims disagree, SciGraph emits a specimen: both sources verbatim, the qualifier difference, and the conditions under which each holds.</p></div>
+  <div class="cell"><h3>Runs where you are</h3><p>Local-first CLI. No corpus egress, no cloud dependency, deterministic outputs hash-stamped per run. Air-gap compatible.</p></div>
+</div>
+
+<div class="stat">
+  <div><div class="num">311</div><div class="lbl">accepted claims · bench-corpus-27</div></div>
+  <div><div class="num">189</div><div class="lbl">rejected, retained w/ reasons</div></div>
+  <div><div class="num">19</div><div class="lbl">contradictions named</div></div>
+  <div><div class="num">8</div><div class="lbl">research gaps mapped</div></div>
+</div>
+<p class="qual mono">on benchmark corpus — not a promise about your papers · scigraph benchmark --corpus bench-####</p>
+
+<div class="honesty">
+  <div class="h">The distinction is the product</div>
+  <p><strong>Verified source ≠ scientific truth.</strong> SciGraph confirms a claim matches its paper verbatim — then <em>shows you the receipt</em>. It does not rate study quality and does not pick winners between contradictions. Your reviewers do that, with the evidence already bound.</p>
+</div>
+
+<div class="cue">
+  <span class="chip solid">Request eval license</span>
+  <span class="chip">scigraph.dev/enterprise</span>
+  <span class="chip">Procurement FAQ</span>
+</div>
+
+<footer>
+  <span>■ verified · □ candidate · ▢ proposed · ▨ contested</span>
+  <span>Verified source ≠ scientific truth</span>
+</footer>
+</div>
+</body>
+</html>

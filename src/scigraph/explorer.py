@@ -2,6 +2,10 @@ import html
 from collections.abc import Sequence
 
 from graph.claim_graph import ClaimGraph
+from scigraph.adjudication import (
+    AdjudicationReadModel,
+    pair_adjudication_status,
+)
 from scigraph.models import (
     BenchmarkMetrics,
     ContradictionKind,
@@ -9,6 +13,10 @@ from scigraph.models import (
     EdgeRelation,
     FalsifiableExperiment,
     ScientificClaim,
+)
+from scigraph.signatures import (
+    contradiction_signature_for_pair,
+    pair_condition_keys,
 )
 
 _CSP_POLICY = (
@@ -24,6 +32,20 @@ _STYLESHEET = """
   body {
     margin: 0; font-family: system-ui, -apple-system, sans-serif;
     background: var(--bg); color: var(--text); line-height: 1.5;
+  }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+  .skip-link {
+    position: absolute; left: -9999px; top: auto; width: 1px; height: 1px;
+    overflow: hidden;
+  }
+  .skip-link:focus, .skip-link:focus-visible {
+    position: fixed; left: 16px; top: 16px; width: auto; height: auto;
+    overflow: visible; padding: 8px 14px; background: var(--accent);
+    color: #0b1120; font-weight: 700; border-radius: 6px; z-index: 1000;
+    text-decoration: none; outline: 2px solid #f8fafc; outline-offset: 2px;
   }
   .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
   .mono {
@@ -42,6 +64,17 @@ _STYLESHEET = """
   .kpi-val { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
   .kpi-lbl { font-size: 0.82rem; color: var(--muted); }
   .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .search-wrap { margin-bottom: 14px; }
+  #claim-search {
+    width: 100%; max-width: 520px; padding: 9px 12px; border-radius: 6px;
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    font-size: 0.9rem;
+  }
+  #claim-search::placeholder { color: var(--muted); }
+  #claim-search:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; border-color: var(--accent);
+  }
+  .filter-status { margin-bottom: 18px; }
   .filter-btn {
     background: var(--surface); color: var(--text); border: 1px solid var(--border);
     border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 0.82rem;
@@ -63,6 +96,15 @@ _STYLESHEET = """
   .badge-direct_direction_conflict { border-color: var(--danger); color: #fca5a5; }
   .badge-null_vs_significant_conflict { border-color: var(--warn); color: #fcd34d; }
   .badge-condition_dependent_divergence { border-color: var(--accent); color: #bae6fd; }
+  /* Adjudication status badges always carry an icon + text label — never
+     color-only (EXP-D a11y requirement). */
+  .badge-adj-upheld { border-color: #059669; color: #a7f3d0; }
+  .badge-adj-dismissed { border-color: var(--danger); color: #fca5a5; }
+  .badge-adj-split { border-color: var(--warn); color: #fcd34d; }
+  .badge-adj-current { border-color: var(--accent); color: #bae6fd; }
+  .badge-adj-orphaned { border-color: var(--warn); color: #fcd34d; }
+  .badge-adj-superseded { color: var(--muted); }
+  tr.adj-orphaned-row td { color: var(--muted); }
   .factor { font-size: 0.92rem; color: #e2e8f0; margin-bottom: 8px; }
   .unsat-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .unsat-chip {
@@ -93,9 +135,14 @@ _STYLESHEET = """
     background: #06281e; border: 1px solid #065f46; font-size: 0.86rem;
   }
   .exp-box p { margin: 4px 0; }
+  .table-scroll {
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+    border: 1px solid var(--border); border-radius: 8px;
+  }
+  .table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .edge-table {
-    width: 100%; border-collapse: collapse; font-size: 0.85rem;
-    background: var(--surface); border: 1px solid var(--border);
+    width: 100%; min-width: 640px; border-collapse: collapse; font-size: 0.85rem;
+    background: var(--surface);
   }
   .edge-table th, .edge-table td {
     padding: 8px 10px; border-bottom: 1px solid var(--border);
@@ -109,27 +156,70 @@ _STYLESHEET = """
 """
 
 _SCRIPT = """
+const filterState = { contra: 'ALL', edge: 'ALL', adj: 'ALL', query: '' };
+
+function applyFilters() {
+  const q = filterState.query;
+  const contraEls = document.querySelectorAll('.contra-card');
+  let contraVisible = 0;
+  contraEls.forEach((el) => {
+    const kindMatch = filterState.contra === 'ALL' || el.dataset.kind === filterState.contra;
+    const adjMatch = filterState.adj === 'ALL' || el.dataset.adj === filterState.adj;
+    const textMatch = q === '' || (el.textContent || '').toLowerCase().includes(q);
+    const match = kindMatch && adjMatch && textMatch;
+    el.classList.toggle('hidden', !match);
+    if (match) contraVisible += 1;
+  });
+  const contraBanner = document.getElementById('contra-empty-filter');
+  if (contraBanner) {
+    contraBanner.classList.toggle('hidden', contraVisible > 0 || contraEls.length === 0);
+  }
+
+  const edgeEls = document.querySelectorAll('.edge-row');
+  let edgeVisible = 0;
+  edgeEls.forEach((el) => {
+    const relMatch = filterState.edge === 'ALL' || el.dataset.relation === filterState.edge;
+    const textMatch = q === '' || (el.textContent || '').toLowerCase().includes(q);
+    const match = relMatch && textMatch;
+    el.classList.toggle('hidden', !match);
+    if (match) edgeVisible += 1;
+  });
+  const edgeBanner = document.getElementById('edge-empty-filter');
+  if (edgeBanner) {
+    edgeBanner.classList.toggle('hidden', edgeVisible > 0 || edgeEls.length === 0);
+  }
+
+  const statusEl = document.getElementById('filter-status');
+  if (statusEl) {
+    statusEl.textContent =
+      'Showing ' + contraVisible + ' of ' + contraEls.length +
+      ' contradictions and ' + edgeVisible + ' of ' + edgeEls.length +
+      ' evidence edges.';
+  }
+}
+
 document.querySelectorAll('.filter-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     const group = btn.dataset.group;
-    const filter = btn.dataset.filter;
+    const filter = btn.dataset.filter || 'ALL';
     const groupBtns = '.filter-btn[data-group="' + group + '"]';
     document.querySelectorAll(groupBtns).forEach((b) => {
       b.setAttribute('aria-pressed', String(b === btn));
     });
-    const selector = group === 'contra' ? '.contra-card' : '.edge-row';
-    const attr = group === 'contra' ? 'kind' : 'relation';
-    let visible = 0;
-    document.querySelectorAll(selector).forEach((el) => {
-      const match = filter === 'ALL' || el.dataset[attr] === filter;
-      el.classList.toggle('hidden', !match);
-      if (match) visible += 1;
-    });
-    const banner = document.getElementById(group + '-empty-filter');
-    const total = document.querySelectorAll(selector).length;
-    if (banner) banner.classList.toggle('hidden', visible > 0 || total === 0);
+    if (group === 'contra' || group === 'edge' || group === 'adj') {
+      filterState[group] = filter;
+    }
+    applyFilters();
   });
 });
+
+const searchInput = document.getElementById('claim-search');
+if (searchInput) {
+  searchInput.addEventListener('input', () => {
+    filterState.query = searchInput.value.trim().toLowerCase();
+    applyFilters();
+  });
+}
 """
 
 
@@ -167,13 +257,91 @@ def _render_claim_pane(label: str, claim: ScientificClaim) -> str:
     )
 
 
+_ADJUDICATION_BADGES: dict[str, str] = {
+    "upheld": '<span class="badge badge-adj-upheld">&#10004; adjudicated: upheld</span>',
+    "dismissed": '<span class="badge badge-adj-dismissed">&#10006; adjudicated: dismissed</span>',
+    "split": '<span class="badge badge-adj-split">&#9684; adjudicated: split</span>',
+}
+
+_ADJUDICATION_FILTER_LABELS: tuple[tuple[str, str], ...] = (
+    ("none", "UNADJUDICATED"),
+    ("upheld", "UPHELD"),
+    ("dismissed", "DISMISSED"),
+    ("split", "SPLIT"),
+)
+
+
+def _render_adjudication_records(
+    read_model: AdjudicationReadModel,
+) -> str:
+    """Audit-trail table for adjudication records (all retained, incl. history)."""
+    if not read_model.views:
+        return (
+            '<div class="empty-state">No adjudication records in this workspace.</div>'
+        )
+    rows: list[str] = []
+    for view in read_model.views:
+        record = view.record
+        verdict_badge = (
+            f'<span class="badge badge-adj-{_esc(record.verdict.value)}">'
+            f"{_esc(record.verdict.value)}</span>"
+        )
+        condition_cell = (
+            f'<code class="mono">{_esc(record.condition)}</code>'
+            if record.condition is not None
+            else "&mdash;"
+        )
+        status_bits: list[str] = []
+        if view.effective:
+            status_bits.append(
+                '<span class="badge badge-adj-current">&#9679; current</span>'
+            )
+        if view.superseded:
+            status_bits.append(
+                '<span class="badge badge-adj-superseded">&#8635; superseded</span>'
+            )
+        if view.orphaned:
+            status_bits.append(
+                '<span class="badge badge-adj-orphaned">&#9888; orphaned</span>'
+            )
+        row_class = ' class="adj-orphaned-row"' if view.orphaned else ""
+        rows.append(
+            f"<tr{row_class}>"
+            f'<td class="mono">{_esc(record.record_id)}</td>'
+            f"<td>{verdict_badge}</td>"
+            f"<td>{condition_cell}</td>"
+            f'<td class="mono" style="overflow-wrap:anywhere">{_esc(record.signature)}</td>'
+            f"<td>{_esc(record.actor)}</td>"
+            f'<td class="mono">{_esc(record.created_at_utc)}</td>'
+            f"<td>{''.join(status_bits)}</td>"
+            "</tr>"
+        )
+    return (
+        '<div class="table-scroll" role="region" aria-label="Adjudication audit trail" '
+        'tabindex="0">'
+        '<table class="edge-table"><thead><tr>'
+        "<th>Record</th><th>Verdict</th><th>Condition</th><th>Signature</th>"
+        "<th>Actor</th><th>Timestamp (UTC)</th><th>Status</th>"
+        f'</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+    )
+
+
 def render_claim_graph_html(
     graph: ClaimGraph,
     contradictions: Sequence[ContradictionPair],
     experiments: Sequence[FalsifiableExperiment],
     metrics: BenchmarkMetrics | None = None,
+    adjudications: AdjudicationReadModel | None = None,
 ) -> str:
     exp_by_contra = {e.contradiction_id: e for e in experiments}
+
+    def _pair_adjudication_status(pair: ContradictionPair) -> str:
+        if adjudications is None:
+            return "none"
+        signature = contradiction_signature_for_pair(graph, pair)
+        return pair_adjudication_status(
+            adjudications, signature, pair_condition_keys(graph, pair)
+        )
 
     f1_kpi = (
         f'<div class="kpi"><div class="kpi-val mono">{metrics.f1_score:.4f}</div>'
@@ -185,6 +353,8 @@ def render_claim_graph_html(
 
     contra_cards: list[str] = []
     for pair in contradictions:
+        adj_status = _pair_adjudication_status(pair)
+        adj_badge = _ADJUDICATION_BADGES.get(adj_status, "")
         exp = exp_by_contra.get(pair.contradiction_id)
         unsat_html = "".join(
             f'<code class="unsat-chip">{_esc(u)}</code>' for u in pair.unsat_constraints
@@ -201,10 +371,12 @@ def render_claim_graph_html(
             else ""
         )
         contra_cards.append(
-            f'<article class="card contra-card" data-kind="{_esc(pair.kind.value)}">'
+            f'<article class="card contra-card" data-kind="{_esc(pair.kind.value)}" '
+            f'data-adj="{_esc(adj_status)}">'
             f'<header class="card-head">'
             f'<span class="mono">{_esc(pair.contradiction_id)}</span>'
             f'<span class="badge badge-{_esc(pair.kind.value)}">{_esc(pair.kind.value)}</span>'
+            f"{adj_badge}"
             f"</header>"
             f'<div class="factor">{_esc(pair.discriminating_factor)}</div>'
             f'<div class="unsat-row">{unsat_html}</div>'
@@ -236,10 +408,11 @@ def render_claim_graph_html(
         )
 
     edge_section_body = (
+        '<div class="table-scroll" role="region" aria-label="Evidence edges" tabindex="0">'
         '<table class="edge-table"><thead><tr>'
         "<th>ID</th><th>Relation</th><th>Claims</th>"
         "<th>Intervention / Outcome</th><th>Rationale</th>"
-        f'</tr></thead><tbody>{"".join(edge_rows)}</tbody></table>'
+        f'</tr></thead><tbody>{"".join(edge_rows)}</tbody></table></div>'
         if edge_rows
         else '<div class="empty-state">No evidence edges in graph.</div>'
     )
@@ -248,6 +421,12 @@ def render_claim_graph_html(
         f'<button type="button" class="filter-btn" data-group="contra" '
         f'data-filter="{_esc(k.value)}" aria-pressed="false">{_esc(k.value)}</button>'
         for k in ContradictionKind
+    )
+    adj_buttons = "".join(
+        f'<button type="button" class="filter-btn" data-group="adj" '
+        f'data-filter="{_esc(status)}" aria-pressed="{str(status == "ALL").lower()}">'
+        f"{_esc(label)}</button>"
+        for status, label in (("ALL", "ALL"), *_ADJUDICATION_FILTER_LABELS)
     )
     edge_buttons = "".join(
         f'<button type="button" class="filter-btn" data-group="edge" '
@@ -266,7 +445,8 @@ def render_claim_graph_html(
         f"<style>{_STYLESHEET}</style>\n"
         "</head>\n"
         "<body>\n"
-        '<main class="wrap">\n'
+        '<a class="skip-link" href="#main-content">Skip to main content</a>\n'
+        '<main id="main-content" class="wrap">\n'
         "  <header>\n"
         "    <h1>SciGraph Claim-Graph &amp; Contradiction Studio</h1>\n"
         '    <p class="kpi-lbl">Deterministic verbatim-verified scientific claims, '
@@ -285,12 +465,26 @@ def render_claim_graph_html(
         '<div class="kpi-lbl">Proposed Experiments</div></div>\n'
         f"    {f1_kpi}\n"
         "  </section>\n"
+        '  <div class="search-wrap">\n'
+        '    <label for="claim-search" class="sr-only">Search claims and evidence</label>\n'
+        '    <input id="claim-search" type="search" '
+        'placeholder="Filter by intervention, condition, outcome, DOI..." '
+        'autocomplete="off">\n'
+        "  </div>\n"
+        '  <div id="filter-status" class="filter-status kpi-lbl" '
+        'aria-live="polite" aria-atomic="true">'
+        f"Showing {len(contradictions)} of {len(contradictions)} contradictions and "
+        f"{len(graph.edges)} of {len(graph.edges)} evidence edges.</div>\n"
         '  <section aria-label="Contradiction Studio">\n'
         "    <h2>Contradiction &amp; Experiment Studio</h2>\n"
-        '    <div class="filters" role="group" aria-label="Filter contradictions">\n'
+        '    <div class="filters" role="group" aria-label="Filter contradictions by kind">\n'
         '      <button type="button" class="filter-btn" data-group="contra" '
         'data-filter="ALL" aria-pressed="true">ALL</button>\n'
         f"      {contra_buttons}\n"
+        "    </div>\n"
+        '    <div class="filters" role="group"\n'
+        '      aria-label="Filter contradictions by adjudication status">\n'
+        f"      {adj_buttons}\n"
         "    </div>\n"
         '    <div id="contra-empty-filter" class="filter-empty-banner hidden">'
         "No items match the selected filter.</div>\n"
@@ -307,7 +501,17 @@ def render_claim_graph_html(
         "No items match the selected filter.</div>\n"
         f"    {edge_section_body}\n"
         "  </section>\n"
-        "</main>\n"
+        + (
+            '  <section aria-label="Adjudication Audit Trail">\n'
+            "    <h2>Adjudication Audit Trail</h2>\n"
+            '    <p class="kpi-lbl">Human adjudication records keyed on contradiction '
+            "signatures; superseded and orphaned records are retained for audit.</p>\n"
+            f"    {_render_adjudication_records(adjudications)}\n"
+            "  </section>\n"
+            if adjudications is not None
+            else ""
+        )
+        + "</main>\n"
         f"<script>{_SCRIPT}</script>\n"
         "</body>\n"
         "</html>\n"

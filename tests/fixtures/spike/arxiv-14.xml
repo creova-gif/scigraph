@@ -1,0 +1,166 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/A/PMTePAhA8WYHMYYGXNWLJHQJw</id>
+  <title>arXiv Query: search_query=all:drug OR all:discovery&amp;id_list=&amp;start=0&amp;max_results=5</title>
+  <updated>2026-11-28T23:26:06Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=all:drug+OR+all:discovery&amp;start=0&amp;max_results=5&amp;id_list=" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>5</opensearch:itemsPerPage>
+  <opensearch:totalResults>59098</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/2502.17506v3</id>
+    <title>RAG-Enhanced Collaborative LLM Agents for Drug Discovery</title>
+    <updated>2025-11-13T21:34:19Z</updated>
+    <link href="https://arxiv.org/abs/2502.17506v3" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2502.17506v3" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Recent advances in large language models (LLMs) have shown great potential to accelerate drug discovery. However, the specialized nature of biochemical data often necessitates costly domain-specific fine-tuning, posing major challenges. First, it hinders the application of more flexible general-purpose LLMs for cutting-edge drug discovery tasks. More importantly, it limits the rapid integration of the vast amounts of scientific data continuously generated through experiments and research. Compounding these challenges is the fact that real-world scientific questions are typically complex and open-ended, requiring reasoning beyond pattern matching or static knowledge retrieval.To address these challenges, we propose CLADD, a retrieval-augmented generation (RAG)-empowered agentic system tailored to drug discovery tasks. Through the collaboration of multiple LLM agents, CLADD dynamically retrieves information from biomedical knowledge bases, contextualizes query molecules, and integrates relevant evidence to generate responses - all without the need for domain-specific fine-tuning. Crucially, we tackle key obstacles in applying RAG workflows to biochemical data, including data heterogeneity, ambiguity, and multi-source integration. We demonstrate the flexibility and effectiveness of this framework across a variety of drug discovery tasks, showing that it outperforms general-purpose and domain-specific LLMs as well as traditional deep learning approaches. Our code is publicly available at https://github.com/Genentech/CLADD.</summary>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2025-02-22T00:12:52Z</published>
+    <arxiv:comment>Machine Learning, Drug Discovery</arxiv:comment>
+    <arxiv:primary_category term="cs.LG"/>
+    <author>
+      <name>Namkyeong Lee</name>
+    </author>
+    <author>
+      <name>Edward De Brouwer</name>
+    </author>
+    <author>
+      <name>Ehsan Hajiramezanali</name>
+    </author>
+    <author>
+      <name>Tommaso Biancalani</name>
+    </author>
+    <author>
+      <name>Chanyoung Park</name>
+    </author>
+    <author>
+      <name>Gabriele Scalia</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2510.09837v2</id>
+    <title>Domain Knowledge Infused Conditional Generative Models for Accelerating Drug Discovery</title>
+    <updated>2025-10-24T15:58:43Z</updated>
+    <link href="https://arxiv.org/abs/2510.09837v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2510.09837v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>The role of Artificial Intelligence (AI) is growing in every stage of drug development. Nevertheless, a major challenge in drug discovery AI remains: Drug pharmacokinetic (PK) and Drug-Target Interaction (DTI) datasets collected in different studies often exhibit limited overlap, creating data overlap sparsity. Thus, data curation becomes difficult, negatively impacting downstream research investigations in high-throughput screening, polypharmacy, and drug combination. We propose xImagand-DKI, a novel SMILES/Protein-to-Pharmacokinetic/DTI (SP2PKDTI) diffusion model capable of generating an array of PK and DTI target properties conditioned on SMILES and protein inputs that exhibit data overlap sparsity. We infuse additional molecular and genomic domain knowledge from the Gene Ontology (GO) and molecular fingerprints to further improve our model performance. We show that xImagand-DKI-generated synthetic PK data closely resemble real data univariate and bivariate distributions, and can adequately fill in gaps among PK and DTI datasets. As such, xImagand-DKI is a promising solution for data overlap sparsity and may improve performance for downstream drug discovery research tasks. Code available at: https://github.com/GenerativeDrugDiscovery/xImagand-DKI</summary>
+    <category term="q-bio.QM" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2025-10-10T20:13:00Z</published>
+    <arxiv:comment>17 pages, The NeurIPS 2025 Workshop on AI Virtual Cells and Instruments: A New Era in Drug Discovery and Development (AI4D3 2025), San Diego, California, USA, 2025</arxiv:comment>
+    <arxiv:primary_category term="q-bio.QM"/>
+    <author>
+      <name>Bing Hu</name>
+    </author>
+    <author>
+      <name>Jong-Hoon Park</name>
+    </author>
+    <author>
+      <name>Helen Chen</name>
+    </author>
+    <author>
+      <name>Young-Rae Cho</name>
+    </author>
+    <author>
+      <name>Anita Layton</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2610.04740v1</id>
+    <title>Toward a Locally Deployable Agentic Co-Scientist: Small-Model Planning for Early-Stage Drug Discovery</title>
+    <updated>2026-10-03T20:09:34Z</updated>
+    <link href="https://arxiv.org/abs/2610.04740v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2610.04740v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Early-stage computational drug discovery requires coordinating heterogeneous scientific tools across multi-step workflows. We present a lightweight, tool-augmented framework in which a locally deployable compact language model plans calls to 18 modular tools. A Unified Molecular Schema maintains shared molecular records, while a plug-in interface supports tool replacement and extension. We construct 1,263 manually refined query-plan pairs through workflow-graph path coverage and apply LoRA fine-tuning to three compact model families. Under the query-level split, all fine-tuned models generate fully parseable and schema-compliant plans on 47 held-out cross-group queries. Llama 3.2-3B achieves a tool-selection F1 of 0.998, sequence exact match of 0.979, and argument F1 of 0.960. Under the stricter workflow-grouped split, which excludes identical ordered tool sequences across partitions, sequence exact match reaches 0.452 to 0.548, highlighting the remaining difficulty for compact models in generating complete workflow paths unseen during training. These results demonstrate the feasibility of compact, locally deployable planning while identifying compositional generalization as an important direction for further improvement.</summary>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-10-03T20:09:34Z</published>
+    <arxiv:comment>22 pages, 4 figures. Accepted at the AI for Drug Discovery Workshop, NeurIPS 2026</arxiv:comment>
+    <arxiv:primary_category term="cs.AI"/>
+    <author>
+      <name>Tian Liang</name>
+    </author>
+    <author>
+      <name>Jiayu Chang</name>
+    </author>
+    <author>
+      <name>Alejandro F. Frangi</name>
+    </author>
+    <author>
+      <name>Mobarak I. Hoque</name>
+    </author>
+    <author>
+      <name>Richard A. Bryce</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2501.05457v2</id>
+    <title>How Evaluation Choices Distort the Outcome of Generative Drug Discovery</title>
+    <updated>2025-11-13T11:05:27Z</updated>
+    <link href="https://arxiv.org/abs/2501.05457v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2501.05457v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>"How to evaluate the de novo designs proposed by a generative model?" Despite the transformative potential of generative deep learning in drug discovery, this seemingly simple question has no clear answer. The absence of standardized guidelines challenges both the benchmarking of generative approaches and the selection of molecules for prospective studies. In this work, we take a fresh - critical and constructive - perspective on de novo design evaluation. By training chemical language models, we analyze approximately 1 billion molecule designs and discover principles consistent across different neural networks and datasets. We uncover a key confounder: the size of the generated molecular library significantly impacts evaluation outcomes, often leading to misleading model comparisons. We find increasing the number of designs as a remedy and propose new and compute-efficient metrics to compute at large-scale. We also identify critical pitfalls in commonly used metrics - such as uniqueness and distributional similarity - that can distort assessments of generative performance. To address these issues, we propose new and refined strategies for reliable model comparison and design evaluation. Furthermore, when examining molecule selection and sampling strategies, our findings reveal the constraints to diversify the generated libraries and draw new parallels and distinctions between deep learning and drug discovery. We anticipate our findings to help reshape evaluation pipelines in generative drug discovery, paving the way for more reliable and reproducible generative modeling approaches.</summary>
+    <category term="q-bio.BM" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2024-12-24T15:41:37Z</published>
+    <arxiv:primary_category term="q-bio.BM"/>
+    <arxiv:journal_ref>Özçelik, R., Grisoni, F. How evaluation choices distort the outcome of generative drug discovery. J Cheminform 17, 169 (2025)</arxiv:journal_ref>
+    <author>
+      <name>Rıza Özçelik</name>
+    </author>
+    <author>
+      <name>Francesca Grisoni</name>
+    </author>
+    <arxiv:doi>10.1186/s13321-025-01108-y</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1186/s13321-025-01108-y" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2408.13479v5</id>
+    <title>Quantum-machine-assisted Drug Discovery</title>
+    <updated>2025-11-19T17:18:51Z</updated>
+    <link href="https://arxiv.org/abs/2408.13479v5" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2408.13479v5" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Drug discovery is lengthy and expensive, with traditional computer-aided design facing limits. This paper examines integrating quantum computing across the drug development cycle to accelerate and enhance workflows and rigorous decision-making. It highlights quantum approaches for molecular simulation, drug-target interaction prediction, and optimizing clinical trials. Leveraging quantum capabilities could accelerate timelines and costs for bringing therapies to market, improving efficiency and ultimately benefiting public health.</summary>
+    <category term="quant-ph" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="q-bio.BM" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2024-08-24T05:38:31Z</published>
+    <arxiv:comment>23 pages, 4 figures</arxiv:comment>
+    <arxiv:primary_category term="quant-ph"/>
+    <arxiv:journal_ref>NPJ Drug Discov. 3, 1 (2026)</arxiv:journal_ref>
+    <author>
+      <name>Yidong Zhou</name>
+    </author>
+    <author>
+      <name>Jintai Chen</name>
+    </author>
+    <author>
+      <name>Jinglei Cheng</name>
+    </author>
+    <author>
+      <name>Xu Cao</name>
+    </author>
+    <author>
+      <name>Yuanyuan Zhang</name>
+    </author>
+    <author>
+      <name>Gopal Karemore</name>
+    </author>
+    <author>
+      <name>Marinka Zitnik</name>
+    </author>
+    <author>
+      <name>Frederic T. Chong</name>
+    </author>
+    <author>
+      <name>Junyu Liu</name>
+    </author>
+    <author>
+      <name>Tianfan Fu</name>
+    </author>
+    <author>
+      <name>Zhiding Liang</name>
+    </author>
+    <arxiv:doi>10.1038/s44386-025-00033-2</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1038/s44386-025-00033-2" title="doi"/>
+  </entry>
+</feed>

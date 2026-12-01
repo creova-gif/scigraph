@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+<!-- AXIOM icon set — 24px grid, 1.5px strokes, ink #0E0E0D. State is shape, not color. -->
+<symbol id="sg-verified" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" transform="rotate(45 12 12)" fill="#0A7A3B"/></symbol>
+<symbol id="sg-candidate" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" transform="rotate(45 12 12)" fill="none" stroke="#0E0E0D" stroke-width="1.5"/></symbol>
+<symbol id="sg-contested" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" transform="rotate(45 12 12)" fill="none" stroke="#0E0E0D" stroke-width="1.5"/><path d="M9 9l6 6M15 9l-6 6" stroke="#0E0E0D" stroke-width="1.5"/></symbol>
+<symbol id="sg-proposed" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" transform="rotate(45 12 12)" fill="none" stroke="#0E0E0D" stroke-width="1.5" stroke-dasharray="3 2"/></symbol>
+<symbol id="sg-supports" viewBox="0 0 24 24"><path d="M4 12h16" stroke="#0E0E0D" stroke-width="1.5"/></symbol>
+<symbol id="sg-replicates" viewBox="0 0 24 24"><path d="M4 10h16M4 14h16" stroke="#0E0E0D" stroke-width="1.5"/></symbol>
+<symbol id="sg-contradicts" viewBox="0 0 24 24"><path d="M4 12h16" stroke="#0E0E0D" stroke-width="1.5"/><path d="M9 7l6 10M15 7l-6 10" stroke="#0E0E0D" stroke-width="1.5"/></symbol>
+<symbol id="sg-qualifies" viewBox="0 0 24 24"><path d="M4 12h16" stroke="#0E0E0D" stroke-width="1.5" stroke-dasharray="4 3"/></symbol>
+<symbol id="sg-accession" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" fill="none" stroke="#0E0E0D" stroke-width="1.5"/><path d="M8 12h8" stroke="#0E0E0D" stroke-width="1.5"/></symbol>
+<symbol id="sg-glyph" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" fill="none" stroke="#0E0E0D" stroke-width="1.5"/><rect x="7" y="7" width="3" height="3" fill="#0E0E0D"/><rect x="14" y="7" width="3" height="3" fill="#0E0E0D"/><rect x="10.5" y="10.5" width="3" height="3" fill="#0E0E0D"/><rect x="7" y="14" width="3" height="3" fill="#0E0E0D"/><rect x="14" y="14" width="3" height="3" fill="#0E0E0D"/></symbol>
+<symbol id="sg-gate" viewBox="0 0 24 24"><path d="M4 6h16v4H4zM4 14h16v4H4z" fill="none" stroke="#0E0E0D" stroke-width="1.5"/><path d="M9 8l2 2M15 16l2 2" stroke="#0E0E0D" stroke-width="1.5"/></symbol>
+<symbol id="sg-unmapped" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" fill="none" stroke="#0E0E0D" stroke-width="1.5" stroke-dasharray="4 3"/><circle cx="12" cy="12" r="2" fill="none" stroke="#0E0E0D" stroke-width="1.5"/></symbol>
+<symbol id="sg-export" viewBox="0 0 24 24"><path d="M12 4v10M8 10l4 4 4-4" fill="none" stroke="#0E0E0D" stroke-width="1.5"/><path d="M5 18h14" stroke="#0E0E0D" stroke-width="1.5"/></symbol>
+<symbol id="sg-solve" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="#0E0E0D" stroke-width="1.5"/><circle cx="12" cy="12" r="3" fill="none" stroke="#0E0E0D" stroke-width="1.5"/></symbol>
+</svg>
