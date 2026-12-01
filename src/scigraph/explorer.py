@@ -25,15 +25,42 @@ _CSP_POLICY = (
     "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';"
 )
 
+# AXIOM token layer — verbatim from docs/design/SCIGRAPH_DESIGN_TOKENS.json via
+# src/scigraph/ui/sg.css (the report is a portable product surface and cannot
+# link /ui assets, so the token block + needed component CSS is inlined here).
+# CSP is default-src 'none', so the font stacks degrade to system-ui offline;
+# --sg-signal* stays reserved for verification-pass chrome per the handoff.
 _STYLESHEET = """
   :root {
-    --bg: #0b1120; --surface: #111827; --border: #1f2937; --text: #f8fafc;
-    --muted: #94a3b8; --accent: #38bdf8; --warn: #f59e0b; --danger: #ef4444;
+    --sg-ink: #0E0E0D;
+    --sg-ink-70: rgba(14, 13, 12, 0.70);
+    --sg-ink-45: rgba(14, 13, 12, 0.45);
+    --sg-ink-25: rgba(14, 13, 12, 0.25);
+    --sg-ink-10: rgba(14, 13, 12, 0.10);
+    --sg-paper: #FAFAF7;
+    --sg-well: #F2F2EE;
+    --sg-inkfield: #111110;
+    --sg-signal: #00E053;
+    --sg-signal-text: #0A7A3B;
+    --sg-signal-dark: #3DFF8A;
+    --sg-font-grotesk: "Space Grotesk", system-ui, -apple-system, sans-serif;
+    --sg-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sg-font-poster: "Archivo Black", sans-serif;
+    --sg-hairline: 1px;
+    --sg-rule: 1.5px;
+    --sg-frame: 2px;
+    --sg-motion-step: 120ms steps(1);
+    --sg-motion-commit: 140ms ease-out;
+    --sg-motion-traverse: 240ms cubic-bezier(.2, .6, .2, 1);
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0; font-family: system-ui, -apple-system, sans-serif;
-    background: var(--bg); color: var(--text); line-height: 1.5;
+    margin: 0; font-family: var(--sg-font-grotesk);
+    background: var(--sg-paper); color: var(--sg-ink); line-height: 1.6;
+  }
+  .mono {
+    font-family: var(--sg-font-mono);
+    font-variant-numeric: tabular-nums;
   }
   .sr-only {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
@@ -45,122 +72,169 @@ _STYLESHEET = """
   }
   .skip-link:focus, .skip-link:focus-visible {
     position: fixed; left: 16px; top: 16px; width: auto; height: auto;
-    overflow: visible; padding: 8px 14px; background: var(--accent);
-    color: #0b1120; font-weight: 700; border-radius: 6px; z-index: 1000;
-    text-decoration: none; outline: 2px solid #f8fafc; outline-offset: 2px;
+    overflow: visible; padding: 8px 14px; background: var(--sg-ink);
+    color: var(--sg-paper); font-family: var(--sg-font-mono); font-weight: 600;
+    border-radius: 0; z-index: 1000;
+    text-decoration: none; outline: 2px solid var(--sg-ink); outline-offset: 2px;
   }
   .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
-  .mono {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-variant-numeric: tabular-nums;
-  }
   h1, h2 { margin: 0 0 12px; }
+  h1 { font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; line-height: 1.25; font-weight: 600; }
   .kpis {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
     gap: 12px; margin: 16px 0 28px;
   }
   .kpi {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: 8px; padding: 14px;
+    background: var(--sg-paper); border: var(--sg-rule) solid var(--sg-ink-25);
+    border-radius: 0; padding: 14px;
   }
-  .kpi-val { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
-  .kpi-lbl { font-size: 0.82rem; color: var(--muted); }
+  .kpi-val { font-size: 1.5rem; font-weight: 600; color: var(--sg-ink); }
+  .kpi-lbl { font-size: 0.82rem; color: var(--sg-ink-70); }
   .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
   .search-wrap { margin-bottom: 14px; }
   #claim-search {
-    width: 100%; max-width: 520px; padding: 9px 12px; border-radius: 6px;
-    background: var(--surface); color: var(--text); border: 1px solid var(--border);
-    font-size: 0.9rem;
+    width: 100%; max-width: 520px; padding: 9px 12px; border-radius: 0;
+    background: var(--sg-paper); color: var(--sg-ink);
+    border: var(--sg-rule) solid var(--sg-ink-25);
+    font-family: var(--sg-font-mono); font-size: 0.9rem;
   }
-  #claim-search::placeholder { color: var(--muted); }
+  #claim-search::placeholder { color: var(--sg-ink-45); }
   #claim-search:focus-visible {
-    outline: 2px solid var(--accent); outline-offset: 2px; border-color: var(--accent);
+    outline: 2px solid var(--sg-ink); outline-offset: 2px; border-color: var(--sg-ink);
   }
   .filter-status { margin-bottom: 18px; }
   .filter-btn {
-    background: var(--surface); color: var(--text); border: 1px solid var(--border);
-    border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 0.82rem;
+    background: transparent; color: var(--sg-ink); border: var(--sg-rule) solid var(--sg-ink);
+    border-radius: 0; padding: 6px 12px; cursor: pointer;
+    font-family: var(--sg-font-mono); font-size: 0.75rem; letter-spacing: 0.1em;
+    text-transform: uppercase;
   }
-  .filter-btn[aria-pressed="true"] { border-color: var(--accent); background: #0c4a6e; }
-  .filter-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .filter-btn[aria-pressed="true"] { background: var(--sg-well); }
+  .filter-btn[aria-pressed="false"] { border-color: var(--sg-ink-25); color: var(--sg-ink-70); }
+  .filter-btn:focus-visible { outline: 2px solid var(--sg-ink); outline-offset: 2px; }
   .card {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: 8px; padding: 16px; margin-bottom: 16px; overflow-wrap: anywhere;
+    background: var(--sg-paper); border: var(--sg-frame) solid var(--sg-ink-25);
+    border-radius: 0; padding: 16px; margin-bottom: 16px; overflow-wrap: anywhere;
   }
   .card-head {
     display: flex; justify-content: space-between; align-items: center;
     gap: 8px; margin-bottom: 8px;
   }
   .badge {
-    display: inline-block; padding: 2px 8px; border-radius: 999px;
-    font-size: 0.75rem; border: 1px solid var(--border); background: #1e293b;
+    display: inline-block; padding: 2px 8px; border-radius: 0;
+    font-family: var(--sg-font-mono); font-size: 0.72rem; letter-spacing: 0.08em;
+    border: var(--sg-hairline) solid var(--sg-ink-25); background: var(--sg-well);
+    color: var(--sg-ink-70); text-transform: uppercase;
   }
-  .badge-direct_direction_conflict { border-color: var(--danger); color: #fca5a5; }
-  .badge-null_vs_significant_conflict { border-color: var(--warn); color: #fcd34d; }
-  .badge-condition_dependent_divergence { border-color: var(--accent); color: #bae6fd; }
-  /* Adjudication status badges always carry an icon + text label — never
-     color-only (EXP-D a11y requirement). */
-  .badge-adj-upheld { border-color: #059669; color: #a7f3d0; }
-  .badge-adj-dismissed { border-color: var(--danger); color: #fca5a5; }
-  .badge-adj-split { border-color: var(--warn); color: #fcd34d; }
-  .badge-adj-current { border-color: var(--accent); color: #bae6fd; }
-  .badge-adj-orphaned { border-color: var(--warn); color: #fcd34d; }
-  .badge-adj-superseded { color: var(--muted); }
-  tr.adj-orphaned-row td { color: var(--muted); }
-  .topic-focused { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .badge-consensus-increases { border-color: #059669; color: #a7f3d0; }
-  .badge-consensus-decreases { border-color: var(--danger); color: #fca5a5; }
-  .badge-consensus-no_effect { border-color: var(--accent); color: #bae6fd; }
-  .badge-consensus-none { color: var(--muted); }
-  .badge-consensus-contested { border-color: var(--warn); color: #fcd34d; }
-  .factor { font-size: 0.92rem; color: #e2e8f0; margin-bottom: 8px; }
+  /* State is shape + glyph + label, never color alone (handoff hard rule 2):
+     conflict kinds get a heavier ink rule, adjudicated states carry text. */
+  .badge-direct_direction_conflict {
+    border: var(--sg-rule) solid var(--sg-ink); color: var(--sg-ink); font-weight: 600;
+  }
+  .badge-null_vs_significant_conflict {
+    border: var(--sg-rule) dashed var(--sg-ink); color: var(--sg-ink);
+  }
+  .badge-condition_dependent_divergence {
+    border: var(--sg-hairline) solid var(--sg-ink-45); color: var(--sg-ink-70);
+  }
+  .badge-adj-upheld { border-color: var(--sg-signal-text); color: var(--sg-signal-text); }
+  .badge-adj-dismissed { border-style: dashed; color: var(--sg-ink); }
+  .badge-adj-split { border-style: dashed; color: var(--sg-ink-70); }
+  .badge-adj-current { border-color: var(--sg-ink); color: var(--sg-ink); font-weight: 600; }
+  .badge-adj-orphaned { border-style: dashed; color: var(--sg-ink-45); }
+  .badge-adj-superseded { color: var(--sg-ink-45); }
+  tr.adj-orphaned-row td { color: var(--sg-ink-45); }
+  .topic-focused { outline: 2px solid var(--sg-ink); outline-offset: -2px; }
+  .badge-consensus-increases { border-color: var(--sg-signal-text); color: var(--sg-signal-text); }
+  .badge-consensus-decreases {
+    border: var(--sg-rule) solid var(--sg-ink); color: var(--sg-ink); font-weight: 600;
+  }
+  .badge-consensus-no_effect { border-color: var(--sg-ink-45); color: var(--sg-ink-70); }
+  .badge-consensus-none { color: var(--sg-ink-45); }
+  .badge-consensus-contested { border-style: dashed; color: var(--sg-ink); }
+  .factor { font-size: 0.92rem; color: var(--sg-ink); margin-bottom: 8px; }
   .unsat-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .unsat-chip {
-    font-size: 0.75rem; background: #0f172a; border: 1px solid var(--border);
-    padding: 2px 6px; border-radius: 4px; color: #cbd5e1;
+    font-family: var(--sg-font-mono); font-size: 0.72rem;
+    background: var(--sg-inkfield); border: var(--sg-hairline) solid var(--sg-inkfield);
+    padding: 2px 6px; color: var(--sg-paper);
   }
   .split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   @media (max-width: 768px) { .split { grid-template-columns: 1fr; } }
   .claim-pane {
-    background: #0f172a; border: 1px solid var(--border);
-    border-radius: 6px; padding: 12px;
+    background: var(--sg-well); border: var(--sg-hairline) solid var(--sg-ink-25);
+    padding: 12px;
   }
   .pane-head {
     display: flex; justify-content: space-between; gap: 8px;
-    font-size: 0.85rem; margin-bottom: 6px;
+    font-family: var(--sg-font-mono); font-size: 0.85rem; margin-bottom: 6px;
   }
-  .doi { color: var(--accent); }
+  .doi { color: var(--sg-ink); font-weight: 600; }
   .claim-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  .pill { font-size: 0.75rem; background: #1e293b; padding: 2px 7px; border-radius: 4px; }
+  .pill {
+    font-family: var(--sg-font-mono); font-size: 0.72rem;
+    border: var(--sg-hairline) solid var(--sg-ink-25); padding: 2px 7px;
+    color: var(--sg-ink-70);
+  }
   .condition { font-size: 0.85rem; margin: 6px 0; }
   .quote {
-    margin: 8px 0 0; padding: 8px 10px; border-left: 3px solid var(--accent);
-    background: #111827; font-size: 0.85rem;
+    margin: 8px 0 0; padding: 8px 10px; border-left: var(--sg-rule) solid var(--sg-ink);
+    background: var(--sg-paper); font-size: 0.85rem;
   }
-  .offset { font-size: 0.72rem; color: var(--muted); margin-bottom: 4px; }
+  .offset {
+    font-family: var(--sg-font-mono); font-size: 0.72rem; color: var(--sg-ink-45);
+    margin-bottom: 4px;
+  }
   .exp-box {
-    margin-top: 12px; padding: 10px 12px; border-radius: 6px;
-    background: #06281e; border: 1px solid #065f46; font-size: 0.86rem;
+    margin-top: 12px; padding: 10px 12px;
+    border: var(--sg-rule) dashed var(--sg-ink-45); font-size: 0.86rem;
   }
   .exp-box p { margin: 4px 0; }
   .table-scroll {
     overflow-x: auto; -webkit-overflow-scrolling: touch;
-    border: 1px solid var(--border); border-radius: 8px;
+    border: var(--sg-rule) solid var(--sg-ink-25);
   }
-  .table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .table-scroll:focus-visible { outline: 2px solid var(--sg-ink); outline-offset: 2px; }
   .edge-table {
-    width: 100%; min-width: 640px; border-collapse: collapse; font-size: 0.85rem;
-    background: var(--surface);
+    width: 100%; min-width: 640px; border-collapse: collapse;
+    font-family: var(--sg-font-mono); font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    background: var(--sg-paper); color: var(--sg-ink);
   }
   .edge-table th, .edge-table td {
-    padding: 8px 10px; border-bottom: 1px solid var(--border);
+    padding: 8px 10px; border-bottom: var(--sg-hairline) solid var(--sg-ink-10);
     text-align: left; overflow-wrap: anywhere;
   }
+  .edge-table th {
+    font-size: 0.68rem; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--sg-ink-45); font-weight: 500;
+    border-bottom: var(--sg-rule) solid var(--sg-ink);
+  }
   .empty-state, .filter-empty-banner {
-    padding: 14px; border: 1px dashed var(--border); border-radius: 8px;
-    color: var(--muted); margin-bottom: 16px;
+    padding: 14px; border: var(--sg-hairline) dashed var(--sg-ink-45);
+    color: var(--sg-ink-45); font-family: var(--sg-font-mono); font-size: 0.8rem;
+    margin-bottom: 16px;
   }
   .hidden { display: none; }
+
+  /* Honesty line — mandatory wherever a citation/quote can be produced
+     (SCIGRAPH_EPISTEMIC_TRANSPARENCY; mirrors SG.honestyLine in sg.js). */
+  .sg-honesty {
+    border-top: var(--sg-hairline) solid var(--sg-ink-10);
+    padding: 10px 0 0; margin-top: 24px;
+    font-family: var(--sg-font-mono); font-size: 9px; letter-spacing: 0.08em;
+    color: var(--sg-ink-45); line-height: 1.7; text-transform: uppercase;
+  }
+  .sg-honesty b { color: var(--sg-ink-70); font-weight: 600; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 """
 
 _SCRIPT = """
@@ -601,6 +675,9 @@ def render_claim_graph_html(
             if adjudications is not None
             else ""
         )
+        + '  <p class="sg-honesty"><b>Verified source ≠ scientific truth.</b>'
+        " Quotation, DOI, and statistics confirmed verbatim against the "
+        "source text — not study quality, novelty, or truth.</p>\n"
         + "</main>\n"
         f"<script>{_SCRIPT}</script>\n"
         "</body>\n"

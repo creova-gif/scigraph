@@ -13,6 +13,7 @@ import importlib.util
 import json
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -25,6 +26,7 @@ from ingest import (
     OpenAICompatExtractor,
     ProviderResponseError,
     ProviderTimeoutError,
+    ProviderTransportError,
     collect_proposals,
     extract_claims,
     require_llm_sdk,
@@ -538,3 +540,99 @@ def test_pipeline_local_provider_records_reject_histogram(tmp_path: Path) -> Non
     assert not summary.passed
     assert summary.claims_verified == 1
     assert summary.reject_reason_histogram.get("span_not_found") == 1
+
+
+# ---------------------------------------------------------------------------
+# OpenAICompatExtractor transport seam (TODO-13 residual)
+#
+# The openai SDK is an optional extra and is NOT installed in CI, so these
+# tests inject a stub ``_client`` — ``_ensure_client`` only builds a real
+# ``sdk.OpenAI`` when ``_client`` is None. No network is touched.
+# ---------------------------------------------------------------------------
+
+
+class _StubCompletions:
+    """Records create() calls; returns scripted contents or raises."""
+
+    def __init__(self, contents: list[str] | None = None, error: Exception | None = None) -> None:
+        self._contents = list(contents or [])
+        self._error = error
+        self.calls: list[dict[str, object]] = []
+
+    def create(self, **kwargs: object) -> SimpleNamespace:
+        self.calls.append(kwargs)
+        if self._error is not None:
+            raise self._error
+        content = self._contents.pop(0)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=content))]
+        )
+
+
+def _stubbed_openai_compat(
+    completions: _StubCompletions,
+) -> OpenAICompatExtractor:
+    extractor = OpenAICompatExtractor(
+        api_key="test-key",
+        model="test-model",
+        base_url="http://localhost:11434/v1",
+    )
+    extractor._client = SimpleNamespace(
+        chat=SimpleNamespace(completions=completions)
+    )
+    return extractor
+
+
+def test_openai_compat_complete_returns_message_content() -> None:
+    completions = _StubCompletions(contents=[_proposal_payload()])
+    extractor = _stubbed_openai_compat(completions)
+
+    proposals = extractor.propose(_paper())
+
+    assert len(proposals) == 1
+    assert proposals[0].claim_tuple.intervention == "DrugX"
+    assert len(completions.calls) == 1
+    call = completions.calls[0]
+    assert call["model"] == "test-model"
+    assert call["temperature"] == 0
+    assert call["response_format"] == {"type": "json_object"}
+    messages = call["messages"]
+    assert isinstance(messages, list) and messages[0]["role"] == "user"
+
+
+def test_openai_compat_transport_error_is_not_a_response_error() -> None:
+    completions = _StubCompletions(error=RuntimeError("connection refused"))
+    extractor = _stubbed_openai_compat(completions)
+
+    with pytest.raises(ProviderTransportError, match="connection refused"):
+        extractor.propose(_paper())
+
+    # A transport failure must NOT burn the JSON repair-retry: exactly one
+    # create() call, and the error is not a ProviderResponseError.
+    assert len(completions.calls) == 1
+    assert not issubclass(ProviderTransportError, ProviderResponseError)
+
+
+def test_openai_compat_malformed_json_retries_repair_prompt() -> None:
+    completions = _StubCompletions(contents=["not json at all", _proposal_payload()])
+    extractor = _stubbed_openai_compat(completions)
+
+    proposals = extractor.propose(_paper())
+
+    assert len(proposals) == 1
+    # Parse failure -> ProviderResponseError -> repair prompt -> second call.
+    assert len(completions.calls) == 2
+    repair_messages = completions.calls[1]["messages"]
+    assert isinstance(repair_messages, list)
+    assert "Previous response" in str(repair_messages[0]["content"])
+
+
+def test_openai_compat_empty_completion_is_response_error_no_retry() -> None:
+    completions = _StubCompletions(contents=["   "])
+    extractor = _stubbed_openai_compat(completions)
+
+    with pytest.raises(ProviderResponseError, match="empty completion"):
+        extractor.propose(_paper())
+    # _complete-level response errors surface immediately; the repair-retry
+    # only covers payloads that were returned but failed to parse.
+    assert len(completions.calls) == 1

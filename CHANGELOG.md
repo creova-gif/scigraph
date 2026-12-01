@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `/app` serves the same shell ungated so Bearer-token entry is possible before gated calls; `/classic` and `/explorer` preserve the pre-AXIOM explorer (now auth-gated; watch-alert deep links updated).
   - New read endpoints: `GET /api/v1/edges` (graph edges for S05) and `GET /api/v1/benchmark` (cached deterministic benchmark metrics for S09); `GET /api/v1/contradictions` payloads now always carry the content `signature` for adjudication.
   - AXIOM hard rules enforced: `--sg-signal*` restricted to verification-pass chrome, state = shape+glyph+label, designed absences (`— not reported`, `SOURCE-MISSING`, `UNMAPPED`), mandatory honesty line, WCAG 2.1 AA semantics, `prefers-reduced-motion` fallback.
+- **AXIOM/EXP-A residuals (TODO-13/TODO-15 follow-up):**
+  - `scigraph report` HTML explorer rethemed to `--sg-*` AXIOM tokens (paper/ink light theme, mono data, honesty line); all report content preserved.
+  - `GET /api/v1/benchmark/audit` — additive JSON audit bundle (aggregate metrics + per-paper TP/FP/FN outcomes + per-decoy verification results + reports/contradictions/experiments) sharing the single cached deterministic run with `GET /api/v1/benchmark`.
+  - `GET /api/v1/needs-review` — read-only, workspace-scoped view of the `needs_review.jsonl` staging queue with `?limit=` tail semantics; reader-role gated like other `/api/v1` reads.
+  - S04 Verify Queue renders staged proposals with a designed empty state; S09 Benchmark Dashboard renders the per-extraction-path breakdown, per-paper outcomes table, and retained failure cases (extraction misses + decoy gate leaks); S05 node selection reveals the edge neighborhood with 240ms traverse motion (`prefers-reduced-motion` collapses it).
+  - `OpenAICompatExtractor` maps transport/SDK failures to `ProviderTransportError` — distinct from `ProviderResponseError` so dead endpoints never burn the JSON repair-retry; covered by stubbed-transport tests (no network, no `openai` SDK required).
 
 - **Delight scan / productization:**
   - `scigraph demo` — bundled 5-paper open-access showcase corpus (`src/scigraph/demo.py`) plus one curated contradiction paper, ingested into a `demo/showcase` workspace with corpus snapshot and next-step commands.

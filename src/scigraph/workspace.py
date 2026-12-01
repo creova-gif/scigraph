@@ -1486,6 +1486,39 @@ class WorkspaceManager:
             events = events[-limit:]
         return events
 
+    def read_needs_review(
+        self,
+        org_id: str,
+        workspace_id: str,
+        *,
+        limit: int | None = None,
+    ) -> list[ReviewStagingItem]:
+        """Read staged ReviewStagingItems from ``needs_review.jsonl``.
+
+        The file is append-only and written by ``ingest_papers`` when a
+        provider proposal fails deterministic span resolution (EXP-A). This
+        is a read-only consumer — there is deliberately no resolve/rotate
+        path yet (TODO-13/15 residual). A missing file reads as an empty
+        queue; a malformed line raises ``ValidationError`` like the audit
+        reader.
+        """
+        if limit is not None and limit < 1:
+            raise ValueError("limit must be >= 1")
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        review_path = ws_dir / "needs_review.jsonl"
+        if not review_path.exists():
+            return []
+
+        items: list[ReviewStagingItem] = []
+        for line in review_path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if stripped:
+                items.append(ReviewStagingItem.model_validate_json(stripped))
+        if limit is not None:
+            items = items[-limit:]
+        return items
+
     def export_workspace_bundle(
         self,
         org_id: str,

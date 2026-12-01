@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from scigraph.security import AuthGate, TokenPolicy, hash_bearer_token
 from scigraph.server import SciGraphApp
+from scigraph.workspace import WorkspaceManager
 
 
 def test_app_shell_served_at_root_and_app() -> None:
@@ -93,6 +95,58 @@ def test_edges_and_benchmark_endpoints() -> None:
     assert payload["total_papers"] >= 1
     assert "f1_score" in payload
     assert "precision" in payload
+    # Metrics slice stays additive — no audit internals leak into it.
+    assert "papers" not in payload
+    assert "decoys" not in payload
+
+
+def test_benchmark_audit_endpoint_shape() -> None:
+    """/api/v1/benchmark/audit serves the full bundle as clean JSON."""
+    app = SciGraphApp()
+    status, _, body = app.handle_request("GET", "/api/v1/benchmark/audit")
+    assert status == 200
+    payload = json.loads(body)
+    assert set(payload) == {
+        "metrics",
+        "papers",
+        "decoys",
+        "reports",
+        "contradictions",
+        "experiments",
+    }
+
+    metrics = payload["metrics"]
+    papers = payload["papers"]
+    assert len(papers) == metrics["total_papers"]
+    for row in papers:
+        assert set(row) == {
+            "paper_id",
+            "doi",
+            "title",
+            "extraction_path",
+            "true_positives",
+            "false_positives",
+            "false_negatives",
+            "verified_claims",
+            "rejected_claims",
+            "review_items",
+            "admitted",
+        }
+        assert row["extraction_path"] in ("pdf_bytes", "layout_blocks")
+
+    # Per-paper rows are the same counts the aggregate metrics report.
+    assert sum(r["true_positives"] for r in papers) == metrics["true_positives"]
+    assert sum(r["false_positives"] for r in papers) == metrics["false_positives"]
+    assert sum(r["false_negatives"] for r in papers) == metrics["false_negatives"]
+
+    # Retained failure cases: one decoy result per planted adversarial claim.
+    assert len(payload["decoys"]) > 0
+    for decoy in payload["decoys"]:
+        assert set(decoy) == {"claim_id", "paper_id", "verified", "failures"}
+
+    # Payload is cached: a second request returns the identical body.
+    _, _, body_again = app.handle_request("GET", "/api/v1/benchmark/audit")
+    assert body_again == body
 
 
 def test_contradictions_endpoint_shape() -> None:
@@ -118,7 +172,14 @@ def test_auth_gate_covers_ui_pages() -> None:
     )
     app = SciGraphApp(auth_gate=AuthGate([policy]), org_id="org1")
 
-    for path in ("/", "/classic", "/explorer", "/api/v1/claims"):
+    for path in (
+        "/",
+        "/classic",
+        "/explorer",
+        "/api/v1/claims",
+        "/api/v1/benchmark/audit",
+        "/api/v1/needs-review",
+    ):
         status, _, body = app.handle_request("GET", path)
         assert status == 401, (path, status)
         assert "error" in json.loads(body)
@@ -135,3 +196,84 @@ def test_auth_gate_covers_ui_pages() -> None:
     )
     assert status == 200
     assert "window.SG_CTX" in body
+
+
+def _review_line(paper_id: str, claim_id: str, verbatim: str) -> str:
+    return json.dumps(
+        {
+            "paper_id": paper_id,
+            "claim_id": claim_id,
+            "reason": "span_not_found",
+            "verbatim_text": verbatim,
+            "detail": "no unique verbatim span",
+        }
+    )
+
+
+def test_needs_review_requires_bound_workspace() -> None:
+    app = SciGraphApp()
+    status, _, body = app.handle_request("GET", "/api/v1/needs-review")
+    assert status == 400
+    assert "workspace" in json.loads(body)["error"].lower()
+
+
+def test_needs_review_empty_and_populated(tmp_path: Path) -> None:
+    wm = WorkspaceManager(tmp_path)
+    wm.init_workspace("org-rv", "ws-rv", "Review Workspace")
+    app = SciGraphApp(
+        workspace_manager=wm, org_id="org-rv", workspace_id="ws-rv"
+    )
+
+    # Missing needs_review.jsonl reads as an empty queue (designed absence).
+    status, _, body = app.handle_request("GET", "/api/v1/needs-review")
+    assert status == 200
+    assert json.loads(body) == {"items": []}
+
+    ws_dir = tmp_path / "org-rv" / "ws-rv"
+    review_path = ws_dir / "needs_review.jsonl"
+    review_path.write_text(
+        _review_line("p1", "c1", "first staged span")
+        + "\n"
+        + _review_line("p1", "c2", "second staged span")
+        + "\n",
+        encoding="utf-8",
+    )
+
+    status, _, body = app.handle_request("GET", "/api/v1/needs-review")
+    assert status == 200
+    items = json.loads(body)["items"]
+    assert [i["claim_id"] for i in items] == ["c1", "c2"]
+    assert items[0]["reason"] == "span_not_found"
+    assert items[0]["paper_id"] == "p1"
+
+    # limit takes the most recent tail entries.
+    status, _, body = app.handle_request("GET", "/api/v1/needs-review?limit=1")
+    assert status == 200
+    assert [i["claim_id"] for i in json.loads(body)["items"]] == ["c2"]
+
+
+def test_needs_review_invalid_params_and_missing_workspace(tmp_path: Path) -> None:
+    wm = WorkspaceManager(tmp_path)
+    wm.init_workspace("org-rv", "ws-rv", "Review Workspace")
+    app = SciGraphApp(
+        workspace_manager=wm, org_id="org-rv", workspace_id="ws-rv"
+    )
+
+    for bad in ("limit=0", "limit=-3", "limit=abc"):
+        status, _, body = app.handle_request(
+            "GET", f"/api/v1/needs-review?{bad}"
+        )
+        assert status == 400, (bad, status)
+        assert "error" in json.loads(body)
+
+    # Malformed staging line surfaces as a client-visible 400, not a 500.
+    ws_dir = tmp_path / "org-rv" / "ws-rv"
+    (ws_dir / "needs_review.jsonl").write_text("{not json}\n", encoding="utf-8")
+    status, _, _ = app.handle_request("GET", "/api/v1/needs-review")
+    assert status == 400
+
+    # Workspace config removed after bind -> 404 (SciGraphApp loads the graph
+    # eagerly, so a never-existent workspace cannot be bound at construction).
+    (ws_dir / "workspace.json").unlink()
+    status, _, _ = app.handle_request("GET", "/api/v1/needs-review")
+    assert status == 404

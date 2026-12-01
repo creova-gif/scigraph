@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 import scigraph.workspace as workspace_module
 from graph.claim_graph import ClaimGraph
@@ -927,3 +928,57 @@ def test_ingest_admits_fabricated_doi_paper_claims(tmp_path: Path) -> None:
 
     reloaded = manager.load_graph("org-fab", "ws-fab")
     assert [c.paper_id for c in reloaded.claims] == ["p-fab"]
+
+
+def _needs_review_line(claim_id: str) -> str:
+    return json.dumps(
+        {
+            "paper_id": "p-rv",
+            "claim_id": claim_id,
+            "reason": "span_not_found",
+            "verbatim_text": "staged verbatim span",
+            "detail": "no unique span",
+        }
+    )
+
+
+def test_read_needs_review_empty_missing_and_unbounded(tmp_path: Path) -> None:
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-rv", "ws-rv", "Review WS")
+
+    # No file -> empty queue, not an error.
+    assert manager.read_needs_review("org-rv", "ws-rv") == []
+
+    ws_dir = tmp_path / "org-rv" / "ws-rv"
+    review_path = ws_dir / "needs_review.jsonl"
+    review_path.write_text(
+        _needs_review_line("c1") + "\n\n" + _needs_review_line("c2") + "\n",
+        encoding="utf-8",
+    )
+
+    items = manager.read_needs_review("org-rv", "ws-rv")
+    assert [i.claim_id for i in items] == ["c1", "c2"]
+    assert items[0].reason == "span_not_found"
+    assert items[0].paper_id == "p-rv"
+
+    # limit takes the tail (most recently staged) entries.
+    tail = manager.read_needs_review("org-rv", "ws-rv", limit=1)
+    assert [i.claim_id for i in tail] == ["c2"]
+
+    with pytest.raises(ValueError, match="limit"):
+        manager.read_needs_review("org-rv", "ws-rv", limit=0)
+
+    # Unknown workspace fails closed.
+    with pytest.raises(FileNotFoundError):
+        manager.read_needs_review("org-rv", "ws-nope")
+
+
+def test_read_needs_review_malformed_line_raises(tmp_path: Path) -> None:
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-rv", "ws-rv", "Review WS")
+    ws_dir = tmp_path / "org-rv" / "ws-rv"
+    (ws_dir / "needs_review.jsonl").write_text(
+        _needs_review_line("c1") + "\n{corrupt}\n", encoding="utf-8"
+    )
+    with pytest.raises(ValidationError):
+        manager.read_needs_review("org-rv", "ws-rv")
