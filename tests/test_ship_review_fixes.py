@@ -3465,16 +3465,18 @@ def test_boundary_fold_compound_bare_position_split() -> None:
         _boundary_fail(text, "fold-compound-bare-split")
 
 
-def test_boundary_fold_compound_mixed_separator_nounless() -> None:
+def test_boundary_fold_compound_mixed_separator_suffix_lookahead() -> None:
     # Adversarial-29: the bare arm's separator-class split let any run
     # mixing a dash with whitespace fall through both alternatives
     # (``pairs - fold``/``double- folded`` attested while ``pairs-fold``
     # blocked). The dash variant now accepts mixed runs via a
-    # dash-required lookahead, and a third variant restores ``-ed``/
-    # ``-ing`` for stems that cannot head a verb phrase (cardinals,
-    # scales, quantifier adverbs) — ``two folded 15`` blocks again
-    # while noun-capable spaced forms (``double folded mutants``,
-    # ``scores folded into 15``) keep attesting.
+    # dash-required lookahead; pass-30/31 replaced the stem-split with
+    # a suffix+stem-class split — spaced ``folds``/``folded``/``folding``
+    # need a following numeral (approximators tolerated), bare ``fold``
+    # is unconditional only for magnitude-unambiguous stems and
+    # numeral-gated for quantity-noun stems — so ``two folded 15``/
+    # ``double folded about 15`` block while ``double folded mutants``/
+    # ``scores folded into 15``/``multiple fold intermediates`` attest.
     for text in (
         "DOI: 10.5555/x.001 n = 10 pairs fold together, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 scores folded into 15, p < 0.051.",
@@ -3492,6 +3494,24 @@ def test_boundary_fold_compound_mixed_separator_nounless() -> None:
         "DOI: 10.5555/x.001 n = 10 several folding intermediates, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 three folding pathways, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 two folded mutants, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 multiple fold intermediates, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 load fold mutants, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 half fold intermediates, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 pair fold intermediates, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 many fold intermediates, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 several fold intermediates, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 score fold intermediates, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 number fold intermediates, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 ton fold mutants, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 couple fold intermediates, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 handful fold intermediates, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 gross fold intermediates, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 lot fold intermediates, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 quarter fold intermediates, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 multiple fold proteins, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 multiple folds of the membrane, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 multiple folded domains, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded into 15, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 couples fold 15, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 singles fold 15, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 grosses fold 15, p < 0.051.",
@@ -3559,6 +3579,28 @@ def test_boundary_fold_compound_mixed_separator_nounless() -> None:
         "n = 10 multiple fold 15, p < 0.051.",
         "n = 10 multiple folding 15, p < 0.051.",
         "n = 10 to multiplefold 15, p < 0.051.",
+        "n = 10 half fold 15, p < 0.051.",
+        "n = 10 pair fold 15, p < 0.051.",
+        "n = 10 dozen fold 15, p < 0.051.",
+        "n = 10 score fold 15, p < 0.051.",
+        "n = 10 number fold 15, p < 0.051.",
+        "n = 10 ton fold 15, p < 0.051.",
+        "n = 10 gross fold 15, p < 0.051.",
+        "n = 10 couple fold 15, p < 0.051.",
+        "n = 10 handful fold 15, p < 0.051.",
+        "n = 10 lot fold 15, p < 0.051.",
+        "n = 10 many fold 15, p < 0.051.",
+        "n = 10 several fold 15, p < 0.051.",
+        "n = 10 quarter fold 15, p < 0.051.",
+        "n = 10 one fold 15, p < 0.051.",
+        "n = 10 two fold 15, p < 0.051.",
+        "n = 10 double folded about 15, p < 0.051.",
+        "n = 10 double folded roughly 15, p < 0.051.",
+        "n = 10 double folded approximately 15, p < 0.051.",
+        "n = 10 double folded nearly 15, p < 0.051.",
+        "n = 10 two folds about 15, p < 0.051.",
+        "n = 10 score folded approximately 15, p < 0.051.",
+        "n = 10 load folded about 15, p < 0.051.",
         "n = 10 15\u2212fold 15, p < 0.051.",
         "n = 10 1.5\u2212fold 15, p < 0.051.",
         "n = 10 15 \u2212 fold 15, p < 0.051.",

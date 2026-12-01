@@ -124,15 +124,21 @@ _NUM = r"(?:\d|" + _NUMWORD + r"|" + _NUMWORD[:-2] + r"\d)"
 # a run containing a dash/minus (glued, hyphenated or mixed with
 # spaces) keeps plurals + ``-ed``/``-ing`` (``scores-fold``/
 # ``double- folded`` are unambiguous compounds), while a whitespace-only
-# run splits by suffix — ``folds``/``folded``/``folding`` need a
-# following numeral (``two folded 15``/``double folded 15`` block;
-# ``two folded conformers``/``many folds of the membrane``/
-# ``scores folded into 15`` attest, and plural stems can't match at
-# all), while bare ``fold`` stays unconditional (``two fold
-# proteins``/``single fold 15`` — magnitude-denoting, dl class).
-# ``_FOLD_STEMS_SPACED`` drops the ``s?`` widening so every regular
-# plural is excluded stem-generally, plus the inherently-plural stems
-# ``tons``/``loads``/``lots``/``halves``/``grosses``.
+# run splits by suffix AND stem class — ``folds``/``folded``/``folding``
+# need a following numeral for every spaced stem (``two folded 15``/
+# ``double folded 15`` block; ``two folded conformers``/``many folds of
+# the membrane``/``scores folded into 15`` attest, and plural stems
+# can't match at all), bare ``fold`` stays unconditional only for
+# magnitude-unambiguous stems (``_FOLD_STEMS_CORE`` — cardinals,
+# scales, multipliers: ``two fold proteins``/``single fold 15``,
+# dl class) and needs the same numeral lookahead for quantity-noun
+# stems (``_FOLD_STEMS_NOUN`` — ``half fold 15`` blocks but
+# ``multiple fold intermediates``/``load fold mutants`` attest;
+# ``fold intermediates`` is lexicalized folding-literature prose).
+# ``_FOLD_STEMS_SPACED`` = CORE + NOUN, dropping the ``s?`` widening
+# so every regular plural is excluded stem-generally, plus the
+# inherently-plural stems ``tons``/``loads``/``lots``/``halves``/
+# ``grosses``.
 _FOLD_STEMS = (
     r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
     r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
@@ -144,16 +150,34 @@ _FOLD_STEMS = (
     r"sextuple|septuple|octuple|nonuple|decuple|many|several|multi|"
     r"halves|grosses|twin|multiple"
 )
-_FOLD_STEMS_SPACED = (
+# Spaced-stem split for bare ``X fold`` — CORE holds stems whose bare
+# ``fold`` is unambiguously magnitude-denoting (cardinals, scales,
+# multipliers); NOUN holds quantity nouns/adverbs that collide with
+# ``fold intermediates``-style prose, so their bare ``fold`` takes the
+# numeral lookahead instead.
+_FOLD_STEMS_CORE = (
     r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
     r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
     r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
     r"ninety|hundred|thousand|million|billion|trillion|lakh|crore|"
-    r"dozen|score|gross|pair|couple|few|much|lot|plenty|ton|load|"
-    r"number|half|quarter|handful|thereabouts|"
     r"single|double|treble|triple|quadruple|quintuple|"
-    r"sextuple|septuple|octuple|nonuple|decuple|many|several|multi|"
-    r"twin|multiple"
+    r"sextuple|septuple|octuple|nonuple|decuple|multi|twin"
+)
+_FOLD_STEMS_NOUN = (
+    r"dozen|score|gross|pair|couple|few|much|lot|plenty|ton|load|"
+    r"number|half|quarter|handful|thereabouts|many|several|multiple"
+)
+_FOLD_STEMS_SPACED = _FOLD_STEMS_CORE + "|" + _FOLD_STEMS_NOUN
+# Numeral proof for spaced ``X fold``/``X folded``/``X folds`` — a
+# digit or numword after optional separators and magnitude
+# approximators (``double folded about 15``/``two folds roughly 15``
+# block; ``double folded into 15``/``many folds of the membrane``
+# attest — ``into``/``of``/``to`` are verb-phrase connectors, not
+# approximators).
+_FOLD_FOLLOW_NUM = (
+    r"(?=[\s\u2010-\u2015\u2212-]*"
+    r"(?:(?:about|around|roughly|approximately|nearly|almost|circa)"
+    r"\b[\s\u2010-\u2015\u2212-]*)*(?:\d|" + _NUMWORD + r"))"
 )
 # Marker->digit bridge: whitespace, connectors, comparison and
 # grouping glyphs — ``n = 10 to =15``/``or >= 5``/``to "15"``/
@@ -301,20 +325,24 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     # lookahead requires a dash inside the run so mixed forms like
     # ``pairs - fold``/``double- folded`` still block while pure-space
     # ``pairs fold`` subject+verb prose falls through. Whitespace-only
-    # runs then split by suffix: ``folds``/``folded``/``folding`` need
-    # a following numeral so ``two folded 15``/``double folded 15``
-    # block while ``two folded conformers``/``many folds of the
-    # membrane``/``scores folded into 15`` attest (plural stems can't
-    # match at all); bare ``fold`` stays unconditional —
-    # ``single fold proteins``/``two fold 15`` — magnitude-denoting.
+    # runs then split by suffix AND stem class: ``folds``/``folded``/
+    # ``folding`` need a following numeral (approximators tolerated —
+    # ``double folded about 15`` blocks; ``two folded conformers``/
+    # ``many folds of the membrane``/``scores folded into 15``
+    # attest, plural stems can't match at all); bare ``fold`` is
+    # unconditional only for magnitude-unambiguous stems
+    # (``_FOLD_STEMS_CORE``) and numeral-gated for quantity-noun
+    # stems (``_FOLD_STEMS_NOUN`` — ``multiple fold intermediates``
+    # attests).
     + r"(?:" + _FOLD_STEMS + r")"
     + r"s?(?:(?=[\s\u2010-\u2015\u2212-]*[-\u2010-\u2015\u2212])"
     + r"[\s\u2010-\u2015\u2212-]*|)fold(?:s|ed|ing)?|"
     + r"(?:" + _FOLD_STEMS_SPACED + r")"
-    + r"[\s\u2010-\u2015\u2212-]*fold(?:s|ed|ing)"
-    + r"(?=[\s\u2010-\u2015\u2212-]*(?:\d|" + _NUMWORD + r"))|"
-    + r"(?:" + _FOLD_STEMS_SPACED + r")"
+    + r"[\s\u2010-\u2015\u2212-]*fold(?:s|ed|ing)" + _FOLD_FOLLOW_NUM + r"|"
+    + r"(?:" + _FOLD_STEMS_CORE + r")"
     + r"[\s\u2010-\u2015\u2212-]*fold|"
+    + r"(?:" + _FOLD_STEMS_NOUN + r")"
+    + r"[\s\u2010-\u2015\u2212-]*fold" + _FOLD_FOLLOW_NUM + r"|"
     + r"percent(?:ages?|ile|s)?|"
     + r"per[\s\u2010-\u2015-]+cent(?:ile)?|per[\s\u2010-\u2015-]+mille|"
     + r"per[\s\u2010-\u2015-]+(?:thousand|million|billion|trillion|lakh|crore)|"
