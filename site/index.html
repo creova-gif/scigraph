@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scigraph — Every claim carries its receipt</title>
+<meta name="description" content="SciGraph is a deterministic evidence engine for research literature: it ingests papers, extracts claims bound to verbatim source spans, verifies each against its evidence, and names the contradictions it cannot resolve. Local-first, reproducible, MIT licensed.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="scigraph — every claim carries its receipt">
+<meta property="og:description" content="A deterministic evidence engine for research literature. Verified source ≠ scientific truth — the receipt is always attached.">
+<meta property="og:image" content="assets/og-card.svg">
+<meta property="og:image:alt" content="scigraph — evidence engine. Every claim carries its receipt.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-nav">
+  <a class="brand" href="index.html"><img src="assets/wordmark-extended.svg" alt="scigraph[I×C×O]" width="220" height="28"></a>
+  <nav aria-label="Site">
+    <a href="docs.html">DOCS</a>
+    <a href="security.html">SECURITY</a>
+    <a href="changelog.html">CHANGELOG</a>
+    <a href="status.html">STATUS</a>
+    <a class="cta" href="docs.html#install">INSTALL</a>
+  </nav>
+</header>
+
+<main id="main">
+
+  <!-- 1 · POSTER HERO -->
+  <section class="hero wrap" aria-label="Introduction">
+    <h1 class="poster">EVERY CLAIM<br>CARRIES ITS<br><span class="sig">RECEIPT.</span></h1>
+    <p class="sub">scigraph ingests scientific literature — PDFs, PubMed XML, CSV/TSV, arXiv, Europe PMC — extracts typed claims, verifies each one verbatim against its source, and shows you exactly what didn&rsquo;t survive the gate. Rejections included.</p>
+    <div class="marks" aria-label="Product properties">
+      <span class="chip sig">&#9632; Verified-source only</span>
+      <span class="chip">&#10007; Contradictions named</span>
+      <span class="chip dashed">Rejections retained</span>
+    </div>
+    <div class="actions">
+      <a class="btn" href="docs.html#install">$ pipx install scigraph</a>
+      <a class="btn ghost" href="docs.html">READ THE DOCS</a>
+    </div>
+  </section>
+
+  <!-- 2 · THE CLAIM -->
+  <section class="section wrap" aria-labelledby="claim-h">
+    <div class="tag">What it is — a deterministic evidence engine</div>
+    <h2 id="claim-h">Claims are admitted verbatim — or rejected with a recorded reason.</h2>
+    <p class="lede" style="margin-top:20px">SciGraph extracts claims bound to verbatim evidence spans and runs a deterministic gate: every quotation, p-value, DOI, and sample size must exist verbatim in the source text before a claim is admitted. Cross-paper contradictions are isolated by a symbolic solver and turned into named specimens with falsifiable experiment proposals — marked <span class="mono">PROPOSED</span>, never presented as results. No probabilistic model produces the claims; re-runs yield identical receipts.</p>
+
+    <div class="surface-grid" role="list" aria-label="Pipeline surfaces">
+      <div class="cell" role="listitem"><div class="verb">STAGE · INGEST</div><h3>Corpus in</h3><p>Multi-column PDFs, JSON, CSV/TSV screening tables, PubMed XML, arXiv and Europe PMC connectors — SSRF-guarded, size-capped.</p></div>
+      <div class="cell" role="listitem"><div class="verb">STAGE · VERIFY</div><h3>The gate</h3><p>Verbatim verification of quotes, p-values, sample sizes, and DOI provenance. Fabricated decoys are rejected and retained with reasons.</p></div>
+      <div class="cell" role="listitem"><div class="verb">STAGE · REASON</div><h3>Graph &amp; solver</h3><p>Claim graph with achromatic relation edges, unsatisfiable-core isolation, regime deltas, and ranked experiment proposals.</p></div>
+      <div class="cell" role="listitem"><div class="verb">STAGE · OUTPUT</div><h3>Receipts out</h3><p>Markdown, JSON, SARIF, HTML reports and an interactive Claim-Graph Explorer — every export sha256-stamped.</p></div>
+      <div class="cell" role="listitem"><div class="verb">SURFACE · CLI</div><h3>scigraph</h3><p>A terminal-first toolchain: <span class="mono">verify</span>, <span class="mono">benchmark</span>, <span class="mono">report</span>, <span class="mono">serve</span>, and more. Python 3.12+, MIT licensed.</p></div>
+      <div class="cell" role="listitem"><div class="verb">SURFACE · SERVER</div><h3>Local API</h3><p>Zero-dependency HTTP server with OpenAPI 3.1.0, Bearer-token RBAC, rate limiting, and an optional MCP tool surface for agents.</p></div>
+    </div>
+  </section>
+
+  <!-- 3 · THE GATE -->
+  <section class="section wrap" aria-labelledby="gate-h">
+    <div class="tag">The gate — verification, not summarization</div>
+    <h2 id="gate-h">A claim enters. A verdict leaves.</h2>
+    <p class="lede" style="margin-top:16px">Admission is one explicit gate pass per claim. There is no bulk admit, by design — and a rejection is a first-class record, not a log line.</p>
+    <div class="gate">
+      <div class="card"><div class="id"><span>CAND-0192</span><span>PPR-014</span></div>claim n=&quot;4,800&quot; &middot; direction &#8595;<br>source span located — [RESULTS 2847:3012]</div>
+      <div class="arrow" aria-hidden="true">&rarr;</div>
+      <div>
+        <div class="checks" aria-label="Gate results">
+          <div class="p">doi&nbsp;&nbsp;10.1016/j.metabol.2019.154003</div>
+          <div class="p">span&nbsp;verbatim</div>
+          <div class="p">p&nbsp;&nbsp;&nbsp;&nbsp;&quot;&lt;0.01&quot; &isin; source</div>
+          <div class="f">n&nbsp;&nbsp;&nbsp;&nbsp;&quot;4,800&quot; &notin; source</div>
+        </div>
+        <div class="card rej" style="margin-top:12px"><div class="id"><span>VERDICT</span><span class="st">&#9633; REJECTED</span></div>REJECTED[stat_mismatch] — source n=48 &middot; retained with reason</div>
+      </div>
+    </div>
+    <p class="caption" style="margin-top:16px">Illustrative gate output — the same shape <span class="mono">scigraph verify</span> produces against real corpora.</p>
+  </section>
+
+  <!-- 4 · THE SPECIMEN -->
+  <section class="section wrap" aria-labelledby="spec-h">
+    <div class="tag">The specimen — contradiction is data</div>
+    <h2 id="spec-h">Two verified findings. One must be wrong — the system names which condition decides.</h2>
+    <div class="specimen">
+      <div class="c"><div class="ch"><span>CLM-0077 &middot; 850 MG/DAY</span><span class="st">&#9632; VERIFIED</span></div><p class="d">&#8595; decreases hepatic glucose output</p><div class="s">p&lt;0.01 &middot; n=48 &middot; &#8722;22%</div></div>
+      <div class="seam" aria-hidden="true"></div>
+      <div class="c"><div class="ch"><span>CLM-0103 &middot; 500 MG/DAY</span><span class="st">&#9632; VERIFIED</span></div><p class="d">&middot; no effect on hepatic glucose output</p><div class="s">p=0.31 &middot; n=36 &middot; &#8722;3%</div></div>
+    </div>
+    <p class="caption" style="margin-top:20px">UNSAT{dir=&minus;1 &ne; dir=0 | dose} &rarr; discriminating condition: dose. scigraph names the conflict and proposes a falsifiable experiment; it never picks a winner.</p>
+  </section>
+
+  <!-- 5 · THE NUMBERS -->
+  <section class="section wrap" aria-labelledby="nums-h">
+    <div class="tag">The numbers — corpus-qualified</div>
+    <h2 id="nums-h">Measured, not marketed.</h2>
+    <div class="nums">
+      <div class="n"><div class="v">1.0000</div><div class="l">Extraction F1<br>on the 30-paper benchmark corpus</div></div>
+      <div class="n"><div class="v g">150/150</div><div class="l">Adversarial decoys rejected<br>fabricated DOI / p-value / n / span</div></div>
+      <div class="n"><div class="v">3.4&nbsp;ms</div><div class="l">Median pipeline latency<br>per paper, benchmark corpus</div></div>
+      <div class="n"><div class="v">0</div><div class="l">Claims admitted<br>without a verbatim source</div></div>
+    </div>
+    <p class="caption" style="margin-top:20px">Measured on Python 3.12 against the versioned 30-paper benchmark corpus (<span class="mono">src/evals/benchmark.py</span>), including 150 planted decoy claims. Regenerate with <span class="mono">scigraph benchmark</span> — see the <a href="https://github.com/creova-gif/scigraph#reproducible-benchmark-metrics">README</a>.</p>
+  </section>
+
+  <!-- 6 · THE HONESTY BLOCK -->
+  <section class="honesty wrap" aria-labelledby="honesty-h">
+    <div class="tag">The honesty block — a feature, not a disclaimer</div>
+    <h2 id="honesty-h"><span class="sig">Verified source</span> &ne; scientific truth.</h2>
+    <p>VERIFIED means the quotation, DOI, and statistics were confirmed verbatim against the extracted text. It does not mean the study was good, the result is true, or the science is settled. Rejected claims are kept — with reasons. Contradictions are named, never smoothed. If the gate can&rsquo;t verify it, you see that too. Benchmark numbers carry their corpus limits; experiment proposals wear <span class="mono">PROPOSED — expert review required</span>.</p>
+  </section>
+
+  <!-- 7 · CLI FOOTER -->
+  <section class="section wrap" aria-labelledby="cli-h">
+    <div class="tag">CLI — the product is the terminal</div>
+    <h2 id="cli-h">Local-first. Zero corpus egress by default. Air-gap compatible.</h2>
+    <pre class="term"><span class="d">$ scigraph verify corpus/ --store scigraph.db</span>
+
+210 candidates &rarr; gate
+<span class="ok">&#9632; admitted</span> &middot; rejected[stat_mismatch &middot; doi_unresolved &middot; span_paraphrase] &middot; contradictions isolated
+<span class="d">$ scigraph report --format html --output report.html</span>
+<span class="d">$ scigraph serve --store scigraph.db --host 127.0.0.1 --port 8765</span>
+<span class="d">$ scigraph status --store scigraph.db --json</span></pre>
+    <div class="actions">
+      <a class="btn" href="https://github.com/creova-gif/scigraph">GITHUB REPOSITORY</a>
+      <a class="btn ghost" href="docs.html#commands">FULL COMMAND SURFACE</a>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <span>SCIGRAPH &middot; scigraph[I&times;C&times;O] &middot; MIT licensed</span>
+  <span class="honesty">&#9632; VERIFIED SOURCE &ne; SCIENTIFIC TRUTH — the receipt is always attached</span>
+  <span><a href="docs.html">docs</a><a href="security.html">security</a><a href="changelog.html">changelog</a><a href="status.html">status</a><a href="contact.html">contact</a><a href="legal.html">legal</a></span>
+</footer>
+</body>
+</html>

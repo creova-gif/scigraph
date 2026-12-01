@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs — scigraph CLI &amp; developer surface</title>
+<meta name="description" content="Developer documentation index for scigraph: install, command surface, configuration, local HTTP/OpenAPI server, MCP tools, and provenance. An index into the README — not a docs mirror.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="scigraph — developer docs">
+<meta property="og:description" content="Command surface, install, server, MCP, provenance. CLI-first; the docs ship the same honesty rules as the product.">
+<meta property="og:image" content="assets/og-card.svg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-nav">
+  <a class="brand" href="index.html"><img src="assets/wordmark-extended.svg" alt="scigraph[I×C×O]" width="220" height="28"></a>
+  <nav aria-label="Site">
+    <a href="docs.html" aria-current="page">DOCS</a>
+    <a href="security.html">SECURITY</a>
+    <a href="changelog.html">CHANGELOG</a>
+    <a href="status.html">STATUS</a>
+    <a class="cta" href="#install">INSTALL</a>
+  </nav>
+</header>
+
+<main id="main" class="wrap">
+
+  <section class="section" style="border-bottom:none;padding-top:64px" aria-labelledby="docs-h">
+    <div class="tag">Developer docs — CLI-first, mono register</div>
+    <h1 id="docs-h">The command surface is the documentation.</h1>
+    <p class="lede" style="margin-top:16px">scigraph is a Python 3.12+ CLI (Pydantic v2, MIT licensed). This page is an index into the real command surface and the README sections that document it — every example below runs against the actual CLI. For exhaustive flag lists, read the source of truth: <a href="https://github.com/creova-gif/scigraph#cli-quickstart">README &rsaquo; CLI Quickstart</a> and <a href="https://github.com/creova-gif/scigraph/blob/main/src/scigraph/cli.py"><span class="mono">src/scigraph/cli.py</span></a>.</p>
+
+    <h2 id="install" style="margin-top:40px">Install</h2>
+    <pre class="term"><span class="d"># pipx (recommended — exposes the `scigraph` console script)</span>
+pipx install "git+https://github.com/creova-gif/scigraph"
+
+<span class="d"># or with uv, from a clone</span>
+uv sync --extra dev
+
+<span class="d"># or pip in a virtualenv</span>
+python3.12 -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install -e ".[dev]"</pre>
+    <p class="caption" style="margin-top:12px">Requires Python 3.12+ and Pydantic v2 (&ge;2.9). Core install is stdlib + pydantic only; optional extras: <span class="mono">[dev]</span>, <span class="mono">[mcp]</span>, <span class="mono">[llm]</span>.</p>
+
+    <h2 style="margin-top:40px">Command surface</h2>
+    <p class="lede" style="font-size:14px;margin-top:12px">Grouped by pipeline stage. The full flag reference lives in the README and <span class="mono">scigraph &lt;cmd&gt; --help</span>.</p>
+
+    <h3 style="margin-top:28px">Corpus &amp; claims</h3>
+    <div class="cmds">
+      <div class="cmd"><span class="n">scigraph ingest</span><span class="d">Load a corpus directory into a persistent store</span><span class="o">INGEST</span></div>
+      <div class="cmd"><span class="n">scigraph verify</span><span class="d">Run the verbatim gate over extracted candidates; rejections retained with reasons</span><span class="o">VERIFY</span></div>
+      <div class="cmd"><span class="n">scigraph query</span><span class="d">Query verified claims by intervention, direction, outcome</span><span class="o">QUERY</span></div>
+      <div class="cmd"><span class="n">scigraph fetch</span><span class="d">Pull papers from arXiv or Europe PMC (SSRF-guarded, https-only, 10 MiB cap)</span><span class="o">CONNECT</span></div>
+      <div class="cmd"><span class="n">scigraph pipeline</span><span class="d">Declarative ingest&rarr;extract&rarr;verify&rarr;solve orchestration</span><span class="o">ORCHESTRATE</span></div>
+    </div>
+
+    <h3 style="margin-top:32px">Graph, solver &amp; analysis</h3>
+    <div class="cmds">
+      <div class="cmd"><span class="n">scigraph consensus</span><span class="d">Directional consensus + HIGH/MODERATE/PRELIMINARY evidence tiers</span><span class="o">SCORE</span></div>
+      <div class="cmd"><span class="n">scigraph canonicalize</span><span class="d">Normalize intervention/condition/outcome aliases; verbatim spans preserved</span><span class="o">CANON</span></div>
+      <div class="cmd"><span class="n">scigraph prioritize</span><span class="d">Rank falsifiable experiment proposals by ROI tier</span><span class="o">RANK</span></div>
+      <div class="cmd"><span class="n">scigraph protocols</span><span class="d">Generate 4-phase lab protocol sheets for proposals</span><span class="o">PROTOCOL</span></div>
+      <div class="cmd"><span class="n">scigraph diff</span><span class="d">Diff two graph snapshots — claim/edge deltas</span><span class="o">DIFF</span></div>
+    </div>
+
+    <h3 style="margin-top:32px">Output &amp; receipts</h3>
+    <div class="cmds">
+      <div class="cmd"><span class="n">scigraph report</span><span class="d">Markdown / HTML / JSON / SARIF reports; <span class="mono">--open</span> renders + opens</span><span class="o">REPORT</span></div>
+      <div class="cmd"><span class="n">scigraph diagram</span><span class="d">Mermaid, Graphviz DOT, or GraphML export of claim graph + conflicts</span><span class="o">DIAGRAM</span></div>
+      <div class="cmd"><span class="n">scigraph export-refs</span><span class="d">Deterministic BibTeX or RIS bibliographies</span><span class="o">REFS</span></div>
+      <div class="cmd"><span class="n">scigraph provenance</span><span class="d">Build / verify SHA-256 or HMAC-SHA256 manifests over graphs + audit logs</span><span class="o">PROV</span></div>
+      <div class="cmd"><span class="n">scigraph alert</span><span class="d">Slack-compatible webhook notifications (SSRF-guarded)</span><span class="o">ALERT</span></div>
+    </div>
+
+    <h3 style="margin-top:32px">Operations</h3>
+    <div class="cmds">
+      <div class="cmd"><span class="n">scigraph benchmark</span><span class="d">Self-measure on the versioned 30-paper benchmark corpus</span><span class="o">EVALUATE</span></div>
+      <div class="cmd"><span class="n">scigraph status</span><span class="d">Read-only health dashboard over a workspace root or store</span><span class="o">STATUS</span></div>
+      <div class="cmd"><span class="n">scigraph doctor</span><span class="d">Environment diagnostics (<span class="mono">--json</span>)</span><span class="o">DIAG</span></div>
+      <div class="cmd"><span class="n">scigraph demo</span><span class="d">Bundled 5-paper showcase corpus into a demo workspace</span><span class="o">DEMO</span></div>
+      <div class="cmd"><span class="n">scigraph watch</span><span class="d">Poll a directory; ingest dropped files once their signature stabilizes</span><span class="o">WATCH</span></div>
+      <div class="cmd"><span class="n">scigraph config</span><span class="d">Inspect active <span class="mono">scigraph.toml</span> configuration</span><span class="o">CONFIG</span></div>
+      <div class="cmd"><span class="n">scigraph workspace</span><span class="d">init / ingest / audit / export-bundle / remove-paper / adjudicate</span><span class="o">TENANCY</span></div>
+      <div class="cmd"><span class="n">scigraph serve</span><span class="d">Local HTTP + OpenAPI 3.1.0 server (see below)</span><span class="o">SERVE</span></div>
+      <div class="cmd"><span class="n">scigraph mcp</span><span class="d">MCP tool surface over the same dispatch as REST (extra: <span class="mono">scigraph[mcp]</span>)</span><span class="o">MCP</span></div>
+    </div>
+
+    <h2 style="margin-top:48px">Local server &amp; API</h2>
+    <pre class="term"><span class="d">$ scigraph serve --store scigraph.db --host 127.0.0.1 --port 8765</span>
+
+GET /health &middot; GET /metrics &middot; GET /openapi.json
+GET /api/v1/papers &middot; /claims &middot; /contradictions &middot; /consensus
+GET /api/v1/prioritize &middot; /audit &middot; /adjudications &middot; /report
+POST /api/v1/verify &middot; POST /api/v1/adjudications</pre>
+    <p style="margin-top:16px">Bearer-token RBAC (<span class="mono">--tokens</span>), sliding-window rate limiting, 2 MiB body cap, <span class="mono">nosniff</span>/<span class="mono">no-store</span> headers. Non-loopback binds <em>require</em> token policies — unauthenticated serving is loopback-only, fail-closed. Full endpoint table: <a href="https://github.com/creova-gif/scigraph#http--openapi-server-endpoints">README &rsaquo; HTTP / OpenAPI Server Endpoints</a>.</p>
+
+    <h2 style="margin-top:48px">Configuration</h2>
+    <p>Optional <span class="mono">scigraph.toml</span> in the working directory (or <span class="mono">--path</span>), strictly validated by <span class="mono">SciGraphConfig</span>: store path, workspace root, default org, server host/port, rate limits. Example config: <a href="https://github.com/creova-gif/scigraph/blob/main/scigraph.toml.example"><span class="mono">scigraph.toml.example</span></a>.</p>
+
+    <h2 style="margin-top:48px">Where the docs actually live</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Topic</th><th>Source of truth</th></tr></thead>
+        <tbody>
+          <tr><td>CLI flags &amp; examples</td><td><a href="https://github.com/creova-gif/scigraph#cli-quickstart">README — CLI Quickstart</a></td></tr>
+          <tr><td>Domain models &amp; architecture</td><td><a href="https://github.com/creova-gif/scigraph/blob/main/PROJECT_SPEC.md">PROJECT_SPEC.md</a> · <a href="https://github.com/creova-gif/scigraph/tree/main/docs/adr">docs/adr/</a></td></tr>
+          <tr><td>Threat model &amp; security controls</td><td><a href="https://github.com/creova-gif/scigraph/blob/main/docs/THREAT_MODEL.md">docs/THREAT_MODEL.md</a> · <a href="security.html">security.html</a></td></tr>
+          <tr><td>Contributing &amp; quality gates</td><td><a href="https://github.com/creova-gif/scigraph/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> — <span class="mono">ruff check</span>, <span class="mono">mypy --strict</span>, <span class="mono">pytest</span></td></tr>
+          <tr><td>Release history</td><td><a href="https://github.com/creova-gif/scigraph/blob/main/CHANGELOG.md">CHANGELOG.md</a> · <a href="changelog.html">changelog.html</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout" style="margin-top:40px"><span class="mono">DOCS SHIP THE SAME RULES.</span> Rejections are signal, not failure. Every example on this page reflects real CLI behavior; where the docs are silent, the CLI&rsquo;s own <span class="mono">--help</span> and the README are authoritative.</div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <span>SCIGRAPH &middot; scigraph[I&times;C&times;O] &middot; MIT licensed</span>
+  <span class="honesty">&#9632; VERIFIED SOURCE &ne; SCIENTIFIC TRUTH — docs included</span>
+  <span><a href="index.html">home</a><a href="security.html">security</a><a href="changelog.html">changelog</a><a href="status.html">status</a><a href="contact.html">contact</a><a href="legal.html">legal</a></span>
+</footer>
+</body>
+</html>

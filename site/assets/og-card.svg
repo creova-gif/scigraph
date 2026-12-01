@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <!-- OG/social share card 1200×630 — C-register -->
+  <rect width="1200" height="630" fill="#0E0E0D"/>
+  <text x="72" y="92" font-family="IBM Plex Mono,monospace" font-size="15" letter-spacing="3" fill="#00E053">SCIGRAPH · EVIDENCE ENGINE</text>
+  <text x="68" y="240" font-family="Archivo Black,sans-serif" font-size="104" letter-spacing="-2" fill="#FAFAF7">EVIDENCE,</text>
+  <text x="68" y="352" font-family="Archivo Black,sans-serif" font-size="104" letter-spacing="-2" fill="#FAFAF7">WITH RECEIPTS.</text>
+  <text x="72" y="470" font-family="Space Grotesk,sans-serif" font-weight="700" font-size="34" fill="#FAFAF7">scigraph<tspan font-family="IBM Plex Mono,monospace" font-weight="400" font-size="20" fill="#8A8A82"> [I×C×O]</tspan></text>
+  <rect x="72" y="540" width="1056" height="2" fill="#3D3D39"/>
+  <text x="72" y="584" font-family="IBM Plex Mono,monospace" font-size="14" letter-spacing="2" fill="#8A8A82">■ VERIFIED SOURCE ≠ SCIENTIFIC TRUTH</text>
+  <text x="940" y="584" font-family="IBM Plex Mono,monospace" font-size="14" letter-spacing="2" fill="#8A8A82">SCIGRAPH.DEV</text>
+</svg>
