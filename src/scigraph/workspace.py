@@ -16,8 +16,21 @@ from graph.claim_graph import ClaimGraph
 from graph.store import GraphSQLiteStore, save_graph_json
 from ingest.extractor import extract_claims_from_paper
 from ingest.verifier import verify_paper_claims
+from scigraph.adjudication import (
+    AdjudicationLog,
+    AdjudicationReadModel,
+    AdjudicationRecord,
+    AdjudicationVerdict,
+    adjudication_submission_key,
+    build_read_model,
+)
+from scigraph.diff import live_contradiction_signatures
 from scigraph.io_utils import atomic_write_text, safe_warn
 from scigraph.models import Paper, PaperVerificationReport
+from scigraph.signatures import (
+    contradiction_signature_for_pair,
+    pair_condition_keys,
+)
 from scigraph.watch import (
     ConsensusFlip,
     run_watch_diff,
@@ -25,6 +38,7 @@ from scigraph.watch import (
     touched_topics_for_batch,
     touched_topics_for_paper,
 )
+from solver.symbolic import detect_contradictions
 
 if TYPE_CHECKING:
     from scigraph.provenance import ProvenanceManifest
@@ -276,9 +290,10 @@ class WorkspaceManager:
         with _workspace_lock(ws_dir):
             store = GraphSQLiteStore(ws_dir / "graph.db")
             graph = store.load_graph()
+            read_model = self._scoring_read_model(ws_dir)
 
             touched = touched_topics_for_batch(graph, verified_entries)
-            before = snapshot_topic_consensus(graph, touched)
+            before = snapshot_topic_consensus(graph, touched, dismissed=read_model)
 
             for paper, report in verified_entries:
                 if report.admitted:
@@ -303,7 +318,7 @@ class WorkspaceManager:
 
             graph.build_edges()
             store.save_graph(graph)
-            flips = run_watch_diff(graph, before, touched)
+            flips = run_watch_diff(graph, before, touched, dismissed=read_model)
             summary = IngestSummary(
                 papers_submitted=len(papers),
                 verified_claim_count=verified_count,
@@ -363,11 +378,12 @@ class WorkspaceManager:
         with _workspace_lock(ws_dir):
             store = GraphSQLiteStore(ws_dir / "graph.db")
             graph = store.load_graph()
+            read_model = self._scoring_read_model(ws_dir)
             touched = touched_topics_for_paper(graph, paper_id)
-            before = snapshot_topic_consensus(graph, touched)
+            before = snapshot_topic_consensus(graph, touched, dismissed=read_model)
             removed_claims = graph.remove_paper(paper_id)
             store.save_graph(graph)
-            flips = run_watch_diff(graph, before, touched)
+            flips = run_watch_diff(graph, before, touched, dismissed=read_model)
             self.record_event(
                 org_id=org_id,
                 workspace_id=workspace_id,
@@ -386,6 +402,212 @@ class WorkspaceManager:
             claim_count=removed_claims,
         )
         return removed_claims
+
+    def _adjudication_log(self, ws_dir: Path) -> AdjudicationLog:
+        return AdjudicationLog(ws_dir / "adjudications.jsonl")
+
+    def _scoring_read_model(self, ws_dir: Path) -> AdjudicationReadModel:
+        """Read model for consensus math on the mutation path.
+
+        Orphan flagging needs the live signature set and is only computed on
+        the listing surface (``adjudication_read_model``); for scoring it is
+        unnecessary — an orphaned signature cannot match any live edge.
+        """
+        return build_read_model(self._adjudication_log(ws_dir).load_all())
+
+    def adjudication_read_model(
+        self, org_id: str, workspace_id: str
+    ) -> AdjudicationReadModel:
+        """Full adjudication read model incl. orphan flags vs the live graph."""
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        records = self._adjudication_log(ws_dir).load_all()
+        graph = GraphSQLiteStore(ws_dir / "graph.db").load_graph()
+        return build_read_model(
+            records, live_signatures=live_contradiction_signatures(graph)
+        )
+
+    def adjudicate_contradiction(
+        self,
+        org_id: str,
+        workspace_id: str,
+        *,
+        signature: str,
+        verdict: AdjudicationVerdict,
+        actor: str,
+        splits: Sequence[tuple[str, AdjudicationVerdict]] = (),
+        note: str = "",
+        on_consensus_flips: Callable[[tuple[ConsensusFlip, ...]], None] | None = None,
+    ) -> tuple[tuple[AdjudicationRecord, ...], bool]:
+        """Record an adjudication against a live contradiction signature.
+
+        Returns ``(effective records, created)``. Idempotent: resubmitting the
+        current effective decision is a no-op (``created=False``). Unknown
+        signatures raise ``KeyError``; invalid split scopes raise
+        ``ValueError``. The write runs inside ``_workspace_lock`` and fires
+        the same consensus-diff path as ingest/removal (uniform invariant).
+        """
+        self.get_workspace(org_id, workspace_id)
+        if not actor.strip():
+            raise ValueError("actor must be a non-empty token label")
+        if verdict == AdjudicationVerdict.SPLIT:
+            if not splits:
+                raise ValueError("split verdict requires at least one condition verdict")
+            for _, child_verdict in splits:
+                if child_verdict == AdjudicationVerdict.SPLIT:
+                    raise ValueError("split children cannot themselves be split")
+        elif splits:
+            raise ValueError("splits are only valid with the split verdict")
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        log = self._adjudication_log(ws_dir)
+
+        flips: tuple[ConsensusFlip, ...] = ()
+        records_out: tuple[AdjudicationRecord, ...] = ()
+        created = False
+        paper_count = 0
+        claim_count = 0
+        with _workspace_lock(ws_dir):
+            store = GraphSQLiteStore(ws_dir / "graph.db")
+            graph = store.load_graph()
+            paper_count = len(graph.papers)
+            claim_count = len(graph.claims)
+
+            pairs = detect_contradictions(graph)
+            matching = [
+                pair
+                for pair in pairs
+                if contradiction_signature_for_pair(graph, pair) == signature
+            ]
+            if not matching:
+                raise KeyError(f"Unknown contradiction signature: {signature}")
+
+            allowed_conditions = {
+                key
+                for pair in matching
+                for key in pair_condition_keys(graph, pair)
+                if key
+            }
+            canonical_splits: list[tuple[str, AdjudicationVerdict]] = []
+            seen_conditions: set[str] = set()
+            for raw_condition, child_verdict in splits:
+                condition_key = graph.canonical_topic_key(raw_condition, "condition")
+                if not condition_key:
+                    raise ValueError(
+                        f"Split condition {raw_condition!r} canonicalizes to empty"
+                    )
+                if condition_key not in allowed_conditions:
+                    raise ValueError(
+                        f"Split condition {raw_condition!r} does not match a "
+                        "condition of the contradiction"
+                    )
+                if condition_key in seen_conditions:
+                    raise ValueError(f"Duplicate split condition {raw_condition!r}")
+                seen_conditions.add(condition_key)
+                canonical_splits.append((condition_key, child_verdict))
+
+            touched: set[tuple[str, str]] = set()
+            for pair in matching:
+                for claim in (pair.claim_a, pair.claim_b):
+                    ct = claim.claim_tuple
+                    key = (
+                        graph.canonical_topic_key(ct.intervention, "intervention"),
+                        graph.canonical_topic_key(ct.outcome, "outcome"),
+                    )
+                    if all(key):
+                        touched.add(key)
+
+            before_model = build_read_model(log.load_all())
+            before = snapshot_topic_consensus(graph, touched, dismissed=before_model)
+
+            existing_records = tuple(
+                sorted(
+                    (
+                        view.record
+                        for view in before_model.views
+                        if view.effective and view.record.signature == signature
+                    ),
+                    key=lambda r: (r.condition is not None, r.condition or ""),
+                )
+            )
+
+            timestamp = datetime.now(UTC).isoformat()
+            if verdict == AdjudicationVerdict.SPLIT:
+                parent = AdjudicationRecord(
+                    record_id=f"adj-{uuid.uuid4().hex[:12]}",
+                    org_id=org_id,
+                    workspace_id=workspace_id,
+                    signature=signature,
+                    verdict=verdict,
+                    note=note,
+                    actor=actor,
+                    created_at_utc=timestamp,
+                )
+                candidates: list[AdjudicationRecord] = [parent]
+                for condition_key, child_verdict in sorted(canonical_splits):
+                    candidates.append(
+                        AdjudicationRecord(
+                            record_id=f"adj-{uuid.uuid4().hex[:12]}",
+                            org_id=org_id,
+                            workspace_id=workspace_id,
+                            signature=signature,
+                            verdict=child_verdict,
+                            condition=condition_key,
+                            parent_record_id=parent.record_id,
+                            note=note,
+                            actor=actor,
+                            created_at_utc=timestamp,
+                        )
+                    )
+            else:
+                candidates = [
+                    AdjudicationRecord(
+                        record_id=f"adj-{uuid.uuid4().hex[:12]}",
+                        org_id=org_id,
+                        workspace_id=workspace_id,
+                        signature=signature,
+                        verdict=verdict,
+                        note=note,
+                        actor=actor,
+                        created_at_utc=timestamp,
+                    )
+                ]
+
+            candidate_tuple = tuple(candidates)
+            if adjudication_submission_key(
+                candidate_tuple
+            ) == adjudication_submission_key(existing_records):
+                records_out = existing_records
+            else:
+                for record in candidate_tuple:
+                    log.append(record)
+                created = True
+                records_out = candidate_tuple
+                detail = f"Adjudicated contradiction signature '{signature}': {verdict.value}"
+                if verdict == AdjudicationVerdict.SPLIT:
+                    detail += f" ({len(canonical_splits)} condition verdict(s))"
+                if note:
+                    detail += f" — {note}"
+                self.record_event(
+                    org_id=org_id,
+                    workspace_id=workspace_id,
+                    action="adjudicate",
+                    paper_count=paper_count,
+                    claim_count=claim_count,
+                    status="ok",
+                    detail=detail,
+                    actor=actor,
+                )
+                after_model = build_read_model(log.load_all())
+                flips = run_watch_diff(graph, before, touched, dismissed=after_model)
+        self._dispatch_consensus_flips(
+            org_id,
+            workspace_id,
+            flips,
+            on_consensus_flips,
+            paper_count=paper_count,
+            claim_count=claim_count,
+        )
+        return records_out, created
 
     def _dispatch_consensus_flips(
         self,
@@ -430,6 +652,8 @@ class WorkspaceManager:
         claim_count: int,
         status: AuditStatus,
         detail: str,
+        *,
+        actor: str | None = None,
     ) -> AuditEvent:
         """Append a validated AuditEvent to the workspace's audit.jsonl file."""
         ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
@@ -446,6 +670,7 @@ class WorkspaceManager:
             claim_count=claim_count,
             status=status,
             detail=detail,
+            actor=actor,
         )
         audit_path = ws_dir / "audit.jsonl"
         with audit_path.open("a", encoding="utf-8") as handle:

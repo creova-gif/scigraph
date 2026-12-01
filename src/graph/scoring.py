@@ -5,7 +5,14 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from graph.claim_graph import ClaimGraph
-from scigraph.models import EdgeRelation, EffectDirection, ScientificClaim
+from scigraph.adjudication import AdjudicationReadModel
+from scigraph.models import (
+    EdgeRelation,
+    EffectDirection,
+    EvidenceEdge,
+    ScientificClaim,
+)
+from scigraph.signatures import contradiction_signature_for_edge_claims
 
 EvidenceTier = Literal["HIGH", "MODERATE", "PRELIMINARY"]
 
@@ -49,9 +56,42 @@ def _tier_for_strength(strength: float) -> EvidenceTier:
     return "PRELIMINARY"
 
 
-def score_claim_evidence(graph: ClaimGraph) -> dict[str, ClaimEvidenceScore]:
-    """Deterministically score each claim in a ClaimGraph by statistical & graph evidence."""
+def _edge_contradiction_dismissed(
+    graph: ClaimGraph,
+    claims_by_id: dict[str, ScientificClaim],
+    edge: EvidenceEdge,
+    dismissed: AdjudicationReadModel,
+) -> bool:
+    """Whether a CONTRADICTS edge's contradiction is adjudication-dismissed.
+
+    Maps the edge back to its semantic signature (never positional IDs) and
+    checks the adjudication read model — parent ``dismiss`` verdicts exclude
+    the edge outright; split children exclude only their own condition.
+    """
+    claim_a = claims_by_id.get(edge.source_claim_id)
+    claim_b = claims_by_id.get(edge.target_claim_id)
+    if claim_a is None or claim_b is None:
+        return False
+    signature = contradiction_signature_for_edge_claims(graph, claim_a, claim_b)
+    condition_key = graph.canonical_topic_key(
+        claim_a.claim_tuple.condition, "condition"
+    )
+    return dismissed.dismisses_edge(signature, condition_key)
+
+
+def score_claim_evidence(
+    graph: ClaimGraph,
+    *,
+    dismissed: AdjudicationReadModel | None = None,
+) -> dict[str, ClaimEvidenceScore]:
+    """Deterministically score each claim in a ClaimGraph by statistical & graph evidence.
+
+    ``dismissed`` is the adjudication read model: contradictions with a
+    current ``dismiss`` verdict no longer count toward the
+    ``contradiction_count`` penalty (EXP-D read model).
+    """
     scores: dict[str, ClaimEvidenceScore] = {}
+    claims_by_id = {claim.claim_id: claim for claim in graph.claims}
 
     for claim in sorted(graph.claims, key=lambda c: c.claim_id):
         stats = claim.statistics
@@ -79,7 +119,15 @@ def score_claim_evidence(graph: ClaimGraph) -> dict[str, ClaimEvidenceScore]:
             if edge.relation in (EdgeRelation.SUPPORTS, EdgeRelation.REPLICATES)
         )
         contradiction_count = sum(
-            1 for edge in edges if edge.relation == EdgeRelation.CONTRADICTS
+            1
+            for edge in edges
+            if edge.relation == EdgeRelation.CONTRADICTS
+            and not (
+                dismissed is not None
+                and _edge_contradiction_dismissed(
+                    graph, claims_by_id, edge, dismissed
+                )
+            )
         )
 
         weight += min(0.25, replication_count * 0.10)
@@ -103,9 +151,17 @@ def score_claim_evidence(graph: ClaimGraph) -> dict[str, ClaimEvidenceScore]:
     return scores
 
 
-def compute_topic_consensus(graph: ClaimGraph) -> tuple[TopicConsensus, ...]:
-    """Compute directional consensus per normalized (intervention, outcome) topic."""
-    claim_scores = score_claim_evidence(graph)
+def compute_topic_consensus(
+    graph: ClaimGraph,
+    *,
+    dismissed: AdjudicationReadModel | None = None,
+) -> tuple[TopicConsensus, ...]:
+    """Compute directional consensus per normalized (intervention, outcome) topic.
+
+    ``dismissed`` flows through to ``score_claim_evidence`` so adjudicated
+    contradictions stop penalizing claim evidence weights.
+    """
+    claim_scores = score_claim_evidence(graph, dismissed=dismissed)
     groups: dict[tuple[str, str], list[ScientificClaim]] = {}
 
     for claim in graph.claims:

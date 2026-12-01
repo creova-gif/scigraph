@@ -23,6 +23,7 @@ from ingest.extractor import (
     render_blocks_to_pdf_bytes,
 )
 from ingest.verifier import verify_paper_claims
+from scigraph.adjudication import AdjudicationVerdict
 from scigraph.alerts import build_alert_payload, dispatch_webhook_alert
 from scigraph.config import load_scigraph_config
 from scigraph.diagrams import export_graphml, export_graphviz_dot, export_mermaid_flowchart
@@ -677,6 +678,89 @@ def _cmd_workspace(args: argparse.Namespace) -> int:
                     f"(papers={len(manifest.paper_hashes)} claims={len(manifest.claim_hashes)} "
                     f"graph_sha256={manifest.graph_sha256})\n"
                 )
+            return 0
+
+        if action == "adjudicate":
+            raw_splits = getattr(args, "splits", None) or []
+            splits: list[tuple[str, AdjudicationVerdict]] = []
+            for raw in raw_splits:
+                condition, sep, verdict_raw = str(raw).rpartition(":")
+                if not sep or not condition.strip():
+                    sys.stderr.write(
+                        f"Invalid --split value {raw!r}; expected CONDITION:VERDICT\n"
+                    )
+                    return 2
+                try:
+                    child_verdict = AdjudicationVerdict(verdict_raw.strip())
+                except ValueError:
+                    sys.stderr.write(
+                        f"Invalid --split verdict {verdict_raw!r}; "
+                        "expected uphold or dismiss\n"
+                    )
+                    return 2
+                splits.append((condition.strip(), child_verdict))
+            verdict = AdjudicationVerdict(str(args.verdict))
+            records, created = manager.adjudicate_contradiction(
+                org_id=org_id,
+                workspace_id=workspace_id,
+                signature=str(args.signature),
+                verdict=verdict,
+                actor=str(args.actor),
+                splits=tuple(splits),
+                note=str(args.note),
+            )
+            if as_json:
+                adj_payload = {
+                    "org_id": org_id,
+                    "workspace_id": workspace_id,
+                    "created": created,
+                    "adjudications": [
+                        record.model_dump(mode="json") for record in records
+                    ],
+                }
+                sys.stdout.write(
+                    json.dumps(adj_payload, sort_keys=True, indent=2) + "\n"
+                )
+            else:
+                state = "recorded" if created else "unchanged (idempotent)"
+                sys.stdout.write(
+                    f"Adjudication {state} for {org_id}/{workspace_id}: "
+                    f"verdict={verdict.value} signature={args.signature}\n"
+                )
+                for record in records:
+                    scope = (
+                        f" condition={record.condition}" if record.condition else ""
+                    )
+                    sys.stdout.write(
+                        f"  {record.record_id}: {record.verdict.value}{scope} "
+                        f"actor={record.actor}\n"
+                    )
+            return 0
+
+        if action == "adjudications":
+            read_model = manager.adjudication_read_model(org_id, workspace_id)
+            if as_json:
+                payload = [
+                    view.model_dump(mode="json") for view in read_model.views
+                ]
+                sys.stdout.write(json.dumps(payload, sort_keys=True, indent=2) + "\n")
+            elif not read_model.views:
+                sys.stdout.write(f"No adjudication records for {org_id}/{workspace_id}.\n")
+            else:
+                for view in read_model.views:
+                    record = view.record
+                    flags = []
+                    if view.current:
+                        flags.append("current")
+                    if view.superseded:
+                        flags.append("superseded")
+                    if view.orphaned:
+                        flags.append("orphaned")
+                    sys.stdout.write(
+                        f"{record.created_at_utc} [{record.verdict.value}] "
+                        f"signature={record.signature} actor={record.actor} "
+                        f"({'/'.join(flags)})\n"
+                    )
             return 0
 
         if action == "remove-paper":

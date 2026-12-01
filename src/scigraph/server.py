@@ -23,14 +23,29 @@ from graph.scoring import compute_topic_consensus, score_claim_evidence
 from graph.store import GraphSQLiteStore, load_graph_json
 from ingest.extractor import extract_claims_from_paper
 from ingest.verifier import verify_paper_claims
+from scigraph.adjudication import (
+    AdjudicationReadModel,
+    AdjudicationRequest,
+    pair_adjudication_status,
+    visible_contradiction_pairs,
+)
 from scigraph.explorer import render_claim_graph_html
 from scigraph.exporters import (
     export_json_bundle,
     export_sarif_v210,
     render_markdown_report,
 )
-from scigraph.models import EffectDirection, Paper, rederive_untrusted_doi_provenance
+from scigraph.models import (
+    ContradictionPair,
+    EffectDirection,
+    Paper,
+    rederive_untrusted_doi_provenance,
+)
 from scigraph.security import ApiRole, AuthGate, SlidingWindowRateLimiter, TokenPolicy
+from scigraph.signatures import (
+    contradiction_signature_for_pair,
+    pair_condition_keys,
+)
 from scigraph.workspace import WorkspaceAction, WorkspaceManager
 from solver.prioritizer import prioritize_experiments
 from solver.symbolic import detect_contradictions, propose_falsifiable_experiments
@@ -222,6 +237,57 @@ def _build_openapi_spec() -> dict[str, Any]:
                         "400": {"description": "Unsupported report format"},
                     },
                 }
+            },
+            "/api/v1/adjudications": {
+                "get": {
+                    "summary": "List adjudication records with lifecycle status",
+                    "responses": {
+                        "200": {"description": "Adjudication records and read-model views"},
+                        "400": {"description": "Unbound workspace"},
+                    },
+                },
+                "post": {
+                    "summary": "Create an adjudication for a contradiction signature",
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["signature", "verdict"],
+                                    "properties": {
+                                        "signature": {"type": "string"},
+                                        "verdict": {
+                                            "type": "string",
+                                            "enum": ["uphold", "dismiss", "split"],
+                                        },
+                                        "splits": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "required": ["condition", "verdict"],
+                                                "properties": {
+                                                    "condition": {"type": "string"},
+                                                    "verdict": {
+                                                        "type": "string",
+                                                        "enum": ["uphold", "dismiss"],
+                                                    },
+                                                },
+                                            },
+                                        },
+                                        "note": {"type": "string"},
+                                    },
+                                }
+                            }
+                        },
+                    },
+                    "responses": {
+                        "200": {"description": "Adjudication record(s) written"},
+                        "400": {"description": "Invalid request or unbound workspace"},
+                        "403": {"description": "Requires adjudicator role"},
+                        "404": {"description": "Unknown contradiction signature"},
+                    },
+                },
             },
             "/api/v1/audit": {
                 "get": {
@@ -427,7 +493,14 @@ class SciGraphApp:
                 (path == "/api/v1/verify" and method == "POST")
                 or (path.startswith("/api/v1/papers/") and method == "DELETE")
             )
-            required_role: ApiRole = "ingestor" if requires_ingestor else "reader"
+            requires_adjudicator = (
+                path == "/api/v1/adjudications" and method == "POST"
+            )
+            required_role: ApiRole = (
+                "adjudicator"
+                if requires_adjudicator
+                else ("ingestor" if requires_ingestor else "reader")
+            )
             decision = self.auth_gate.authorize(incoming_header, required_role)
             if not decision.allowed:
                 return _error_response(decision.status_code, decision.reason)
@@ -519,6 +592,18 @@ class SciGraphApp:
             return self._require_get(method, lambda: self._handle_prioritize())
         if path == "/api/v1/report":
             return self._require_get(method, lambda: self._handle_report(params))
+        if path == "/api/v1/adjudications":
+            if method == "GET":
+                return self._require_get(
+                    method, lambda: self._handle_adjudications_list()
+                )
+            if method == "POST":
+                return self._handle_adjudications_create(body, incoming_header)
+            return _error_response(
+                HTTPStatus.METHOD_NOT_ALLOWED,
+                f"Method {method} not allowed",
+                allow="GET, POST",
+            )
         if path == "/api/v1/audit":
             return self._require_get(method, lambda: self._handle_audit(params))
         if path == "/api/v1/verify":
@@ -553,11 +638,38 @@ class SciGraphApp:
             )
         return handler()
 
+    def _adjudication_read_model(self) -> AdjudicationReadModel | None:
+        """Workspace adjudication read model, or None when unbound."""
+        if (
+            self.workspace_manager is None
+            or self.org_id is None
+            or self.workspace_id is None
+        ):
+            return None
+        return self.workspace_manager.adjudication_read_model(
+            self.org_id, self.workspace_id
+        )
+
+    def _detect_visible_contradictions(
+        self,
+    ) -> tuple[tuple[ContradictionPair, ...], AdjudicationReadModel | None]:
+        """Detected contradictions minus adjudication-dismissed pairs."""
+        contradictions = detect_contradictions(self.graph)
+        read_model = self._adjudication_read_model()
+        if read_model is None:
+            return contradictions, None
+        return (
+            visible_contradiction_pairs(self.graph, contradictions, read_model),
+            read_model,
+        )
+
     def _handle_explorer(self) -> ServerResponse:
         with self._lock:
-            contradictions = detect_contradictions(self.graph)
+            contradictions, read_model = self._detect_visible_contradictions()
             experiments = propose_falsifiable_experiments(contradictions)
-            rendered = render_claim_graph_html(self.graph, contradictions, experiments)
+            rendered = render_claim_graph_html(
+                self.graph, contradictions, experiments, adjudications=read_model
+            )
         return ServerResponse(
             status=HTTPStatus.OK,
             content_type="text/html; charset=utf-8",
@@ -643,20 +755,30 @@ class SciGraphApp:
 
     def _handle_contradictions(self) -> ServerResponse:
         with self._lock:
-            contradictions = detect_contradictions(self.graph)
+            contradictions, read_model = self._detect_visible_contradictions()
         experiments = propose_falsifiable_experiments(contradictions)
+        payloads: list[dict[str, object]] = []
+        for pair in contradictions:
+            payload = pair.model_dump(mode="json")
+            if read_model is not None:
+                signature = contradiction_signature_for_pair(self.graph, pair)
+                payload["adjudication_status"] = pair_adjudication_status(
+                    read_model, signature, pair_condition_keys(self.graph, pair)
+                )
+            payloads.append(payload)
         return _json_response(
             HTTPStatus.OK,
             {
-                "contradictions": [pair.model_dump(mode="json") for pair in contradictions],
+                "contradictions": payloads,
                 "experiments": [exp.model_dump(mode="json") for exp in experiments],
             },
         )
 
     def _handle_consensus(self) -> ServerResponse:
         with self._lock:
-            consensus = compute_topic_consensus(self.graph)
-            claim_scores = score_claim_evidence(self.graph)
+            read_model = self._adjudication_read_model()
+            consensus = compute_topic_consensus(self.graph, dismissed=read_model)
+            claim_scores = score_claim_evidence(self.graph, dismissed=read_model)
         return _json_response(
             HTTPStatus.OK,
             {
@@ -670,7 +792,7 @@ class SciGraphApp:
 
     def _handle_prioritize(self) -> ServerResponse:
         with self._lock:
-            contradictions = detect_contradictions(self.graph)
+            contradictions, _ = self._detect_visible_contradictions()
             experiments = propose_falsifiable_experiments(contradictions)
             prioritized = prioritize_experiments(self.graph, contradictions, experiments)
         return _json_response(
@@ -683,7 +805,7 @@ class SciGraphApp:
     def _handle_report(self, params: dict[str, list[str]]) -> ServerResponse:
         fmt = (_first_param(params, "format") or "json").lower()
         with self._lock:
-            contradictions = detect_contradictions(self.graph)
+            contradictions, read_model = self._detect_visible_contradictions()
             experiments = propose_falsifiable_experiments(contradictions)
             renderers: dict[str, tuple[str, Callable[[], str]]] = {
                 "json": (
@@ -696,7 +818,12 @@ class SciGraphApp:
                 ),
                 "html": (
                     "text/html; charset=utf-8",
-                    lambda: render_claim_graph_html(self.graph, contradictions, experiments),
+                    lambda: render_claim_graph_html(
+                        self.graph,
+                        contradictions,
+                        experiments,
+                        adjudications=read_model,
+                    ),
                 ),
                 "sarif": (
                     "application/sarif+json",
@@ -725,6 +852,109 @@ class SciGraphApp:
         if normalized in {"false", "0", "no"}:
             return False
         return None
+
+    def _handle_adjudications_list(self) -> ServerResponse:
+        if (
+            self.workspace_manager is None
+            or self.org_id is None
+            or self.workspace_id is None
+        ):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                "Cannot list adjudications without a configured workspace",
+            )
+        try:
+            read_model = self.workspace_manager.adjudication_read_model(
+                self.org_id, self.workspace_id
+            )
+        except FileNotFoundError as exc:
+            return _error_response(HTTPStatus.NOT_FOUND, str(exc))
+        except ValueError as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
+        except (OSError, sqlite3.Error) as exc:
+            return _error_response(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                f"Workspace adjudication read error: {exc}",
+            )
+        return _json_response(
+            HTTPStatus.OK,
+            {
+                "adjudications": [
+                    view.model_dump(mode="json") for view in read_model.views
+                ]
+            },
+        )
+
+    def _handle_adjudications_create(
+        self, body: bytes, incoming_header: str | None
+    ) -> ServerResponse:
+        if (
+            self.workspace_manager is None
+            or self.org_id is None
+            or self.workspace_id is None
+        ):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                "Cannot adjudicate without a configured workspace",
+            )
+        if len(body) > MAX_REQUEST_BYTES:
+            return _error_response(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                f"Request body exceeds {MAX_REQUEST_BYTES} bytes",
+            )
+        try:
+            decoded = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, f"Invalid JSON payload: {exc}")
+        try:
+            request = AdjudicationRequest.model_validate(decoded, strict=False)
+        except ValidationError as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, f"Adjudication error: {exc}")
+
+        # The pre-body guard already enforced the adjudicator role; re-check
+        # here to recover the token label for audit attribution.
+        actor = "local"
+        if self.auth_gate is not None and self.auth_gate.enabled:
+            decision = self.auth_gate.authorize(incoming_header, "adjudicator")
+            if not decision.allowed:
+                return _error_response(decision.status_code, decision.reason)
+            if decision.label:
+                actor = decision.label
+
+        with self._lock:
+            try:
+                records, created = self.workspace_manager.adjudicate_contradiction(
+                    self.org_id,
+                    self.workspace_id,
+                    signature=request.signature,
+                    verdict=request.verdict,
+                    actor=actor,
+                    splits=tuple(
+                        (split.condition, split.verdict) for split in request.splits
+                    ),
+                    note=request.note,
+                )
+            except KeyError as exc:
+                return _error_response(HTTPStatus.NOT_FOUND, str(exc))
+            except ValueError as exc:
+                return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
+            except FileNotFoundError as exc:
+                return _error_response(HTTPStatus.NOT_FOUND, str(exc))
+            except (OSError, sqlite3.Error) as exc:
+                return _error_response(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    f"Workspace persistence error: {exc}",
+                )
+
+        return _json_response(
+            HTTPStatus.OK,
+            {
+                "created": created,
+                "adjudications": [
+                    record.model_dump(mode="json") for record in records
+                ],
+            },
+        )
 
     def _handle_audit(self, params: dict[str, list[str]]) -> ServerResponse:
         if (

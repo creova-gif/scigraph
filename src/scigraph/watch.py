@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from graph.claim_graph import ClaimGraph
 from graph.scoring import TopicConsensus, compute_topic_consensus
+from scigraph.adjudication import AdjudicationReadModel
 from scigraph.models import (
     ClaimTuple,
     EffectDirection,
@@ -95,19 +96,23 @@ def touched_topics_for_paper(graph: ClaimGraph, paper_id: str) -> set[TopicKey]:
 
 
 def snapshot_topic_consensus(
-    graph: ClaimGraph, touched: set[TopicKey]
+    graph: ClaimGraph,
+    touched: set[TopicKey],
+    *,
+    dismissed: AdjudicationReadModel | None = None,
 ) -> dict[TopicKey, TopicConsensus]:
     """Pre-mutation consensus rows for the touched topics only.
 
     ``compute_topic_consensus`` still walks the full graph (priced at boutique
     scale until the incremental path lands) — scoping applies to the retained
-    rows, not the compute.
+    rows, not the compute. ``dismissed`` carries the adjudication read model
+    so dismissed contradictions stop penalizing evidence weights.
     """
     if not touched:
         return {}
     return {
         (topic.intervention, topic.outcome): topic
-        for topic in compute_topic_consensus(graph)
+        for topic in compute_topic_consensus(graph, dismissed=dismissed)
         if (topic.intervention, topic.outcome) in touched
     }
 
@@ -116,6 +121,8 @@ def run_watch_diff(
     graph_after: ClaimGraph,
     before: dict[TopicKey, TopicConsensus],
     touched: set[TopicKey],
+    *,
+    dismissed: AdjudicationReadModel | None = None,
 ) -> tuple[ConsensusFlip, ...]:
     """Diff post-mutation consensus against the pre-mutation snapshot, scoped to
     ``touched``. Called while the workspace lock is held; results are dispatched
@@ -124,7 +131,7 @@ def run_watch_diff(
         return ()
     after = {
         (topic.intervention, topic.outcome): topic
-        for topic in compute_topic_consensus(graph_after)
+        for topic in compute_topic_consensus(graph_after, dismissed=dismissed)
     }
 
     flips: list[ConsensusFlip] = []

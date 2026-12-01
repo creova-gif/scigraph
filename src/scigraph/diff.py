@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 
 from graph.claim_graph import ClaimGraph
 from scigraph.models import ContradictionPair, Paper
+from scigraph.signatures import contradiction_signature_for_pair
 from solver.symbolic import detect_contradictions
 
 _LATEX_SPECIAL_CHARS: tuple[tuple[str, str], ...] = (
@@ -51,12 +52,26 @@ class GraphDiff(BaseModel):
     resolved_contradictions: tuple[str, ...]
 
 
-def _contradiction_signature(pair: ContradictionPair) -> str:
-    """Return a canonical string key for a contradiction pair."""
-    id_a = pair.claim_a.claim_id
-    id_b = pair.claim_b.claim_id
-    low, high = (id_a, id_b) if id_a <= id_b else (id_b, id_a)
-    return f"{low}|{high}|{pair.kind.value}"
+def _contradiction_signature(graph: ClaimGraph, pair: ContradictionPair) -> str:
+    """Return the canonical content signature for a contradiction pair.
+
+    Keyed on normalized semantic content (intervention|condition|outcome|
+    directions|kind), never on positional claim IDs, so signatures are stable
+    across re-extraction and claim-ID re-keying (ADR-009, EXP-D).
+    """
+    return contradiction_signature_for_pair(graph, pair)
+
+
+def live_contradiction_signatures(graph: ClaimGraph) -> frozenset[str]:
+    """Signatures of every contradiction currently detectable in ``graph``.
+
+    Used by the adjudication read model to flag records whose signature no
+    longer appears in the graph as ``orphaned``.
+    """
+    return frozenset(
+        _contradiction_signature(graph, pair)
+        for pair in detect_contradictions(graph)
+    )
 
 
 def diff_claim_graphs(baseline: ClaimGraph, current: ClaimGraph) -> GraphDiff:
@@ -68,10 +83,12 @@ def diff_claim_graphs(baseline: ClaimGraph, current: ClaimGraph) -> GraphDiff:
     current_claims = {claim.claim_id for claim in current.claims}
 
     baseline_contradictions = {
-        _contradiction_signature(pair) for pair in detect_contradictions(baseline)
+        _contradiction_signature(baseline, pair)
+        for pair in detect_contradictions(baseline)
     }
     current_contradictions = {
-        _contradiction_signature(pair) for pair in detect_contradictions(current)
+        _contradiction_signature(current, pair)
+        for pair in detect_contradictions(current)
     }
 
     return GraphDiff(

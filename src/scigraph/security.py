@@ -14,12 +14,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
-ApiRole = Literal["reader", "ingestor", "admin"]
+ApiRole = Literal["reader", "ingestor", "adjudicator", "admin"]
 
 _ROLE_RANK: dict[ApiRole, int] = {
     "reader": 1,
     "ingestor": 2,
-    "admin": 3,
+    "adjudicator": 3,
+    "admin": 4,
 }
 
 _SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
@@ -58,6 +59,7 @@ class AuthDecision(BaseModel):
     reason: str
     org_id: str | None = None
     role: ApiRole | None = None
+    label: str | None = None
 
 
 class AuthGate:
@@ -126,6 +128,7 @@ class AuthGate:
                 ),
                 org_id=matched_policy.org_id,
                 role=matched_policy.role,
+                label=matched_policy.label,
             )
 
         return AuthDecision(
@@ -134,6 +137,7 @@ class AuthGate:
             reason="authorized",
             org_id=matched_policy.org_id,
             role=matched_policy.role,
+            label=matched_policy.label,
         )
 
 

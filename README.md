@@ -142,6 +142,8 @@ scigraph workspace ingest --root .workspaces --org acme --workspace cardio --inp
 scigraph workspace audit --root .workspaces --org acme --workspace cardio
 scigraph workspace export-bundle --root .workspaces --org acme --workspace cardio --output bundle/
 scigraph workspace remove-paper --root .workspaces --org acme --workspace cardio --paper-id paper-001 --json
+scigraph workspace adjudicate --root .workspaces --org acme --workspace cardio --signature "drugx|fatigue|reaction time|decreases+increases|direct_direction_conflict" --verdict dismiss --actor reviewer-1
+scigraph workspace adjudications --root .workspaces --org acme --workspace cardio
 
 # Literature connectors, provenance, batch pipeline & webhook alerts
 scigraph fetch --source arxiv --query "metformin longevity" --output arxiv.json
@@ -167,6 +169,8 @@ scigraph serve --store scigraph.db --host 127.0.0.1 --port 8765
 | `GET /api/v1/consensus` | Compute topic-level directional consensus and claim scores |
 | `GET /api/v1/prioritize` | Rank falsifiable experiment proposals by ROI |
 | `GET /api/v1/audit` | Read workspace audit events |
+| `GET /api/v1/adjudications` | List contradiction adjudication records (reader+) |
+| `POST /api/v1/adjudications` | Create an adjudication (`uphold`/`dismiss`/`split`; adjudicator+ role) |
 | `GET /api/v1/report` | Generate structured contradiction & experiment report |
 | `POST /api/v1/verify` | Verify submitted papers/claims (`?persist=true` with workspace binding) |
 | `DELETE /api/v1/papers/{paper_id}` | Remove a paper and its claims from the bound workspace |

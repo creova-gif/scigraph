@@ -338,6 +338,57 @@ def build_parser() -> argparse.ArgumentParser:
         help="Emit removal summary as JSON.",
     )
 
+    ws_adjudicate = ws_sub.add_parser(
+        "adjudicate",
+        help="Adjudicate a detected contradiction in a tenant workspace.",
+    )
+    ws_adjudicate.add_argument("--root", type=str, required=True, help="Workspace root directory.")
+    ws_adjudicate.add_argument("--org", type=str, required=True, help="Organization ID slug.")
+    ws_adjudicate.add_argument("--workspace", type=str, required=True, help="Workspace ID slug.")
+    ws_adjudicate.add_argument(
+        "--signature",
+        type=str,
+        required=True,
+        help="Contradiction signature (see 'workspace adjudications' or the API).",
+    )
+    ws_adjudicate.add_argument(
+        "--verdict",
+        choices=("uphold", "dismiss", "split"),
+        required=True,
+        help="Adjudication verdict.",
+    )
+    ws_adjudicate.add_argument(
+        "--split",
+        action="append",
+        default=[],
+        metavar="CONDITION:VERDICT",
+        help="Per-condition verdict for split adjudications (repeatable; "
+        "VERDICT is uphold or dismiss).",
+    )
+    ws_adjudicate.add_argument(
+        "--actor",
+        type=str,
+        default="cli",
+        help="Actor label recorded on the audit event (default: cli).",
+    )
+    ws_adjudicate.add_argument("--note", type=str, default="", help="Optional adjudication note.")
+    ws_adjudicate.add_argument(
+        "--json", action="store_true", help="Emit adjudication records as JSON."
+    )
+
+    ws_adjudications = ws_sub.add_parser(
+        "adjudications",
+        help="List adjudication records for a tenant workspace.",
+    )
+    ws_adjudications.add_argument(
+        "--root", type=str, required=True, help="Workspace root directory."
+    )
+    ws_adjudications.add_argument("--org", type=str, required=True, help="Organization ID slug.")
+    ws_adjudications.add_argument("--workspace", type=str, required=True, help="Workspace ID slug.")
+    ws_adjudications.add_argument(
+        "--json", action="store_true", help="Emit adjudication views as JSON."
+    )
+
     fetch_p = sub.add_parser("fetch", help="Fetch papers from external scientific APIs.")
     fetch_p.add_argument(
         "--source",

@@ -2,6 +2,10 @@ import html
 from collections.abc import Sequence
 
 from graph.claim_graph import ClaimGraph
+from scigraph.adjudication import (
+    AdjudicationReadModel,
+    pair_adjudication_status,
+)
 from scigraph.models import (
     BenchmarkMetrics,
     ContradictionKind,
@@ -9,6 +13,10 @@ from scigraph.models import (
     EdgeRelation,
     FalsifiableExperiment,
     ScientificClaim,
+)
+from scigraph.signatures import (
+    contradiction_signature_for_pair,
+    pair_condition_keys,
 )
 
 _CSP_POLICY = (
@@ -88,6 +96,15 @@ _STYLESHEET = """
   .badge-direct_direction_conflict { border-color: var(--danger); color: #fca5a5; }
   .badge-null_vs_significant_conflict { border-color: var(--warn); color: #fcd34d; }
   .badge-condition_dependent_divergence { border-color: var(--accent); color: #bae6fd; }
+  /* Adjudication status badges always carry an icon + text label — never
+     color-only (EXP-D a11y requirement). */
+  .badge-adj-upheld { border-color: #059669; color: #a7f3d0; }
+  .badge-adj-dismissed { border-color: var(--danger); color: #fca5a5; }
+  .badge-adj-split { border-color: var(--warn); color: #fcd34d; }
+  .badge-adj-current { border-color: var(--accent); color: #bae6fd; }
+  .badge-adj-orphaned { border-color: var(--warn); color: #fcd34d; }
+  .badge-adj-superseded { color: var(--muted); }
+  tr.adj-orphaned-row td { color: var(--muted); }
   .factor { font-size: 0.92rem; color: #e2e8f0; margin-bottom: 8px; }
   .unsat-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .unsat-chip {
@@ -139,7 +156,7 @@ _STYLESHEET = """
 """
 
 _SCRIPT = """
-const filterState = { contra: 'ALL', edge: 'ALL', query: '' };
+const filterState = { contra: 'ALL', edge: 'ALL', adj: 'ALL', query: '' };
 
 function applyFilters() {
   const q = filterState.query;
@@ -147,8 +164,9 @@ function applyFilters() {
   let contraVisible = 0;
   contraEls.forEach((el) => {
     const kindMatch = filterState.contra === 'ALL' || el.dataset.kind === filterState.contra;
+    const adjMatch = filterState.adj === 'ALL' || el.dataset.adj === filterState.adj;
     const textMatch = q === '' || (el.textContent || '').toLowerCase().includes(q);
-    const match = kindMatch && textMatch;
+    const match = kindMatch && adjMatch && textMatch;
     el.classList.toggle('hidden', !match);
     if (match) contraVisible += 1;
   });
@@ -188,7 +206,7 @@ document.querySelectorAll('.filter-btn').forEach((btn) => {
     document.querySelectorAll(groupBtns).forEach((b) => {
       b.setAttribute('aria-pressed', String(b === btn));
     });
-    if (group === 'contra' || group === 'edge') {
+    if (group === 'contra' || group === 'edge' || group === 'adj') {
       filterState[group] = filter;
     }
     applyFilters();
@@ -239,13 +257,91 @@ def _render_claim_pane(label: str, claim: ScientificClaim) -> str:
     )
 
 
+_ADJUDICATION_BADGES: dict[str, str] = {
+    "upheld": '<span class="badge badge-adj-upheld">&#10004; adjudicated: upheld</span>',
+    "dismissed": '<span class="badge badge-adj-dismissed">&#10006; adjudicated: dismissed</span>',
+    "split": '<span class="badge badge-adj-split">&#9684; adjudicated: split</span>',
+}
+
+_ADJUDICATION_FILTER_LABELS: tuple[tuple[str, str], ...] = (
+    ("none", "UNADJUDICATED"),
+    ("upheld", "UPHELD"),
+    ("dismissed", "DISMISSED"),
+    ("split", "SPLIT"),
+)
+
+
+def _render_adjudication_records(
+    read_model: AdjudicationReadModel,
+) -> str:
+    """Audit-trail table for adjudication records (all retained, incl. history)."""
+    if not read_model.views:
+        return (
+            '<div class="empty-state">No adjudication records in this workspace.</div>'
+        )
+    rows: list[str] = []
+    for view in read_model.views:
+        record = view.record
+        verdict_badge = (
+            f'<span class="badge badge-adj-{_esc(record.verdict.value)}">'
+            f"{_esc(record.verdict.value)}</span>"
+        )
+        condition_cell = (
+            f'<code class="mono">{_esc(record.condition)}</code>'
+            if record.condition is not None
+            else "&mdash;"
+        )
+        status_bits: list[str] = []
+        if view.effective:
+            status_bits.append(
+                '<span class="badge badge-adj-current">&#9679; current</span>'
+            )
+        if view.superseded:
+            status_bits.append(
+                '<span class="badge badge-adj-superseded">&#8635; superseded</span>'
+            )
+        if view.orphaned:
+            status_bits.append(
+                '<span class="badge badge-adj-orphaned">&#9888; orphaned</span>'
+            )
+        row_class = ' class="adj-orphaned-row"' if view.orphaned else ""
+        rows.append(
+            f"<tr{row_class}>"
+            f'<td class="mono">{_esc(record.record_id)}</td>'
+            f"<td>{verdict_badge}</td>"
+            f"<td>{condition_cell}</td>"
+            f'<td class="mono" style="overflow-wrap:anywhere">{_esc(record.signature)}</td>'
+            f"<td>{_esc(record.actor)}</td>"
+            f'<td class="mono">{_esc(record.created_at_utc)}</td>'
+            f"<td>{''.join(status_bits)}</td>"
+            "</tr>"
+        )
+    return (
+        '<div class="table-scroll" role="region" aria-label="Adjudication audit trail" '
+        'tabindex="0">'
+        '<table class="edge-table"><thead><tr>'
+        "<th>Record</th><th>Verdict</th><th>Condition</th><th>Signature</th>"
+        "<th>Actor</th><th>Timestamp (UTC)</th><th>Status</th>"
+        f'</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+    )
+
+
 def render_claim_graph_html(
     graph: ClaimGraph,
     contradictions: Sequence[ContradictionPair],
     experiments: Sequence[FalsifiableExperiment],
     metrics: BenchmarkMetrics | None = None,
+    adjudications: AdjudicationReadModel | None = None,
 ) -> str:
     exp_by_contra = {e.contradiction_id: e for e in experiments}
+
+    def _pair_adjudication_status(pair: ContradictionPair) -> str:
+        if adjudications is None:
+            return "none"
+        signature = contradiction_signature_for_pair(graph, pair)
+        return pair_adjudication_status(
+            adjudications, signature, pair_condition_keys(graph, pair)
+        )
 
     f1_kpi = (
         f'<div class="kpi"><div class="kpi-val mono">{metrics.f1_score:.4f}</div>'
@@ -257,6 +353,8 @@ def render_claim_graph_html(
 
     contra_cards: list[str] = []
     for pair in contradictions:
+        adj_status = _pair_adjudication_status(pair)
+        adj_badge = _ADJUDICATION_BADGES.get(adj_status, "")
         exp = exp_by_contra.get(pair.contradiction_id)
         unsat_html = "".join(
             f'<code class="unsat-chip">{_esc(u)}</code>' for u in pair.unsat_constraints
@@ -273,10 +371,12 @@ def render_claim_graph_html(
             else ""
         )
         contra_cards.append(
-            f'<article class="card contra-card" data-kind="{_esc(pair.kind.value)}">'
+            f'<article class="card contra-card" data-kind="{_esc(pair.kind.value)}" '
+            f'data-adj="{_esc(adj_status)}">'
             f'<header class="card-head">'
             f'<span class="mono">{_esc(pair.contradiction_id)}</span>'
             f'<span class="badge badge-{_esc(pair.kind.value)}">{_esc(pair.kind.value)}</span>'
+            f"{adj_badge}"
             f"</header>"
             f'<div class="factor">{_esc(pair.discriminating_factor)}</div>'
             f'<div class="unsat-row">{unsat_html}</div>'
@@ -321,6 +421,12 @@ def render_claim_graph_html(
         f'<button type="button" class="filter-btn" data-group="contra" '
         f'data-filter="{_esc(k.value)}" aria-pressed="false">{_esc(k.value)}</button>'
         for k in ContradictionKind
+    )
+    adj_buttons = "".join(
+        f'<button type="button" class="filter-btn" data-group="adj" '
+        f'data-filter="{_esc(status)}" aria-pressed="{str(status == "ALL").lower()}">'
+        f"{_esc(label)}</button>"
+        for status, label in (("ALL", "ALL"), *_ADJUDICATION_FILTER_LABELS)
     )
     edge_buttons = "".join(
         f'<button type="button" class="filter-btn" data-group="edge" '
@@ -371,10 +477,14 @@ def render_claim_graph_html(
         f"{len(graph.edges)} of {len(graph.edges)} evidence edges.</div>\n"
         '  <section aria-label="Contradiction Studio">\n'
         "    <h2>Contradiction &amp; Experiment Studio</h2>\n"
-        '    <div class="filters" role="group" aria-label="Filter contradictions">\n'
+        '    <div class="filters" role="group" aria-label="Filter contradictions by kind">\n'
         '      <button type="button" class="filter-btn" data-group="contra" '
         'data-filter="ALL" aria-pressed="true">ALL</button>\n'
         f"      {contra_buttons}\n"
+        "    </div>\n"
+        '    <div class="filters" role="group"\n'
+        '      aria-label="Filter contradictions by adjudication status">\n'
+        f"      {adj_buttons}\n"
         "    </div>\n"
         '    <div id="contra-empty-filter" class="filter-empty-banner hidden">'
         "No items match the selected filter.</div>\n"
@@ -391,7 +501,17 @@ def render_claim_graph_html(
         "No items match the selected filter.</div>\n"
         f"    {edge_section_body}\n"
         "  </section>\n"
-        "</main>\n"
+        + (
+            '  <section aria-label="Adjudication Audit Trail">\n'
+            "    <h2>Adjudication Audit Trail</h2>\n"
+            '    <p class="kpi-lbl">Human adjudication records keyed on contradiction '
+            "signatures; superseded and orphaned records are retained for audit.</p>\n"
+            f"    {_render_adjudication_records(adjudications)}\n"
+            "  </section>\n"
+            if adjudications is not None
+            else ""
+        )
+        + "</main>\n"
         f"<script>{_SCRIPT}</script>\n"
         "</body>\n"
         "</html>\n"

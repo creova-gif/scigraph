@@ -153,8 +153,14 @@ def test_diff_claim_graphs_tracks_added_removed_and_contradictions() -> None:
     assert diff.removed_papers == ("paper-02",)
     assert diff.added_claims == ("claim-03",)
     assert diff.removed_claims == ("claim-02",)
-    assert diff.new_contradictions == ("claim-01|claim-03|null_vs_significant_conflict",)
-    assert diff.resolved_contradictions == ("claim-01|claim-02|direct_direction_conflict",)
+    # Signatures are semantic content keys (intervention|condition|outcome|
+    # directions|kind), never positional claim IDs (EXP-D / ADR-009).
+    assert diff.new_contradictions == (
+        "drug x|adult mouse|biomarker y|increases+no_effect|null_vs_significant_conflict",
+    )
+    assert diff.resolved_contradictions == (
+        "drug x|adult mouse|biomarker y|decreases+increases|direct_direction_conflict",
+    )
 
 
 def test_export_bibtex_empty_and_sorted_with_latex_escaping() -> None:
