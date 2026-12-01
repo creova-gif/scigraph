@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import fcntl
+import json
 import os
 import re
 import uuid
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -23,6 +25,11 @@ from graph.scoring import TopicConsensus
 from graph.store import GraphSQLiteStore, save_graph_json
 from ingest.connectors import Fetcher, SourcePullConfig, iter_source_pages
 from ingest.extractor import extract_claims_from_paper
+from ingest.providers import (
+    ClaimExtractor,
+    ExtractionBudget,
+    extract_claims,
+)
 from ingest.verifier import verify_paper_claims
 from scigraph.adjudication import (
     AdjudicationLog,
@@ -38,6 +45,7 @@ from scigraph.models import (
     EvidenceEdge,
     Paper,
     PaperVerificationReport,
+    ReviewStagingItem,
     ScientificClaim,
 )
 from scigraph.signatures import (
@@ -71,6 +79,7 @@ WorkspaceAction = Literal[
     "dispatch_failed",
     "adjudicate",
     "needs_review",
+    "egress_opt_in",
 ]
 AuditStatus = Literal["ok", "rejected", "error"]
 
@@ -173,6 +182,8 @@ class IngestSummary(BaseModel):
     total_edges: int = Field(ge=0)
     consensus_flips: tuple[ConsensusFlip, ...] = ()
     reports: tuple[PaperVerificationReport, ...]
+    # EXP-A moat telemetry (S8): per-batch gate reject-rate-by-reason.
+    reject_reason_histogram: dict[str, int] = Field(default_factory=dict)
 
 
 class ConnectorIngestSummary(BaseModel):
@@ -193,6 +204,7 @@ class ConnectorIngestSummary(BaseModel):
     rejected_claim_count: int = Field(ge=0)
     completed: bool
     cursor: str | None
+    reject_reason_histogram: dict[str, int] = Field(default_factory=dict)
 
 
 class WorkspaceManager:
@@ -298,6 +310,8 @@ class WorkspaceManager:
         on_consensus_flips: Callable[[tuple[ConsensusFlip, ...]], None] | None = None,
         ingest_cursors: Mapping[str, str] | None = None,
         ingest_seen_keys: Mapping[str, Sequence[str]] | None = None,
+        claim_extractor: ClaimExtractor | None = None,
+        extraction_budget: ExtractionBudget | None = None,
     ) -> IngestSummary:
         """Extract, verify, and persist papers and claims into the workspace graph.
 
@@ -317,22 +331,66 @@ class WorkspaceManager:
         source. ``on_consensus_flips`` is the post-lock dispatch seam:
         consensus flips on topics touched by this batch are computed inside
         the workspace lock but only dispatched after it is released.
+
+        EXP-A: ``claim_extractor`` injects an LLM/provider proposer upstream
+        of the mandatory verbatim gate. Providers with ``egress_class``
+        ``"external"`` require the workspace's recorded D12 opt-in
+        (``set_llm_egress_opt_in``); absent opt-in this raises
+        ``PermissionError`` — fail-closed, use a local provider or ``None``
+        (regex path). Proposals that fail deterministic span resolution are
+        staged to ``needs_review.jsonl`` and audited as ``needs_review``.
         """
         self.get_workspace(org_id, workspace_id)
         ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
 
+        if (
+            claim_extractor is not None
+            and claim_extractor.egress_class == "external"
+            and not self.llm_egress_opted_in(org_id, workspace_id)
+        ):
+            raise PermissionError(
+                "Claim extractor declares external data egress but workspace "
+                f"'{org_id}/{workspace_id}' has not opted in (D12 fail-closed). "
+                "Call set_llm_egress_opt_in, or use a local provider / the "
+                "default regex extractor."
+            )
+
         verified_entries: list[tuple[Paper, PaperVerificationReport]] = []
         reports: list[PaperVerificationReport] = []
+        staged_items: list[ReviewStagingItem] = []
         verified_count = 0
         rejected_count = 0
 
         for paper in papers:
-            extracted = extract_claims_from_paper(paper)
-            report = verify_paper_claims(paper, extracted)
+            if claim_extractor is None:
+                extracted = extract_claims_from_paper(paper)
+                report = verify_paper_claims(paper, extracted)
+            else:
+                outcome = extract_claims(
+                    paper,
+                    extractor=claim_extractor,
+                    budget=extraction_budget,
+                )
+                report = verify_paper_claims(
+                    paper,
+                    outcome.claims,
+                    additional_results=outcome.rejections,
+                    review_items=outcome.review_items,
+                )
+            staged_items.extend(report.review_items)
             reports.append(report)
             verified_entries.append((paper, report))
             verified_count += len(report.verified_claims)
             rejected_count += len(report.rejected_claim_ids)
+
+        # EXP-A moat telemetry (S8): gate reject-rate-by-reason per batch.
+        reject_hist = Counter(
+            failure.value
+            for report in reports
+            for result in report.claim_results
+            if not result.verified
+            for failure in result.failures
+        )
 
         # Batch-internal dedup, last writer wins: canonical DOI (fallback
         # paper_id for fabricated DOIs). A repeated paper_id across different
@@ -538,11 +596,21 @@ class WorkspaceManager:
                 total_edges=total_edges,
                 consensus_flips=flips,
                 reports=tuple(reports),
+                reject_reason_histogram=dict(sorted(reject_hist.items())),
             )
 
             status: AuditStatus = (
                 "rejected" if (rejected_count > 0 and verified_count == 0) else "ok"
             )
+            detail = (
+                f"Ingested {len(papers)} paper(s): "
+                f"{verified_count} verified claim(s), {rejected_count} rejected claim(s)"
+            )
+            if reject_hist:
+                detail += "; gate rejects: " + ", ".join(
+                    f"{reason}={count}"
+                    for reason, count in sorted(reject_hist.items())
+                )
             self.record_event(
                 org_id=org_id,
                 workspace_id=workspace_id,
@@ -550,11 +618,38 @@ class WorkspaceManager:
                 paper_count=len(papers),
                 claim_count=verified_count,
                 status=status,
-                detail=(
-                    f"Ingested {len(papers)} paper(s): "
-                    f"{verified_count} verified claim(s), {rejected_count} rejected claim(s)"
-                ),
+                detail=detail,
             )
+            if staged_items:
+                # EXP-A staging artifact: proposals the deterministic layer
+                # could not place (absent/ambiguous verbatim span). Additive
+                # surface — NOT part of EXP-D's signature-keyed adjudication.
+                review_path = ws_dir / "needs_review.jsonl"
+                with review_path.open("a", encoding="utf-8") as handle:
+                    for item in staged_items:
+                        handle.write(item.model_dump_json() + "\n")
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                self.record_event(
+                    org_id=org_id,
+                    workspace_id=workspace_id,
+                    action="needs_review",
+                    paper_count=len(papers),
+                    claim_count=verified_count,
+                    status="ok",
+                    detail=(
+                        f"Staged {len(staged_items)} claim proposal(s) for "
+                        "review: "
+                        + ", ".join(
+                            f"{reason}={count}"
+                            for reason, count in sorted(
+                                Counter(
+                                    item.reason.value for item in staged_items
+                                ).items()
+                            )
+                        )
+                    ),
+                )
         self._dispatch_consensus_flips(
             org_id,
             workspace_id,
@@ -571,6 +666,70 @@ class WorkspaceManager:
         ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
         return GraphSQLiteStore(ws_dir / "graph.db").get_ingest_cursor(source)
 
+    _EGRESS_STATE_NAME = "egress.json"
+
+    def llm_egress_opted_in(self, org_id: str, workspace_id: str) -> bool:
+        """D12 fail-closed read: True only when ``egress.json`` records an
+        explicit opt-in. Missing or corrupt state reads as NOT opted in."""
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        state_path = ws_dir / self._EGRESS_STATE_NAME
+        if not state_path.exists():
+            return False
+        try:
+            data = json.loads(state_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return False
+        if not isinstance(data, dict):
+            return False
+        return bool(data.get("llm_egress_opt_in"))
+
+    def set_llm_egress_opt_in(
+        self,
+        org_id: str,
+        workspace_id: str,
+        *,
+        enabled: bool,
+        actor: str,
+    ) -> None:
+        """Record the per-workspace LLM data-egress opt-in (D12).
+
+        Writes ``egress.json`` atomically and appends an ``egress_opt_in``
+        audit event naming the actor. Disabling is immediate: the next
+        ingest with an external provider fails closed again.
+        """
+        if not actor.strip():
+            raise ValueError("actor must be a non-empty token label")
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        payload = {
+            "llm_egress_opt_in": enabled,
+            "actor": actor,
+            "updated_at_utc": datetime.now(UTC).isoformat(),
+        }
+        atomic_write_text(
+            ws_dir / self._EGRESS_STATE_NAME,
+            json.dumps(payload, sort_keys=True) + "\n",
+            prefix=f".{self._EGRESS_STATE_NAME}.",
+            create_parents=True,
+        )
+        paper_count, claim_count, _ = GraphSQLiteStore(
+            ws_dir / "graph.db"
+        ).counts()
+        self.record_event(
+            org_id=org_id,
+            workspace_id=workspace_id,
+            action="egress_opt_in",
+            paper_count=paper_count,
+            claim_count=claim_count,
+            status="ok",
+            detail=(
+                f"LLM data-egress opt-in {'enabled' if enabled else 'disabled'} "
+                f"by actor '{actor}'"
+            ),
+            actor=actor,
+        )
+
     def ingest_source(
         self,
         org_id: str,
@@ -584,6 +743,8 @@ class WorkspaceManager:
         fetcher: Fetcher | None = None,
         sleeper: Callable[[float], None] | None = None,
         on_consensus_flips: Callable[[tuple[ConsensusFlip, ...]], None] | None = None,
+        claim_extractor: ClaimExtractor | None = None,
+        extraction_budget: ExtractionBudget | None = None,
     ) -> ConnectorIngestSummary:
         """Pull a connector source page-by-page and ingest each page as an
         atomic batch with its resume cursor (EXP-C resumable ingest).
@@ -612,6 +773,7 @@ class WorkspaceManager:
         rejected_claim_count = 0
         completed = False
         last_cursor: str | None = resume_cursor
+        reject_hist: Counter[str] = Counter()
 
         for page in iter_source_pages(
             source, query, resume_cursor=resume_cursor, config=config
@@ -626,10 +788,13 @@ class WorkspaceManager:
                 ingest_cursors={source: next_cursor},
                 ingest_seen_keys={source: seen_keys},
                 on_consensus_flips=on_consensus_flips,
+                claim_extractor=claim_extractor,
+                extraction_budget=extraction_budget,
             )
             papers_submitted += summary.papers_submitted
             verified_claim_count += summary.verified_claim_count
             rejected_claim_count += summary.rejected_claim_count
+            reject_hist.update(summary.reject_reason_histogram)
             last_cursor = page.next_cursor
             if page.next_cursor is None:
                 completed = True
@@ -644,6 +809,7 @@ class WorkspaceManager:
             rejected_claim_count=rejected_claim_count,
             completed=completed,
             cursor=last_cursor,
+            reject_reason_histogram=dict(sorted(reject_hist.items())),
         )
 
     def load_graph(self, org_id: str, workspace_id: str) -> ClaimGraph:

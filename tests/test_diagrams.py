@@ -21,6 +21,11 @@ from scigraph.models import (
     StatisticalEvidence,
 )
 
+_DIRECTION_CUE: dict[EffectDirection, str] = {
+    EffectDirection.INCREASES: "increased",
+    EffectDirection.DECREASES: "decreased",
+    EffectDirection.NO_EFFECT: "did not significantly alter",
+}
 
 def _make_paper_and_claim(
     *,
@@ -38,8 +43,8 @@ def _make_paper_and_claim(
     title: str | None = None,
 ) -> tuple[Paper, ScientificClaim]:
     statement = (
-        f"In {condition}, {intervention} {direction.value} {outcome} "
-        f"({sample_size_raw}, {p_value_raw})."
+        f"In {condition}, {intervention} {_DIRECTION_CUE[direction]} {outcome} "
+        f"compared with control ({sample_size_raw}, {p_value_raw})."
     )
     full_text = f"DOI: {doi}. Results: {statement}"
     start = full_text.index(statement)

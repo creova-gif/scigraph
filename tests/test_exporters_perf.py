@@ -50,7 +50,8 @@ def _build_500_claim_fixture() -> tuple[
         )
         quote = (
             f"Treatment with drug-{pair_idx} under {condition} "
-            f"{direction.value} biomarker-{pair_idx} (n = 40, p = 0.01, d = 0.50)."
+            f"{_DIRECTION_CUE[direction]} biomarker-{pair_idx} "
+            "compared with control (n = 40, p = 0.01, d = 0.50)."
         )
         full_text = f"Title: Paper {idx}\nDOI: {doi}\nResults: {quote}"
         start_char = full_text.index(quote)
@@ -179,6 +180,12 @@ def _build_500_claim_fixture() -> tuple[
     )
     return graph, tuple(contradictions), tuple(experiments), tuple(reports), metrics
 
+
+_DIRECTION_CUE: dict[EffectDirection, str] = {
+    EffectDirection.INCREASES: "increased",
+    EffectDirection.DECREASES: "decreased",
+    EffectDirection.NO_EFFECT: "did not significantly alter",
+}
 
 def test_exporters_and_explorer_500_claim_scale() -> None:
     graph, contradictions, experiments, reports, metrics = _build_500_claim_fixture()

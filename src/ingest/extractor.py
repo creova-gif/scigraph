@@ -27,7 +27,7 @@ _HEADING_MAP: dict[str, SectionKind] = {
     "discussion": SectionKind.DISCUSSION,
 }
 
-_DIRECTION_VERBS: dict[str, EffectDirection] = {
+DIRECTION_VERBS: dict[str, EffectDirection] = {
     "increased": EffectDirection.INCREASES,
     "elevated": EffectDirection.INCREASES,
     "improved": EffectDirection.INCREASES,
@@ -405,7 +405,7 @@ def extract_paper_from_pdf_bytes(
     return extract_paper_from_layout(paper_id=paper_id, blocks=blocks, page_width=page_width)
 
 
-def _claim_content_id(paper_id: str, claim_tuple: ClaimTuple, ordinal: int) -> str:
+def claim_content_id(paper_id: str, claim_tuple: ClaimTuple, ordinal: int) -> str:
     """Deterministic content-hash claim ID: same paper + same normalized tuple +
     same duplicate ordinal always yields the same ID, so re-extraction and
     re-ingest never retarget signature-keyed records."""
@@ -431,9 +431,9 @@ def extract_claims_from_paper(paper: Paper) -> tuple[ScientificClaim, ...]:
         end_char = match.end()
         verbatim_text = paper.full_text[start_char:end_char]
 
-        section_kind = _resolve_section_for_offset(paper, start_char)
+        section_kind = resolve_section_for_offset(paper, start_char)
         verb = match.group("verb")
-        direction = _DIRECTION_VERBS[verb]
+        direction = DIRECTION_VERBS[verb]
 
         p_op_str = match.group("p_op")
         if p_op_str == "=":
@@ -462,7 +462,7 @@ def extract_claims_from_paper(paper: Paper) -> tuple[ScientificClaim, ...]:
         tuple_ordinals[signature] = ordinal + 1
         claims.append(
             ScientificClaim(
-                claim_id=_claim_content_id(paper.paper_id, claim_tuple, ordinal),
+                claim_id=claim_content_id(paper.paper_id, claim_tuple, ordinal),
                 paper_id=paper.paper_id,
                 doi=paper.doi,
                 claim_tuple=claim_tuple,
@@ -486,7 +486,7 @@ def extract_claims_from_paper(paper: Paper) -> tuple[ScientificClaim, ...]:
     return tuple(claims)
 
 
-def _resolve_section_for_offset(paper: Paper, offset: int) -> SectionKind:
+def resolve_section_for_offset(paper: Paper, offset: int) -> SectionKind:
     for section in paper.sections:
         if section.start_char <= offset < section.end_char:
             return section.kind

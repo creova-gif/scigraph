@@ -20,6 +20,11 @@ from scigraph.models import (
     StatisticalEvidence,
 )
 
+_DIRECTION_CUE: dict[EffectDirection, str] = {
+    EffectDirection.INCREASES: "increased",
+    EffectDirection.DECREASES: "decreased",
+    EffectDirection.NO_EFFECT: "did not significantly alter",
+}
 
 def _make_paper_and_claim(
     *,
@@ -35,7 +40,10 @@ def _make_paper_and_claim(
     sentence = (
         verbatim_sentence
         if verbatim_sentence is not None
-        else f"{intervention} under {condition} altered {outcome} (p = 0.01, n = 40)."
+        else (
+            f"{intervention} under {condition} {_DIRECTION_CUE[direction]} "
+            f"{outcome} compared with control (p = 0.01, n = 40)."
+        )
     )
     prefix = f"DOI: {doi}. Results: "
     full_text = f"{prefix}{sentence}"

@@ -26,6 +26,11 @@ from solver import (
     render_protocols_markdown,
 )
 
+_DIRECTION_CUE: dict[EffectDirection, str] = {
+    EffectDirection.INCREASES: "increased",
+    EffectDirection.DECREASES: "decreased",
+    EffectDirection.NO_EFFECT: "did not significantly alter",
+}
 
 def _make_paper_and_claim(
     *,
@@ -42,8 +47,8 @@ def _make_paper_and_claim(
     sample_size: int = 100,
 ) -> tuple[Paper, ScientificClaim]:
     statement = (
-        f"Under {condition}, {intervention} affects {outcome} "
-        f"({p_value_raw}, {sample_size_raw}, d = 0.50)."
+        f"Under {condition}, {intervention} {_DIRECTION_CUE[direction]} {outcome} "
+        f"compared with control ({p_value_raw}, {sample_size_raw}, d = 0.50)."
     )
     full_text = f"DOI: {doi}\nResults: {statement}"
     start_char = full_text.index(statement)

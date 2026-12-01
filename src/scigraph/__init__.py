@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, Any
 
 from scigraph.models import (
     BenchmarkMetrics,
+    ClaimProposal,
     ClaimTuple,
     ClaimVerificationResult,
     ComparisonOperator,
@@ -17,6 +18,7 @@ from scigraph.models import (
     Paper,
     PaperSection,
     PaperVerificationReport,
+    ReviewStagingItem,
     ScientificClaim,
     SectionKind,
     StatisticalEvidence,
@@ -83,6 +85,7 @@ __all__ = [
     "AlertPayload",
     "AuthGate",
     "BenchmarkMetrics",
+    "ClaimProposal",
     "ClaimTuple",
     "ClaimVerificationResult",
     "ComparisonOperator",
@@ -101,6 +104,7 @@ __all__ = [
     "PipelineConfig",
     "PipelineSummary",
     "ProvenanceManifest",
+    "ReviewStagingItem",
     "SciGraphApp",
     "SciGraphConfig",
     "ScientificClaim",

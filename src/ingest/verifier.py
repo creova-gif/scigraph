@@ -3,6 +3,7 @@ import time
 import unicodedata
 from collections.abc import Sequence
 
+from ingest.extractor import DIRECTION_VERBS
 from scigraph.io_utils import (
     is_boundary_invisible,
     is_word_glue,
@@ -13,8 +14,10 @@ from scigraph.models import (
     ClaimVerificationResult,
     ComparisonOperator,
     DoiProvenance,
+    EffectDirection,
     Paper,
     PaperVerificationReport,
+    ReviewStagingItem,
     ScientificClaim,
     VerificationFailureReason,
     doi_is_verbatim,
@@ -643,6 +646,47 @@ def _raw_token_in_span(
     return False
 
 
+# EXP-A tuple-field gate: entity fields must appear verbatim (whitespace-
+# normalized, case-sensitive) inside the claimed evidence span; direction is
+# checked against the closed cue lexicon (``DIRECTION_VERBS``) because enum
+# values like ``no_effect`` never literally appear in prose. Normalization
+# (EntityCanonicalizer aliases) applies only after admission — matching here
+# is deliberately lexical so the zero-fabrication moat holds for LLM
+# proposers too.
+_WS_RUN = re.compile(r"\s+")
+
+_DIRECTION_CUES: dict[EffectDirection, tuple[str, ...]] = {
+    direction: tuple(
+        cue for cue, mapped in DIRECTION_VERBS.items() if mapped is direction
+    )
+    for direction in EffectDirection
+}
+
+
+def _ws_norm(text: str) -> str:
+    return _WS_RUN.sub(" ", text).strip()
+
+
+def _tuple_field_failures(claim: ScientificClaim) -> list[VerificationFailureReason]:
+    span_text = _ws_norm(claim.evidence_span.verbatim_text)
+    claim_tuple = claim.claim_tuple
+    failures: list[VerificationFailureReason] = []
+    for value, reason in (
+        (claim_tuple.intervention, VerificationFailureReason.INTERVENTION_NOT_VERBATIM),
+        (claim_tuple.condition, VerificationFailureReason.CONDITION_NOT_VERBATIM),
+        (claim_tuple.outcome, VerificationFailureReason.OUTCOME_NOT_VERBATIM),
+        (claim_tuple.comparator, VerificationFailureReason.COMPARATOR_NOT_VERBATIM),
+    ):
+        if _ws_norm(value) not in span_text:
+            failures.append(reason)
+    haystack = span_text.casefold()
+    if not any(
+        _ws_norm(cue).casefold() in haystack for cue in _DIRECTION_CUES[claim_tuple.direction]
+    ):
+        failures.append(VerificationFailureReason.DIRECTION_NOT_SUPPORTED)
+    return failures
+
+
 def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerificationResult:
     failures: list[VerificationFailureReason] = []
 
@@ -713,6 +757,8 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
     ):
         failures.append(VerificationFailureReason.EFFECT_SIZE_NOT_VERBATIM)
 
+    failures.extend(_tuple_field_failures(claim))
+
     return ClaimVerificationResult(
         claim_id=claim.claim_id,
         paper_id=paper.paper_id,
@@ -724,7 +770,13 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
 def verify_paper_claims(
     paper: Paper,
     claims: Sequence[ScientificClaim],
+    *,
+    additional_results: Sequence[ClaimVerificationResult] = (),
+    review_items: Sequence[ReviewStagingItem] = (),
 ) -> PaperVerificationReport:
+    """Verify extracted claims; ``additional_results`` carries pre-gate
+    rejections (e.g. EXP-A span-resolution failures) into the same report so
+    ``rejected_claim_ids`` and the failure histogram stay complete."""
     started = time.perf_counter()
     provenance = paper.doi_provenance
     if provenance is DoiProvenance.PARSED:
@@ -736,9 +788,12 @@ def verify_paper_claims(
     else:
         provenance_verified = False
 
-    results: list[ClaimVerificationResult] = []
+    if any(r.verified for r in additional_results):
+        raise ValueError("additional_results must be pre-gate rejections")
+    # Pre-gate rejections (span resolution etc.) are failures by construction.
+    results: list[ClaimVerificationResult] = list(additional_results)
     verified_claims: list[ScientificClaim] = []
-    rejected_ids: list[str] = []
+    rejected_ids: list[str] = [r.claim_id for r in additional_results]
 
     for claim in claims:
         res = verify_claim_verbatim(paper, claim)
@@ -757,6 +812,7 @@ def verify_paper_claims(
         claim_results=tuple(results),
         verified_claims=tuple(verified_claims),
         rejected_claim_ids=tuple(rejected_ids),
+        review_items=tuple(review_items),
         elapsed_ms=elapsed_ms,
     )
 

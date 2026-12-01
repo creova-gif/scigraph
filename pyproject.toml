@@ -35,6 +35,15 @@ dev = [
 mcp = [
     "mcp>=2.3,<3",
 ]
+# EXP-A (D10): LLM claim-extraction providers. The ClaimExtractor interface,
+# fixture/local providers, span resolution, and the verbatim gate are
+# stdlib+pydantic only; the concrete OpenAICompatExtractor lazily imports the
+# `openai` SDK and raises an ImportError naming this extra when absent. A
+# loopback base_url (Ollama/LM Studio) counts as `local` egress — no
+# workspace opt-in needed; anything else is `external` and fail-closed.
+llm = [
+    "openai>=1.50,<2",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -14,6 +14,7 @@ from graph.scoring import compute_topic_consensus
 from graph.store import GraphSQLiteStore, save_graph_json
 from ingest.corpus_loader import load_papers_from_path
 from ingest.extractor import extract_claims_from_paper
+from ingest.providers import ClaimExtractor, ExtractionBudget, extract_claims
 from ingest.verifier import verify_paper_claims
 from scigraph.diff import export_bibtex, export_ris
 from scigraph.explorer import render_claim_graph_html
@@ -68,6 +69,8 @@ class PipelineSummary(BaseModel):
     outputs_written: tuple[str, ...]
     graph_sha256: str = Field(min_length=64, max_length=64)
     passed: bool
+    # EXP-A moat telemetry (S8): gate reject-rate-by-reason for the batch.
+    reject_reason_histogram: dict[str, int] = Field(default_factory=dict)
 
 
 def _compute_graph_sha256(graph: ClaimGraph) -> str:
@@ -94,8 +97,26 @@ def _persist_graph(graph: ClaimGraph, store_path: Path) -> None:
         )
 
 
-def run_pipeline(config: PipelineConfig) -> PipelineSummary:
-    """Execute the end-to-end SciGraph ingestion, verification, solving, and export pipeline."""
+def run_pipeline(
+    config: PipelineConfig,
+    *,
+    claim_extractor: ClaimExtractor | None = None,
+    extraction_budget: ExtractionBudget | None = None,
+) -> PipelineSummary:
+    """Execute the end-to-end SciGraph ingestion, verification, solving, and export pipeline.
+
+    EXP-A: ``claim_extractor`` injects a provider proposer upstream of the
+    verbatim gate. The pipeline has no workspace egress opt-in (D12), so an
+    ``external`` provider is refused here — use ``WorkspaceManager.ingest_papers``
+    for third-party providers, or a ``local`` provider / ``None`` (regex).
+    """
+    if claim_extractor is not None and claim_extractor.egress_class == "external":
+        raise PermissionError(
+            "External LLM extraction requires a workspace egress opt-in "
+            "(D12); run_pipeline has no opt-in surface. Use "
+            "WorkspaceManager.ingest_papers with set_llm_egress_opt_in, or a "
+            "local provider / the default regex extractor."
+        )
     store_path = Path(config.store_path)
     if store_path.suffix.lower() not in _SUPPORTED_STORE_SUFFIXES:
         raise ValueError(
@@ -112,8 +133,19 @@ def run_pipeline(config: PipelineConfig) -> PipelineSummary:
     claims_rejected = 0
 
     for paper in papers:
-        extracted = extract_claims_from_paper(paper)
-        report = verify_paper_claims(paper, extracted)
+        if claim_extractor is None:
+            extracted = extract_claims_from_paper(paper)
+            report = verify_paper_claims(paper, extracted)
+        else:
+            outcome = extract_claims(
+                paper, extractor=claim_extractor, budget=extraction_budget
+            )
+            report = verify_paper_claims(
+                paper,
+                outcome.claims,
+                additional_results=outcome.rejections,
+                review_items=outcome.review_items,
+            )
         reports.append(report)
 
         if report.admitted:
@@ -171,6 +203,14 @@ def run_pipeline(config: PipelineConfig) -> PipelineSummary:
         and (not config.fail_on_contradictions or contradictions_found == 0)
     )
 
+    reject_hist: dict[str, int] = {}
+    for report in reports:
+        for result in report.claim_results:
+            if result.verified:
+                continue
+            for failure in result.failures:
+                reject_hist[failure.value] = reject_hist.get(failure.value, 0) + 1
+
     summary = PipelineSummary(
         papers_loaded=len(papers),
         papers_verified=papers_verified,
@@ -181,6 +221,7 @@ def run_pipeline(config: PipelineConfig) -> PipelineSummary:
         outputs_written=tuple(outputs_written),
         graph_sha256=_compute_graph_sha256(graph),
         passed=passed,
+        reject_reason_histogram=dict(sorted(reject_hist.items())),
     )
     atomic_write_text(
         summary_path,

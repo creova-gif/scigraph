@@ -21,6 +21,11 @@ from scigraph.workspace import WorkspaceManager
 from solver.prioritizer import prioritize_experiments
 from solver.symbolic import detect_contradictions, propose_falsifiable_experiments
 
+_DIRECTION_CUE: dict[EffectDirection, str] = {
+    EffectDirection.INCREASES: "increased",
+    EffectDirection.DECREASES: "decreased",
+    EffectDirection.NO_EFFECT: "did not significantly alter",
+}
 
 def _build_500_claim_graph() -> ClaimGraph:
     """Construct a deterministic 500-claim graph spanning 50 topics with contradictions."""
@@ -31,8 +36,9 @@ def _build_500_claim_graph() -> ClaimGraph:
         paper_id = f"scale-paper-{idx:03d}"
         doi = f"10.1234/scale.{idx:04d}"
         verbatim = (
-            f"Compound-{topic_idx:02d} {direction.value} Biomarker-{topic_idx:02d} "
-            "(p = 0.004, n = 120)."
+            f"Compound-{topic_idx:02d} under adult cohort "
+            f"{_DIRECTION_CUE[direction]} Biomarker-{topic_idx:02d} "
+            "compared with placebo (p = 0.004, n = 120)."
         )
         full_text = f"DOI: {doi}. Results: {verbatim}"
         start_char = full_text.index(verbatim)

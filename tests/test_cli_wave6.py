@@ -39,11 +39,16 @@ def _write_benchmark_store(tmp_path: Path, count: int = 30) -> Path:
 
 
 def _write_alias_store(tmp_path: Path) -> Path:
-    claim_text_a = "CRISPR-Cas9 reduced IL-6 in sepsis (n=60, p=0.01)."
+    # EXP-A: the strengthened gate requires the comparator string verbatim in
+    # the evidence span.
+    claim_text_a = "CRISPR-Cas9 reduced IL-6 in sepsis compared with control (n=60, p=0.01)."
     full_text_a = f"DOI: 10.1000/alias-1\n{claim_text_a}"
     claim_start_a = full_text_a.index(claim_text_a)
 
-    claim_text_b = "CRISPR/Cas9 reduced interleukin-6 in sepsis (n=80, p=0.02)."
+    claim_text_b = (
+        "CRISPR/Cas9 reduced interleukin-6 in sepsis compared with control "
+        "(n=80, p=0.02)."
+    )
     full_text_b = f"DOI: 10.1000/alias-2\n{claim_text_b}"
     claim_start_b = full_text_b.index(claim_text_b)
 
