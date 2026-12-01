@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler
 from typing import Any
 from unittest.mock import patch
 
+import pytest
+
 from graph.claim_graph import ClaimGraph
 from ingest.extractor import extract_claims_from_paper
 from scigraph.models import Paper
@@ -24,6 +26,7 @@ from scigraph.security import (
 from scigraph.server import (
     MAX_REQUEST_BYTES,
     SciGraphApp,
+    _is_loopback_host,
     _sanitize_request_id,
     _SciGraphHTTPServer,
     create_http_server,
@@ -718,3 +721,56 @@ def test_http_server_head_health_and_405() -> None:
         )
         assert verify_get_status == 405
         assert verify_get_headers["allow"] == "POST"
+
+
+def test_is_loopback_host_variants() -> None:
+    # Value: protects=the loopback classifier backing the bind invariant —
+    # misclassifying a routable host as loopback (or vice versa) either
+    # exposes an unauthenticated server or breaks legitimate local binds;
+    # fails_when=_is_loopback_host stops normalizing case/brackets/whitespace
+    # or accepts non-loopback literals; why_new=no existing test calls the
+    # classifier directly — every create_http_server call uses 127.0.0.1;
+    # seam=none; no_claim=does not cover DNS names that resolve to loopback.
+    assert _is_loopback_host("127.0.0.1")
+    assert _is_loopback_host("127.0.0.2")
+    assert _is_loopback_host("::1")
+    assert _is_loopback_host("[::1]")
+    assert _is_loopback_host("localhost")
+    assert _is_loopback_host("LOCALHOST.")
+    assert _is_loopback_host(" 127.0.0.1 ")
+    assert not _is_loopback_host("0.0.0.0")
+    assert not _is_loopback_host("192.168.0.1")
+    assert not _is_loopback_host("example.com")
+    assert not _is_loopback_host("")
+
+
+def test_create_http_server_enforces_loopback_bind_invariant() -> None:
+    # Value: protects=SECURITY.md invariant — a server with no AuthGate may
+    # only bind a loopback host, enforced inside create_http_server so
+    # programmatic callers cannot bypass the CLI check; fails_when=the guard
+    # is removed or weakened (e.g. only checked in the CLI layer);
+    # why_new=every existing create_http_server call binds 127.0.0.1 or is
+    # monkeypatched, so the refusal branch is never executed;
+    # seam=none; no_claim=does not assert AuthGate role enforcement (covered
+    # by test_server_security) — only that an enabled gate permits the bind.
+    app = SciGraphApp()
+    with pytest.raises(ValueError, match="Refusing to bind non-loopback"):
+        create_http_server("0.0.0.0", 0, app)
+    with pytest.raises(ValueError, match="Refusing to bind non-loopback"):
+        create_http_server("192.168.1.10", 0, app)
+
+    gate = AuthGate(
+        [
+            TokenPolicy(
+                token_sha256=hash_bearer_token("loopback-test-token"),
+                org_id="org-1",
+                role="reader",
+                label="test",
+            )
+        ]
+    )
+    authed_server = create_http_server("0.0.0.0", 0, SciGraphApp(auth_gate=gate))
+    try:
+        assert authed_server.server_address[1] > 0
+    finally:
+        authed_server.server_close()
