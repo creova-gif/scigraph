@@ -383,8 +383,8 @@ def compute_topic_consensus(
             majority_claims = dec_claims
         elif neutral_count > inc_count and neutral_count > dec_count:
             consensus_direction = EffectDirection.NO_EFFECT
-            supporting_claims = inc_count
-            contradicting_claims = dec_count
+            supporting_claims = neutral_count
+            contradicting_claims = inc_count + dec_count
             majority_claims = neutral_claims_list
         else:
             consensus_direction = None

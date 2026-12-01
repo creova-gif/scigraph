@@ -332,6 +332,40 @@ def test_compute_topic_consensus_uncontested_contested_and_tie() -> None:
     assert t3.contested is True
 
 
+def test_consensus_no_effect_majority_supporting_semantics() -> None:
+    """NO_EFFECT-majority topics count neutral claims as supporting and
+    directional claims (INCREASES/DECREASES) as contradicting."""
+    graph = ClaimGraph()
+
+    for idx, direction in enumerate(
+        (EffectDirection.NO_EFFECT, EffectDirection.NO_EFFECT, EffectDirection.INCREASES),
+        start=1,
+    ):
+        p, c = _make_paper_and_claim(
+            paper_id=f"p-ne-{idx}",
+            doi=f"10.1000/ne.{idx}",
+            claim_id=f"c-ne-{idx}",
+            intervention="Metformin",
+            condition="T2D",
+            outcome="HbA1c",
+            direction=direction,
+            p_value_raw="p = 0.010",
+            p_value=0.010,
+            sample_size_raw="n = 400",
+            sample_size=400,
+        )
+        graph.add_verified_claim(p, c)
+
+    graph.build_edges()
+    (topic,) = compute_topic_consensus(graph)
+
+    assert topic.consensus_direction == EffectDirection.NO_EFFECT
+    assert topic.supporting_claims == 2
+    assert topic.contradicting_claims == 1
+    assert topic.neutral_claims == 2
+    assert 0.0 < topic.consensus_score <= 1.0
+
+
 def test_models_are_strict_and_frozen() -> None:
     score = ClaimEvidenceScore(
         claim_id="c-1",
