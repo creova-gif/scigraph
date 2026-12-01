@@ -124,14 +124,15 @@ _NUM = r"(?:\d|" + _NUMWORD + r"|" + _NUMWORD[:-2] + r"\d)"
 # a run containing a dash/minus (glued, hyphenated or mixed with
 # spaces) keeps plurals + ``-ed``/``-ing`` (``scores-fold``/
 # ``double- folded`` are unambiguous compounds), while a whitespace-only
-# run needs a stem that cannot head a verb phrase — pluralizable nouns
-# read as subject+verb (``pairs fold together``/``scores folded into
-# 15``), so they get base ``fold``/``folds`` only via
-# ``_FOLD_STEMS_SPACED`` (which also drops the ``s?`` widening, so
-# every regular plural is excluded, plus the inherently-plural stems
-# ``tons``/``loads``/``lots``/``halves``/``grosses``); non-subject
-# stems keep full suffixes via ``_FOLD_STEMS_NOUNLESS`` since
-# ``two folded 15`` cannot be a verb phrase.
+# run splits by suffix — ``folds``/``folded``/``folding`` need a
+# following numeral (``two folded 15``/``double folded 15`` block;
+# ``two folded conformers``/``many folds of the membrane``/
+# ``scores folded into 15`` attest, and plural stems can't match at
+# all), while bare ``fold`` stays unconditional (``two fold
+# proteins``/``single fold 15`` — magnitude-denoting, dl class).
+# ``_FOLD_STEMS_SPACED`` drops the ``s?`` widening so every regular
+# plural is excluded stem-generally, plus the inherently-plural stems
+# ``tons``/``loads``/``lots``/``halves``/``grosses``.
 _FOLD_STEMS = (
     r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
     r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
@@ -141,28 +142,18 @@ _FOLD_STEMS = (
     r"tons|load|loads|number|half|quarter|handful|thereabouts|"
     r"single|double|treble|triple|quadruple|quintuple|"
     r"sextuple|septuple|octuple|nonuple|decuple|many|several|multi|"
-    r"halves|grosses|twin"
+    r"halves|grosses|twin|multiple"
 )
 _FOLD_STEMS_SPACED = (
     r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
     r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
     r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
     r"ninety|hundred|thousand|million|billion|trillion|lakh|crore|"
-    r"dozen|score|gross|pair|couple|few|much|lot|plenty|ton|"
+    r"dozen|score|gross|pair|couple|few|much|lot|plenty|ton|load|"
     r"number|half|quarter|handful|thereabouts|"
     r"single|double|treble|triple|quadruple|quintuple|"
     r"sextuple|septuple|octuple|nonuple|decuple|many|several|multi|"
-    r"twin"
-)
-# Spaced ``X fold`` stems that cannot be verb subjects — cardinals,
-# scales and quantifier adverbs — so ``two folded 15``/``hundred
-# folding 15`` keep blocking where noun-capable stems attest.
-_FOLD_STEMS_NOUNLESS = (
-    r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
-    r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
-    r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
-    r"ninety|hundred|thousand|million|billion|trillion|lakh|crore|"
-    r"many|several|much|few|plenty|thereabouts|multi"
+    r"twin|multiple"
 )
 # Marker->digit bridge: whitespace, connectors, comparison and
 # grouping glyphs — ``n = 10 to =15``/``or >= 5``/``to "15"``/
@@ -310,17 +301,20 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     # lookahead requires a dash inside the run so mixed forms like
     # ``pairs - fold``/``double- folded`` still block while pure-space
     # ``pairs fold`` subject+verb prose falls through. Whitespace-only
-    # runs then split by stem: non-subject stems (``_FOLD_STEMS_
-    # NOUNLESS``) keep full suffixes (``two folded 15``), pluralizable
-    # nouns get base ``fold``/``folds`` only so ``scores folded into
-    # 15``/``double folded mutants`` attest.
+    # runs then split by suffix: ``folds``/``folded``/``folding`` need
+    # a following numeral so ``two folded 15``/``double folded 15``
+    # block while ``two folded conformers``/``many folds of the
+    # membrane``/``scores folded into 15`` attest (plural stems can't
+    # match at all); bare ``fold`` stays unconditional —
+    # ``single fold proteins``/``two fold 15`` — magnitude-denoting.
     + r"(?:" + _FOLD_STEMS + r")"
     + r"s?(?:(?=[\s\u2010-\u2015\u2212-]*[-\u2010-\u2015\u2212])"
     + r"[\s\u2010-\u2015\u2212-]*|)fold(?:s|ed|ing)?|"
-    + r"(?:" + _FOLD_STEMS_NOUNLESS + r")"
-    + r"[\s\u2010-\u2015\u2212-]*fold(?:s|ed|ing)?|"
     + r"(?:" + _FOLD_STEMS_SPACED + r")"
-    + r"[\s\u2010-\u2015\u2212-]*folds?|"
+    + r"[\s\u2010-\u2015\u2212-]*fold(?:s|ed|ing)"
+    + r"(?=[\s\u2010-\u2015\u2212-]*(?:\d|" + _NUMWORD + r"))|"
+    + r"(?:" + _FOLD_STEMS_SPACED + r")"
+    + r"[\s\u2010-\u2015\u2212-]*fold|"
     + r"percent(?:ages?|ile|s)?|"
     + r"per[\s\u2010-\u2015-]+cent(?:ile)?|per[\s\u2010-\u2015-]+mille|"
     + r"per[\s\u2010-\u2015-]+(?:thousand|million|billion|trillion|lakh|crore)|"
