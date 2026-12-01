@@ -5,6 +5,9 @@ import http.client
 import json
 import sqlite3
 import sys
+import tempfile
+import time
+import webbrowser
 from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
@@ -26,8 +29,10 @@ from ingest.verifier import verify_paper_claims
 from scigraph.adjudication import AdjudicationVerdict
 from scigraph.alerts import build_alert_payload, dispatch_webhook_alert
 from scigraph.config import load_scigraph_config
+from scigraph.demo import demo_papers
 from scigraph.diagrams import export_graphml, export_graphviz_dot, export_mermaid_flowchart
 from scigraph.diff import diff_claim_graphs, export_bibtex, export_ris
+from scigraph.dirwatch import DirWatcher
 from scigraph.doctor import run_doctor
 from scigraph.explorer import render_claim_graph_html
 from scigraph.exporters import export_json_bundle, export_sarif_v210, render_markdown_report
@@ -62,6 +67,7 @@ from scigraph.server import (
     load_token_policies,
     run_server,
 )
+from scigraph.status import collect_status, collect_store_status
 from scigraph.workspace import AuditEvent, WorkspaceAction, WorkspaceManager
 from solver.prioritizer import prioritize_experiments
 from solver.protocols import generate_experiment_protocols, render_protocols_markdown
@@ -246,12 +252,29 @@ def _cmd_verify(paper_id: str | None, input_path: str | None = None) -> int:
     return 0 if all_ok else 1
 
 
+def open_report_in_browser(path: str) -> bool:
+    """Best-effort ``file://`` open in the system browser.
+
+    Returns ``False`` when no browser is available (headless CI, missing
+    ``BROWSER``/desktop) or the open call fails — callers degrade to printing
+    the report path instead of erroring.
+    """
+    try:
+        return bool(webbrowser.open(Path(path).resolve().as_uri()))
+    except webbrowser.Error:
+        return False
+
+
 def _cmd_report(
     fmt: str,
     output: str | None,
     fail_on_contradictions: bool,
     input_path: str | None = None,
+    open_browser: bool = False,
 ) -> int:
+    if open_browser and fmt != "html":
+        sys.stderr.write("--open requires --format html.\n")
+        return 2
     if input_path is not None:
         try:
             papers = load_papers_from_path(Path(input_path))
@@ -282,7 +305,21 @@ def _cmd_report(
             metrics=bundle.metrics,
         )
 
-    if output is not None:
+    open_target: Path | None = None
+    if open_browser:
+        # --open always materializes a file: --output when given, else a
+        # tempfile that survives process exit so the browser can read it.
+        if output is not None:
+            open_target = Path(output)
+        else:
+            fd, tmp_name = tempfile.mkstemp(
+                prefix="scigraph-report-", suffix=".html"
+            )
+            with open(fd, "w", encoding="utf-8") as handle:
+                handle.write(rendered)
+            open_target = Path(tmp_name)
+            sys.stdout.write(f"Report written to {open_target}\n")
+    elif output is not None:
         try:
             _atomic_write_text(Path(output), rendered)
         except OSError as exc:
@@ -290,6 +327,26 @@ def _cmd_report(
             return 2
     else:
         sys.stdout.write(rendered)
+
+    if open_browser and open_target is not None:
+        # When --output was given the elif branch was skipped, so write it now.
+        if output is not None:
+            try:
+                _atomic_write_text(open_target, rendered)
+            except OSError as exc:
+                sys.stderr.write(
+                    f"Failed to write output file '{output}': {exc}\n"
+                )
+                return 2
+        opened = _resolve_cli_attr("open_report_in_browser", open_report_in_browser)(
+            str(open_target)
+        )
+        if opened:
+            sys.stdout.write(f"Opened report in browser: {open_target}\n")
+        else:
+            sys.stderr.write(
+                f"Could not open a browser; report available at {open_target}\n"
+            )
 
     has_verify_failure = any(
         (not r.provenance_verified) or bool(r.rejected_claim_ids) for r in reports
@@ -1289,3 +1346,244 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
     except (ValueError, OSError, sqlite3.Error) as exc:
         sys.stderr.write(f"Failed to start MCP server: {exc}\n")
         return 2
+
+
+def _cmd_demo(
+    workspace_dir: str,
+    org: str,
+    workspace_id: str,
+    as_json: bool,
+) -> int:
+    """Build the bundled showcase corpus and ingest it into a demo workspace."""
+    root = Path(workspace_dir)
+    try:
+        papers = demo_papers()
+        corpus_path = root / "demo-corpus.json"
+        corpus_path.parent.mkdir(parents=True, exist_ok=True)
+        _atomic_write_text(
+            corpus_path,
+            json.dumps(
+                {"papers": [paper.model_dump(mode="json") for paper in papers]},
+                sort_keys=True,
+                indent=2,
+            )
+            + "\n",
+        )
+        manager = WorkspaceManager(root)
+        try:
+            manager.init_workspace(
+                org_id=org,
+                workspace_id=workspace_id,
+                name="SciGraph Demo Showcase",
+            )
+        except FileExistsError:
+            pass  # idempotent re-run: reuse the existing demo workspace
+        ingest = manager.ingest_papers(
+            org_id=org,
+            workspace_id=workspace_id,
+            papers=list(papers),
+        )
+        contradictions = detect_contradictions(manager.load_graph(org, workspace_id))
+    except (KeyError, ValueError, FileNotFoundError, OSError, sqlite3.Error) as exc:
+        sys.stderr.write(f"Demo failed: {exc}\n")
+        return 2
+
+    next_steps = [
+        f"scigraph report --input {corpus_path} --format html --open",
+        f"scigraph status --root {root} --json",
+        f"scigraph workspace audit --root {root} --org {org} "
+        f"--workspace {workspace_id}",
+        f"scigraph watch <drop-dir> --root {root} --org {org} "
+        f"--workspace {workspace_id}",
+    ]
+    if as_json:
+        payload = {
+            "root": str(root),
+            "corpus": str(corpus_path),
+            "org_id": org,
+            "workspace_id": workspace_id,
+            "papers": ingest.total_papers,
+            "verified_claims": ingest.total_claims,
+            "edges": ingest.total_edges,
+            "contradictions": len(contradictions),
+            "next_steps": next_steps,
+        }
+        sys.stdout.write(json.dumps(payload, sort_keys=True, indent=2) + "\n")
+    else:
+        sys.stdout.write(
+            f"SciGraph demo ready at {root}\n"
+            f"  corpus: {corpus_path}\n"
+            f"  workspace: {org}/{workspace_id} "
+            f"papers={ingest.total_papers} "
+            f"claims={ingest.total_claims} "
+            f"edges={ingest.total_edges} "
+            f"contradictions={len(contradictions)}\n"
+            "Next steps:\n"
+            + "".join(f"  {step}\n" for step in next_steps)
+        )
+    return 0
+
+
+def _cmd_watch(
+    directory: str,
+    root: str,
+    org: str,
+    workspace_id: str,
+    interval: float,
+    once: bool,
+    as_json: bool,
+) -> int:
+    """Poll ``directory`` and ingest stabilized paper files into a workspace.
+
+    Polling watcher (os.scandir + stat), not inotify — see
+    ``scigraph.dirwatch``. Ctrl-C stops cleanly with exit 0.
+    """
+    dir_path = Path(directory)
+    if not dir_path.is_dir():
+        sys.stderr.write(f"Watch directory does not exist: {directory}\n")
+        return 2
+    if interval < 0:
+        sys.stderr.write("--interval must be >= 0.\n")
+        return 2
+    manager = WorkspaceManager(Path(root))
+    watcher = DirWatcher(dir_path, stable_scans=2)
+
+    def ingest_batch(paths: Sequence[Path]) -> None:
+        papers: list[Paper] = []
+        skipped: list[str] = []
+        for path in paths:
+            try:
+                papers.extend(load_papers_from_path(path))
+            except (ValueError, OSError) as exc:
+                skipped.append(f"{path.name}: {exc}")
+        for note in skipped:
+            sys.stderr.write(f"watch: skipped {note}\n")
+        if not papers:
+            return
+        try:
+            summary = manager.ingest_papers(
+                org_id=org,
+                workspace_id=workspace_id,
+                papers=papers,
+            )
+        except (KeyError, ValueError, FileNotFoundError, OSError, sqlite3.Error) as exc:
+            sys.stderr.write(f"watch: ingest failed: {exc}\n")
+            return
+        names = ", ".join(path.name for path in paths)
+        if as_json:
+            payload = {
+                "files": [path.name for path in paths],
+                "papers": summary.papers_submitted,
+                "verified_claims": summary.verified_claim_count,
+                "rejected_claims": summary.rejected_claim_count,
+                "total_papers": summary.total_papers,
+                "total_claims": summary.total_claims,
+                "total_edges": summary.total_edges,
+            }
+            sys.stdout.write(json.dumps(payload, sort_keys=True) + "\n")
+        else:
+            sys.stdout.write(
+                f"watch: ingested {summary.papers_submitted} paper(s) from "
+                f"{names} -> {org}/{workspace_id} "
+                f"(workspace totals: papers={summary.total_papers} "
+                f"claims={summary.total_claims} edges={summary.total_edges})\n"
+            )
+            sys.stdout.flush()
+
+    polls = 0
+    try:
+        while True:
+            ready = watcher.poll()
+            polls += 1
+            if ready:
+                ingest_batch([dir_path / name for name in ready])
+            if once and polls >= watcher.stable_scans:
+                break
+            time.sleep(interval)
+    except KeyboardInterrupt:
+        sys.stderr.write("watch: stopped (Ctrl-C)\n")
+        return 0
+    if once:
+        sys.stderr.write("watch: single pass complete\n")
+    return 0
+
+
+def _cmd_status(
+    root: str | None,
+    store: str | None,
+    as_json: bool,
+) -> int:
+    """One-shot health dashboard over a workspace root or a store file."""
+    try:
+        if store is not None:
+            store_health = collect_store_status(Path(store))
+            if as_json:
+                sys.stdout.write(
+                    json.dumps(
+                        store_health.model_dump(mode="json"), sort_keys=True, indent=2
+                    )
+                    + "\n"
+                )
+            else:
+                sys.stdout.write(
+                    f"store {store_health.path} ({store_health.format}): "
+                    f"papers={store_health.papers} claims={store_health.claims} "
+                    f"edges={store_health.edges}"
+                    + (
+                        f" schema=v{store_health.schema_version}\n"
+                        if store_health.schema_version is not None
+                        else "\n"
+                    )
+                )
+            return 0
+
+        if root is not None:
+            root_path = Path(root)
+            if not root_path.is_dir():
+                sys.stderr.write(f"Workspace root does not exist: {root}\n")
+                return 2
+        else:
+            configured = load_scigraph_config().workspace_root
+            if not configured:
+                sys.stderr.write(
+                    "No workspace root configured; pass --root <dir>.\n"
+                )
+                return 2
+            root_path = Path(configured)
+
+        report = collect_status(root_path)
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        sys.stderr.write(f"Status failed: {exc}\n")
+        return 2
+
+    if as_json:
+        sys.stdout.write(
+            json.dumps(report.model_dump(mode="json"), sort_keys=True, indent=2) + "\n"
+        )
+        return 0
+
+    sys.stdout.write(
+        f"SciGraph status — root {report.root} "
+        f"({len(report.workspaces)} workspace(s))\n"
+    )
+    for health in report.workspaces:
+        schema = (
+            f"v{health.schema_version}" if health.schema_version is not None else "n/a"
+        )
+        sys.stdout.write(
+            f"  {health.org_id}/{health.workspace_id} ({health.name}): "
+            f"papers={health.papers} claims={health.claims} edges={health.edges} "
+            f"schema={schema} watches={health.watches} "
+            f"audit={health.audit_events} events "
+            f"({health.torn_audit_lines} torn)"
+            + (
+                f" last_ingest={health.last_ingest_at_utc}\n"
+                if health.last_ingest_at_utc
+                else "\n"
+            )
+        )
+    sys.stdout.write(
+        f"totals: papers={report.total_papers} "
+        f"claims={report.total_claims} edges={report.total_edges}\n"
+    )
+    return 0
