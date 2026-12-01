@@ -135,10 +135,10 @@ _NUM = r"(?:\d|" + _NUMWORD + r"|" + _NUMWORD[:-2] + r"\d)"
 # stems (``_FOLD_STEMS_NOUN`` — ``half fold 15`` blocks but
 # ``multiple fold intermediates``/``load fold mutants`` attest;
 # ``fold intermediates`` is lexicalized folding-literature prose).
-# ``_FOLD_STEMS_SPACED`` = CORE + NOUN, dropping the ``s?`` widening
-# so every regular plural is excluded stem-generally, plus the
-# inherently-plural stems ``tons``/``loads``/``lots``/``halves``/
-# ``grosses``.
+# ``_FOLD_STEMS_SPACED`` = CORE + NOUN with no ``s?`` — every regular
+# plural is excluded stem-generally, and the inherently-plural stems
+# ``tons``/``loads``/``lots``/``halves``/``grosses`` stay out too
+# (they exist only in ``_FOLD_STEMS`` for the dash variant).
 _FOLD_STEMS = (
     r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
     r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
@@ -161,23 +161,34 @@ _FOLD_STEMS_CORE = (
     r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
     r"ninety|hundred|thousand|million|billion|trillion|lakh|crore|"
     r"single|double|treble|triple|quadruple|quintuple|"
-    r"sextuple|septuple|octuple|nonuple|decuple|multi|twin"
+    r"sextuple|septuple|octuple|nonuple|decuple|twin"
 )
 _FOLD_STEMS_NOUN = (
     r"dozen|score|gross|pair|couple|few|much|lot|plenty|ton|load|"
-    r"number|half|quarter|handful|thereabouts|many|several|multiple"
+    r"number|half|quarter|handful|thereabouts|many|several|multi|"
+    r"multiple"
 )
 _FOLD_STEMS_SPACED = _FOLD_STEMS_CORE + "|" + _FOLD_STEMS_NOUN
+# Separator classes for ``Xfold`` compounds — whitespace, dash/minus
+# family plus the invisible hyphen bullets U+2043/U+FE58 (which read
+# as compound joins, like U+02D7 which the lookalike fold already
+# maps to ``-``).
+_FOLD_SEP = r"[\s\u2010-\u2015\u2043\ufe58\u2212-]"
+_FOLD_SEP_DASH = r"[-\u2010-\u2015\u2212\u2043\ufe58]"
 # Numeral proof for spaced ``X fold``/``X folded``/``X folds`` — a
-# digit or numword after optional separators and magnitude
-# approximators (``double folded about 15``/``two folds roughly 15``
-# block; ``double folded into 15``/``many folds of the membrane``
-# attest — ``into``/``of``/``to`` are verb-phrase connectors, not
-# approximators).
+# digit or numword after optional separators (incl. tilde/±
+# approximator glyphs) and magnitude approximators/idioms (``double
+# folded about 15``/``two folds roughly 15``/``double folded up to
+# 15``/``double folded ~15`` block; ``double folded into 15``/
+# ``many folds of the membrane`` attest — ``into``/``of``/``to`` are
+# verb-phrase connectors, not approximators).
+_FOLD_SEP_LA = r"[\s\u2010-\u2015\u2043\ufe58~\u2248\u2053\u301c\u3030\uff5e\u00b1\u2212\u2213-]"
 _FOLD_FOLLOW_NUM = (
-    r"(?=[\s\u2010-\u2015\u2212-]*"
-    r"(?:(?:about|around|roughly|approximately|nearly|almost|circa)"
-    r"\b[\s\u2010-\u2015\u2212-]*)*(?:\d|" + _NUMWORD + r"))"
+    r"(?=" + _FOLD_SEP_LA + r"*"
+    r"(?:(?:about|around|roughly|approximately|approx|nearly|almost|"
+    r"circa|est|ca|up to|at most|at least|or so|give or take|"
+    r"plus or minus|vs|over|under|exceeding|surpassing|topping|"
+    r"reaching)\b" + _FOLD_SEP_LA + r"*)*(?:\d|" + _NUMWORD + r"))"
 )
 # Marker->digit bridge: whitespace, connectors, comparison and
 # grouping glyphs — ``n = 10 to =15``/``or >= 5``/``to "15"``/
@@ -227,7 +238,7 @@ _MIDWORD = (
     r"thrice|doubl(?:e|es|ed|ing)|tripl(?:e|es|ed|ing)|"
     r"trebl(?:e|es|ed|ing)|quadrupl(?:e|es|ed|ing)|every|each|"
     r"(?:" + _FOLD_STEMS + r")"
-    r"s?[\s\u2010-\u2015\u2212-]*fold(?:s|ed|ing)?|"
+    r"s?" + _FOLD_SEP + r"*fold(?:s|ed|ing)?|"
     r"very|better|worse|higher|"
     r"lower|give|take|upwards|downwards|thereabouts|"
     r"from|between|for|inside|everywhere|exactly|precisely|"
@@ -317,9 +328,9 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + _MID + _BRIDGE + _NUM
     + r"|[\s\u2010-\u2015\u2212\-:\"'()\[\]{}]+(?i:and|et)(?=\d|[^\w]|[^\d\W]*\d)"
     + _MID + _BRIDGE + _NUM
-    + r"|[^\w]+(?i:folds?|\d+(?:\.\d+)?[\s\u2010-\u2015\u2212-]*"
+    + r"|[^\w]+(?i:folds?|\d+(?:\.\d+)?" + _FOLD_SEP + r"*"
     + r"fold(?:s|ed|ing)?|"
-    + r"\d+(?:\.\d+)?[\s\u2010-\u2015\u2212-]*x\b|"
+    + r"\d+(?:\.\d+)?" + _FOLD_SEP + r"*x\b|"
     # ``Xfold`` compounds split by separator content: glued or any run
     # containing a dash/minus keeps plurals + ``-ed``/``-ing`` — the
     # lookahead requires a dash inside the run so mixed forms like
@@ -335,14 +346,14 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     # stems (``_FOLD_STEMS_NOUN`` — ``multiple fold intermediates``
     # attests).
     + r"(?:" + _FOLD_STEMS + r")"
-    + r"s?(?:(?=[\s\u2010-\u2015\u2212-]*[-\u2010-\u2015\u2212])"
-    + r"[\s\u2010-\u2015\u2212-]*|)fold(?:s|ed|ing)?|"
+    + r"s?(?:(?=" + _FOLD_SEP + r"*" + _FOLD_SEP_DASH + r")"
+    + _FOLD_SEP + r"*|)fold(?:s|ed|ing)?|"
     + r"(?:" + _FOLD_STEMS_SPACED + r")"
-    + r"[\s\u2010-\u2015\u2212-]*fold(?:s|ed|ing)" + _FOLD_FOLLOW_NUM + r"|"
+    + _FOLD_SEP + r"*fold(?:s|ed|ing)" + _FOLD_FOLLOW_NUM + r"|"
     + r"(?:" + _FOLD_STEMS_CORE + r")"
-    + r"[\s\u2010-\u2015\u2212-]*fold|"
+    + _FOLD_SEP + r"*fold|"
     + r"(?:" + _FOLD_STEMS_NOUN + r")"
-    + r"[\s\u2010-\u2015\u2212-]*fold" + _FOLD_FOLLOW_NUM + r"|"
+    + _FOLD_SEP + r"*fold" + _FOLD_FOLLOW_NUM + r"|"
     + r"percent(?:ages?|ile|s)?|"
     + r"per[\s\u2010-\u2015-]+cent(?:ile)?|per[\s\u2010-\u2015-]+mille|"
     + r"per[\s\u2010-\u2015-]+(?:thousand|million|billion|trillion|lakh|crore)|"
