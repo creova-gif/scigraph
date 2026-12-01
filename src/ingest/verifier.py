@@ -180,15 +180,21 @@ _FOLD_SEP_DASH = r"[-\u2010-\u2015\u2212\u2043\ufe58]"
 # approximator glyphs) and magnitude approximators/idioms (``double
 # folded about 15``/``two folds roughly 15``/``double folded up to
 # 15``/``double folded ~15`` block; ``double folded into 15``/
-# ``many folds of the membrane`` attest — ``into``/``of``/``to`` are
-# verb-phrase connectors, not approximators).
-_FOLD_SEP_LA = r"[\s\u2010-\u2015\u2043\ufe58~\u2248\u2053\u301c\u3030\uff5e\u00b1\u2212\u2213-]"
+# ``double folded over half the membrane``/``many folds of the
+# membrane`` attest — ``into``/``of``/``to``/``over``/``under``/``vs``
+# are verb/preposition connectors, not approximators).
+_FOLD_SEP_LA = (
+    r"[\s\u2010-\u2015\u2043\ufe58~\u2248\u223c\u2264\u2265\u2272\u2273<>"
+    r"\u2053\u301c\u3030\uff5e\u00b1\u2212\u2213-]"
+)
 _FOLD_FOLLOW_NUM = (
     r"(?=" + _FOLD_SEP_LA + r"*"
-    r"(?:(?:about|around|roughly|approximately|approx|nearly|almost|"
+    r"(?:(?:(?:about|around|roughly|approximately|approx|nearly|almost|"
     r"circa|est|ca|up to|at most|at least|or so|give or take|"
-    r"plus or minus|vs|over|under|exceeding|surpassing|topping|"
-    r"reaching)\b" + _FOLD_SEP_LA + r"*)*(?:\d|" + _NUMWORD + r"))"
+    r"plus or minus|exceeding|surpassing|topping|reaching|"
+    r"more than|less than|no more than|upwards of|in excess of|"
+    r"on the order of)\b|(?:ca|est|approx|c|cir)\.)"
+    + _FOLD_SEP_LA + r"*)*(?:\d|" + _NUMWORD + r"))"
 )
 # Marker->digit bridge: whitespace, connectors, comparison and
 # grouping glyphs — ``n = 10 to =15``/``or >= 5``/``to "15"``/
