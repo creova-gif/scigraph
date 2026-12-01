@@ -3331,3 +3331,74 @@ def test_boundary_fold_compound_full_stem_coverage() -> None:
             VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
             not in res.failures
         ), text
+
+
+def test_boundary_fold_compound_separated_and_plural_stems() -> None:
+    # protects=spaced-fold evasion: pass-27 allowed internal separators
+    # and plural stems inside the compound — ``to double fold 15``/
+    # ``to double-fold 15``/``to single fold 15``/``to multi-fold 15``/
+    # ``to pair fold 15``/``to number fold 15``/``to quintuple fold 15``
+    # assert magnitudes and must block after heads AND bare; plural
+    # stems (``dozensfold``/``lakhsfold``/``croresfold``/``halvesfold``/
+    # ``grossesfold``) and ``twin`` join the stem set.
+    for text in (
+        "n = 10 to double fold 15, p < 0.051.",
+        "n = 10 to double-fold 15, p < 0.051.",
+        "n = 10 to single fold 15, p < 0.051.",
+        "n = 10 to single-fold 15, p < 0.051.",
+        "n = 10 to triple folding 15, p < 0.051.",
+        "n = 10 to many fold 15, p < 0.051.",
+        "n = 10 to multi-fold 15, p < 0.051.",
+        "n = 10 to pair fold 15, p < 0.051.",
+        "n = 10 to ton fold 15, p < 0.051.",
+        "n = 10 to load fold 15, p < 0.051.",
+        "n = 10 to number fold 15, p < 0.051.",
+        "n = 10 to plenty fold 15, p < 0.051.",
+        "n = 10 to quintuple fold 15, p < 0.051.",
+        "n = 10 to double folded 15, p < 0.051.",
+        "n = 10 to billion fold 15, p < 0.051.",
+        "n = 10 to trillion-fold 15, p < 0.051.",
+        "n = 10 to dozensfold 15, p < 0.051.",
+        "n = 10 to scoresfold 15, p < 0.051.",
+        "n = 10 to lakhsfold 15, p < 0.051.",
+        "n = 10 to croresfold 15, p < 0.051.",
+        "n = 10 to pairsfold 15, p < 0.051.",
+        "n = 10 to halvesfold 15, p < 0.051.",
+        "n = 10 to grossesfold 15, p < 0.051.",
+        "n = 10 to twinfold 15, p < 0.051.",
+        "n = 10 to twin fold 15, p < 0.051.",
+        "n = 10 to twin-fold 15, p < 0.051.",
+        "n = 10 double fold 15, p < 0.051.",
+        "n = 10 single-fold 15, p < 0.051.",
+        "n = 10 multi fold 15, p < 0.051.",
+        "n = 10 dozensfold 15, p < 0.051.",
+        "n = 10 lakhsfold 15, p < 0.051.",
+        "n = 10 croresfold 15, p < 0.051.",
+        "n = 10 twinfold 15, p < 0.051.",
+        "n = 10 halvesfold 15, p < 0.051.",
+    ):
+        _boundary_fail(text, "fold-compound-separated")
+    # protects=legit prose: the compound still requires a quantity
+    # stem before ``fold`` — bare ``fold`` uses, non-fold words, and
+    # ``-fold`` lookalikes attest.
+    for text in (
+        "DOI: 10.5555/x.001 n = 10 to fold 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to protein fold 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to double folder 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to double foldable 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to unfold fold 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to manifold fold 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to twofold, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to fold, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to twin, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to twins 15, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        res = verify_claim_verbatim(paper, claim)
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            not in res.failures
+        ), text
