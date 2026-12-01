@@ -1,7 +1,8 @@
 import time
 from dataclasses import dataclass
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from graph.claim_graph import ClaimGraph
 from ingest.extractor import (
@@ -15,6 +16,7 @@ from ingest.verifier import verify_claim_verbatim, verify_paper_claims
 from scigraph.models import (
     BenchmarkMetrics,
     ClaimTuple,
+    ClaimVerificationResult,
     ComparisonOperator,
     ContradictionPair,
     EffectDirection,
@@ -29,6 +31,34 @@ from scigraph.models import (
 )
 from solver.symbolic import detect_contradictions, propose_falsifiable_experiments
 
+BenchmarkExtractionPath = Literal["pdf_bytes", "layout_blocks"]
+"""How the benchmark paper's text was produced: the first five corpus papers
+round-trip through a rendered PDF byte stream; the rest ingest layout blocks
+directly."""
+
+
+class BenchmarkPaperOutcome(BaseModel):
+    """Per-paper benchmark breakdown row (REST ``/api/v1/benchmark/audit``).
+
+    TP/FP/FN are computed against the spec's ``gold_tuples`` exactly as the
+    aggregate ``BenchmarkMetrics`` counts are — per-paper rows always sum to
+    the headline precision/recall denominators.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    paper_id: str = Field(min_length=1)
+    doi: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    extraction_path: BenchmarkExtractionPath
+    true_positives: int = Field(ge=0)
+    false_positives: int = Field(ge=0)
+    false_negatives: int = Field(ge=0)
+    verified_claims: int = Field(ge=0)
+    rejected_claims: int = Field(ge=0)
+    review_items: int = Field(ge=0)
+    admitted: bool
+
 
 @dataclass(frozen=True, slots=True)
 class BenchmarkAuditBundle:
@@ -37,6 +67,11 @@ class BenchmarkAuditBundle:
     reports: tuple[PaperVerificationReport, ...]
     contradictions: tuple[ContradictionPair, ...]
     experiments: tuple[FalsifiableExperiment, ...]
+    paper_outcomes: tuple[BenchmarkPaperOutcome, ...] = ()
+    # One ClaimVerificationResult per planted adversarial decoy claim —
+    # ``verified=True`` here is a gate failure (a fabricated statistic was
+    # admitted), the retained failure case the audit exists to expose.
+    decoy_outcomes: tuple[ClaimVerificationResult, ...] = ()
 
 
 class BenchmarkPaperSpec(BaseModel):
@@ -1198,8 +1233,13 @@ def run_benchmark_audit() -> BenchmarkAuditBundle:
     fabricated_dois_accepted = 0
     fabricated_p_values_accepted = 0
     adversarial_decoys_rejected = 0
+    paper_outcomes: list[BenchmarkPaperOutcome] = []
+    decoy_outcomes: list[ClaimVerificationResult] = []
 
     for idx, spec in enumerate(BENCHMARK_30_PAPERS):
+        extraction_path: BenchmarkExtractionPath = (
+            "pdf_bytes" if idx < 5 else "layout_blocks"
+        )
         if idx < 5:
             pdf_bytes = render_blocks_to_pdf_bytes(spec.blocks)
             paper = extract_paper_from_pdf_bytes(spec.paper_id, pdf_bytes)
@@ -1226,13 +1266,32 @@ def run_benchmark_audit() -> BenchmarkAuditBundle:
         }
         gold_set = set(spec.gold_tuples)
 
-        tp += len(extracted_set & gold_set)
-        fp += len(extracted_set - gold_set)
-        fn += len(gold_set - extracted_set)
+        paper_tp = len(extracted_set & gold_set)
+        paper_fp = len(extracted_set - gold_set)
+        paper_fn = len(gold_set - extracted_set)
+        tp += paper_tp
+        fp += paper_fp
+        fn += paper_fn
+        paper_outcomes.append(
+            BenchmarkPaperOutcome(
+                paper_id=spec.paper_id,
+                doi=spec.doi,
+                title=spec.title,
+                extraction_path=extraction_path,
+                true_positives=paper_tp,
+                false_positives=paper_fp,
+                false_negatives=paper_fn,
+                verified_claims=len(report.verified_claims),
+                rejected_claims=len(report.rejected_claim_ids),
+                review_items=len(report.review_items),
+                admitted=report.admitted,
+            )
+        )
 
         decoys = build_adversarial_decoy_claims(paper)
         for decoy in decoys:
             res = verify_claim_verbatim(paper, decoy)
+            decoy_outcomes.append(res)
             if not res.verified:
                 adversarial_decoys_rejected += 1
             else:
@@ -1275,6 +1334,8 @@ def run_benchmark_audit() -> BenchmarkAuditBundle:
         reports=tuple(reports),
         contradictions=contradictions,
         experiments=experiments,
+        paper_outcomes=tuple(paper_outcomes),
+        decoy_outcomes=tuple(decoy_outcomes),
     )
 
 

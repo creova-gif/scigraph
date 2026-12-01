@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from evals.benchmark import evaluate_benchmark
+from evals.benchmark import run_benchmark_audit
 from graph.claim_graph import ClaimGraph
 from graph.scoring import compute_topic_consensus, score_claim_evidence
 from graph.store import GraphSQLiteStore, load_graph_json
@@ -263,6 +263,43 @@ def _build_openapi_spec() -> dict[str, Any]:
                     "summary": "Run the deterministic 30-paper benchmark corpus audit",
                     "responses": {
                         "200": {"description": "BenchmarkMetrics payload"}
+                    },
+                }
+            },
+            "/api/v1/benchmark/audit": {
+                "get": {
+                    "summary": (
+                        "Benchmark audit bundle: aggregate metrics plus "
+                        "per-paper outcomes, per-paper verification reports, "
+                        "and per-decoy adversarial results"
+                    ),
+                    "responses": {
+                        "200": {
+                            "description": (
+                                "Benchmark audit payload (metrics, papers, "
+                                "decoys, reports, contradictions, experiments)"
+                            )
+                        }
+                    },
+                }
+            },
+            "/api/v1/needs-review": {
+                "get": {
+                    "summary": (
+                        "List claim proposals staged in needs_review.jsonl "
+                        "for this workspace (EXP-A review queue, read-only)"
+                    ),
+                    "parameters": [
+                        {
+                            "name": "limit",
+                            "in": "query",
+                            "schema": {"type": "integer", "minimum": 1},
+                        },
+                    ],
+                    "responses": {
+                        "200": {"description": "Staged review items"},
+                        "400": {"description": "Unbound workspace or invalid query parameter"},
+                        "404": {"description": "Workspace not found"},
                     },
                 }
             },
@@ -542,7 +579,7 @@ class SciGraphApp:
         self._requests_total: int = 0
         self._errors_total: int = 0
         self._rate_limited_total: int = 0
-        self._benchmark_payload: dict[str, Any] | None = None
+        self._benchmark_audit_payload: dict[str, Any] | None = None
 
     def handle_request(
         self,
@@ -742,6 +779,12 @@ class SciGraphApp:
             return self._require_get(method, lambda: self._handle_edges())
         if path == "/api/v1/benchmark":
             return self._require_get(method, lambda: self._handle_benchmark())
+        if path == "/api/v1/benchmark/audit":
+            return self._require_get(method, lambda: self._handle_benchmark_audit())
+        if path == "/api/v1/needs-review":
+            return self._require_get(
+                method, lambda: self._handle_needs_review(params)
+            )
         if path == "/api/v1/contradictions":
             return self._require_get(method, lambda: self._handle_contradictions())
         if path == "/api/v1/consensus":
@@ -945,16 +988,100 @@ class SciGraphApp:
             {"count": len(edges), "edges": edges},
         )
 
+    def _benchmark_audit(self) -> dict[str, Any]:
+        """Run the deterministic 30-paper audit once; cache the JSON payload.
+
+        Both ``/api/v1/benchmark`` (metrics slice) and
+        ``/api/v1/benchmark/audit`` (full bundle) share this single run —
+        the audit is deterministic but not free (PDF render + 30-paper
+        verify), so per-instance caching mirrors the pre-existing
+        ``/api/v1/benchmark`` behavior. Only Pydantic ``model_dump`` output
+        is serialized; the bundle's ``graph`` never leaves the process.
+        """
+        payload = self._benchmark_audit_payload
+        if payload is None:
+            bundle = run_benchmark_audit()
+            payload = {
+                "metrics": bundle.metrics.model_dump(mode="json"),
+                "papers": [
+                    outcome.model_dump(mode="json")
+                    for outcome in bundle.paper_outcomes
+                ],
+                "decoys": [
+                    outcome.model_dump(mode="json")
+                    for outcome in bundle.decoy_outcomes
+                ],
+                "reports": [
+                    report.model_dump(mode="json") for report in bundle.reports
+                ],
+                "contradictions": [
+                    pair.model_dump(mode="json") for pair in bundle.contradictions
+                ],
+                "experiments": [
+                    exp.model_dump(mode="json") for exp in bundle.experiments
+                ],
+            }
+            with self._lock:
+                if self._benchmark_audit_payload is None:
+                    self._benchmark_audit_payload = payload
+        return payload
+
     def _handle_benchmark(self) -> ServerResponse:
         """Deterministic 30-paper benchmark; payload cached after first run."""
-        payload = self._benchmark_payload
-        if payload is None:
-            metrics = evaluate_benchmark()
-            payload = metrics.model_dump(mode="json")
-            with self._lock:
-                if self._benchmark_payload is None:
-                    self._benchmark_payload = payload
-        return _json_response(HTTPStatus.OK, payload)
+        return _json_response(HTTPStatus.OK, self._benchmark_audit()["metrics"])
+
+    def _handle_benchmark_audit(self) -> ServerResponse:
+        """Full audit bundle: per-paper outcomes, reports, and decoy results."""
+        return _json_response(HTTPStatus.OK, self._benchmark_audit())
+
+    def _handle_needs_review(self, params: dict[str, list[str]]) -> ServerResponse:
+        """Read-only view of the workspace's staged needs_review.jsonl queue."""
+        if (
+            self.workspace_manager is None
+            or self.org_id is None
+            or self.workspace_id is None
+        ):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                "Cannot read needs-review queue without a configured workspace",
+            )
+
+        limit: int | None = None
+        limit_raw = _first_param(params, "limit")
+        if limit_raw is not None:
+            try:
+                limit = int(limit_raw)
+            except ValueError:
+                return _error_response(
+                    HTTPStatus.BAD_REQUEST,
+                    f"Invalid limit {limit_raw!r}; expected an integer >= 1",
+                )
+            if limit < 1:
+                return _error_response(
+                    HTTPStatus.BAD_REQUEST,
+                    f"Invalid limit {limit_raw!r}; expected an integer >= 1",
+                )
+
+        try:
+            items = self.workspace_manager.read_needs_review(
+                self.org_id,
+                self.workspace_id,
+                limit=limit,
+            )
+        except FileNotFoundError as exc:
+            return _error_response(HTTPStatus.NOT_FOUND, str(exc))
+        except ValueError as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
+        except OSError as exc:
+            return _error_response(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                f"Workspace needs-review read error: {exc}",
+            )
+
+        return _json_response(
+            HTTPStatus.OK,
+            {"items": [item.model_dump(mode="json") for item in items]},
+        )
 
     def _handle_health(self) -> ServerResponse:
         with self._lock:

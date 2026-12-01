@@ -305,7 +305,47 @@
       + '<button class="sg-btn solid" id="sg-vf-run">RUN VERIFICATION →</button> '
       + '<span id="sg-vf-status" class="sg-mono-tag" style="margin-left:10px"></span>'
       + '<div id="sg-vf-out" style="margin-top:16px"></div>'
-      + "</div></div>" + SG.honestyLine();
+      + "</div></div>"
+      + '<section class="sg-panel" style="margin-top:16px" aria-label="Staged review queue">'
+      + '<div class="sg-panel-head"><span>STAGED FOR REVIEW — needs_review.jsonl</span>'
+      + '<span id="sg-vf-staged-count"></span></div>'
+      + '<div class="sg-panel-body" id="sg-vf-staged">'
+      + SG.working("loading staged items") + "</div></section>"
+      + SG.honestyLine();
+    // Persistent review queue: proposals the deterministic layer could not
+    // place (absent/ambiguous verbatim span) staged by workspace ingest.
+    // Read-only — resolve/mutation endpoints are a documented residual.
+    api("/api/v1/needs-review").then(function (resp) {
+      var items = resp.items || [];
+      var host = document.getElementById("sg-vf-staged");
+      document.getElementById("sg-vf-staged-count").textContent = items.length + " STAGED";
+      if (!items.length) {
+        host.innerHTML = SG.emptyState(
+          "No staged proposals — needs_review.jsonl is empty or absent for this workspace."
+        );
+        return;
+      }
+      host.innerHTML = "<ul class='sg-list'>" + items.map(function (it, i) {
+        return "<li><div class='sg-mono-data' style='margin-bottom:4px'>"
+          + SG.accessionCompact("REV", i + 1, "candidate", "staged")
+          + " " + SG.tag(String(it.reason || "?").replace(/_/g, " "), { dashed: true })
+          + " · " + esc(it.paper_id || "?") + " · " + esc(it.claim_id || "")
+          + "</div>"
+          + '<div class="sg-verbatim" style="font-size:11px">' + esc(it.verbatim_text || "") + "</div>"
+          + (it.detail ? '<div class="sg-caption sg-muted" style="margin-top:4px">' + esc(it.detail) + "</div>" : "")
+          + "</li>";
+      }).join("") + "</ul>"
+        + '<p class="sg-caption sg-muted" style="margin-top:10px">Staged items are '
+        + "read-only here — resolution (accept/reject/re-ingest) has no API surface yet.</p>";
+    }).catch(function (err) {
+      var host = document.getElementById("sg-vf-staged");
+      if (host) {
+        host.innerHTML = SG.emptyState(
+          "Staged queue unavailable — workspace not bound or endpoint error (HTTP "
+          + (err && err.status ? err.status : "?") + ")."
+        );
+      }
+    });
     var btn = document.getElementById("sg-vf-run");
     var out = document.getElementById("sg-vf-out");
     var status = document.getElementById("sg-vf-status");
@@ -464,7 +504,13 @@
             return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="#0E0E0D" stroke-width="1" stroke-dasharray="2 4"/>';
         }
       }
-      var edgeSvgs = edges.map(edgeSvg).join("");
+      // Wrap each edge in an addressable group so node selection can reveal
+      // the edge neighborhood (traverse motion, SCIGRAPH_MOTION_SYSTEM).
+      var edgeSvgs = edges.map(function (e) {
+        return '<g class="sg-edge-g" data-src="' + esc(e.source_claim_id) + '"'
+          + ' data-tgt="' + esc(e.target_claim_id) + '">'
+          + edgeSvg(e) + "</g>";
+      }).join("");
 
       var nodes = claims.map(function (c) {
         var p = pos[c.claim_id];
@@ -524,6 +570,13 @@
         + (edges.length ? "" : SG.emptyState("No evidence edges in graph."))
         + "</section>" + SG.honestyLine();
 
+      var field = document.getElementById("sg-field");
+      function clearTraverse() {
+        if (field) field.classList.remove("traversing");
+        el.querySelectorAll(".sg-edge-g.traverse").forEach(function (g) {
+          g.classList.remove("traverse");
+        });
+      }
       var insp = document.getElementById("sg-graph-insp");
       el.querySelectorAll(".sg-graph-node").forEach(function (node) {
         node.addEventListener("click", function () {
@@ -532,14 +585,28 @@
           el.querySelectorAll(".sg-graph-node").forEach(function (n) {
             n.setAttribute("aria-selected", String(n === node));
           });
+          // Traverse: reveal this node's edge neighborhood over 240ms
+          // (CSS-only; prefers-reduced-motion collapses it to instant).
+          clearTraverse();
+          if (field) field.classList.add("traversing");
+          var cid = claim.claim_id;
+          el.querySelectorAll(".sg-edge-g").forEach(function (g) {
+            if (g.getAttribute("data-src") === cid || g.getAttribute("data-tgt") === cid) {
+              g.classList.add("traverse");
+            }
+          });
           insp.hidden = false;
+          // Slide-in commit; exit stays instant (hidden) per motion spec.
+          requestAnimationFrame(function () { insp.classList.add("sg-in"); });
           insp.innerHTML = '<div class="sg-panel-head"><span>INSPECTOR</span>'
             + '<button type="button" class="sg-btn small" id="sg-insp-close">CLOSE</button></div>'
             + '<div style="padding:12px">' + SG.claimCard(claim, { contested: !!contested[claim.claim_id] })
             + '<div style="padding:8px 4px 0"><a class="sg-btn small" href="#/evidence">EVIDENCE →</a> '
             + '<a class="sg-btn small" href="#/contradictions">CONTRADICTIONS →</a></div></div>';
           document.getElementById("sg-insp-close").addEventListener("click", function () {
+            insp.classList.remove("sg-in");
             insp.hidden = true;
+            clearTraverse();
           });
           SG.announce("Inspecting " + claim.claim_id);
         });
@@ -807,22 +874,115 @@
     try {
       var results = await Promise.allSettled([
         api("/api/v1/benchmark"),
+        api("/api/v1/benchmark/audit"),
         api("/health"),
       ]);
       var bm = results[0].status === "fulfilled" ? results[0].value : null;
-      var health = results[1].status === "fulfilled" ? results[1].value : null;
+      var audit = results[1].status === "fulfilled" ? results[1].value : null;
+      var health = results[2].status === "fulfilled" ? results[2].value : null;
       if (results[0].status === "rejected") { renderError(el, results[0].reason); return; }
       var m = bm || {};
       function metric(v, label, qualifier) {
         return '<div class="sg-kpi"><div class="v">' + esc(v != null ? v : SG.absence("not reported")) + "</div>"
           + '<div class="l">' + esc(label) + "<br>" + esc(qualifier || "") + "</div></div>";
       }
+      // Audit bundle: per-paper outcomes + retained decoy failure cases.
+      // Both benchmark endpoints share one cached deterministic run server-side.
+      var papers = (audit && audit.papers) || [];
+      var decoys = (audit && audit.decoys) || [];
+      function ratio(num, den) {
+        return den > 0 ? (num / den).toFixed(4) : SG.absence("no denominator");
+      }
+      // Per-extraction-path breakdown (pdf_bytes corpus round-trip vs direct
+      // layout-block ingest) — the honest "per-layout" cut the audit exposes.
+      var byPath = {};
+      papers.forEach(function (p) {
+        var k = p.extraction_path || "unknown";
+        var g = byPath[k] || (byPath[k] = { tp: 0, fp: 0, fn: 0, n: 0, rejected: 0, review: 0 });
+        g.tp += p.true_positives || 0; g.fp += p.false_positives || 0; g.fn += p.false_negatives || 0;
+        g.n += 1; g.rejected += p.rejected_claims || 0; g.review += p.review_items || 0;
+      });
+      var pathKeys = Object.keys(byPath).sort();
+      var pathRows = pathKeys.map(function (k) {
+        var g = byPath[k];
+        return "<tr><td>" + esc(k) + "</td><td>" + g.n + "</td>"
+          + "<td>" + g.tp + "</td><td>" + g.fp + "</td><td>" + g.fn + "</td>"
+          + "<td>" + ratio(g.tp, g.tp + g.fp) + "</td>"
+          + "<td>" + ratio(g.tp, g.tp + g.fn) + "</td>"
+          + "<td>" + g.rejected + " / " + g.review + "</td></tr>";
+      }).join("");
+      var paperRows = papers.map(function (p) {
+        var bad = (p.false_positives > 0) || (p.false_negatives > 0) || !p.admitted;
+        return "<tr" + (bad ? ' class="clickable" style="box-shadow:inset 2px 0 0 var(--sg-ink)"' : "") + ">"
+          + "<td class='sg-mono-data'>" + esc(p.paper_id) + "</td>"
+          + "<td>" + esc(p.extraction_path || SG.absence("not reported")) + "</td>"
+          + "<td>" + (p.true_positives || 0) + "</td><td>" + (p.false_positives || 0) + "</td><td>" + (p.false_negatives || 0) + "</td>"
+          + "<td>" + (p.verified_claims || 0) + " / " + (p.rejected_claims || 0) + " / " + (p.review_items || 0) + "</td>"
+          + "<td>" + (p.admitted ? SG.tag("admitted", { signal: true }) : SG.tag("not admitted", { dashed: true })) + "</td></tr>";
+      }).join("");
+      // Retained failure cases: extraction misses plus decoys that PASSED the
+      // verbatim gate (a fabricated statistic admitted = gate failure).
+      var missed = papers.filter(function (p) {
+        return (p.false_positives > 0) || (p.false_negatives > 0) || !p.admitted;
+      });
+      var decoyLeaks = decoys.filter(function (d) { return d.verified === true; });
+      var failureHtml = "";
+      if (!audit) {
+        failureHtml = SG.emptyState("Audit bundle unavailable — endpoint error; aggregate metrics above are unaffected.");
+      } else {
+        failureHtml =
+          '<section class="sg-panel" style="margin-top:16px"><div class="sg-panel-head">'
+          + "<span>PER-EXTRACTION-PATH BREAKDOWN</span></div><div class='sg-panel-body'>"
+          + '<div class="sg-table-wrap"><table class="sg-table"><thead><tr>'
+          + "<th>PATH</th><th>PAPERS</th><th>TP</th><th>FP</th><th>FN</th>"
+          + "<th>PRECISION</th><th>RECALL</th><th>REJ / REVIEW</th></tr></thead><tbody>"
+          + (pathRows || "<tr><td colspan='8'>" + SG.absence("no papers in audit") + "</td></tr>")
+          + "</tbody></table></div>"
+          + '<p class="sg-caption sg-muted" style="margin-top:8px">Path = ingestion route: '
+          + "<code class='mono'>pdf_bytes</code> (rendered-PDF round-trip, first 5 corpus papers) "
+          + "vs <code class='mono'>layout_blocks</code> (direct block ingest). Counts are verbatim-gate "
+          + "admissions against each paper's gold tuples; REJ/REVIEW = rejected claims / staged review items.</p>"
+          + "</div></section>"
+          + '<section class="sg-panel" style="margin-top:16px"><div class="sg-panel-head">'
+          + "<span>PER-PAPER OUTCOMES</span><span class='sg-mono-tag'>" + papers.length + " ROWS</span></div>"
+          + '<div class="sg-panel-body"><div class="sg-table-wrap"><table class="sg-table"><thead><tr>'
+          + "<th>PAPER</th><th>PATH</th><th>TP</th><th>FP</th><th>FN</th>"
+          + "<th>VER / REJ / REV</th><th>STATUS</th></tr></thead><tbody>"
+          + paperRows
+          + "</tbody></table></div></div></section>"
+          + '<section class="sg-panel" style="margin-top:16px"><div class="sg-panel-head">'
+          + "<span>FAILURE CASES — RETAINED, NEVER SILENT</span></div><div class='sg-panel-body'>"
+          + (missed.length
+            ? "<p class='sg-small'>Papers with extraction misses or a non-admitted report "
+              + "(inset bar marks the row above):</p><ul class='sg-list'>"
+              + missed.map(function (p) {
+                  return "<li><span class='sg-mono-data'>" + esc(p.paper_id) + "</span> "
+                    + SG.tag(p.extraction_path || "?", {})
+                    + " <span class='sg-caption sg-muted'>FP " + (p.false_positives || 0)
+                    + " · FN " + (p.false_negatives || 0)
+                    + (p.admitted ? "" : " · REPORT NOT ADMITTED") + "</span></li>";
+                }).join("") + "</ul>"
+            : SG.emptyState("No extraction misses — every paper admitted with zero FP/FN."))
+          + (decoyLeaks.length
+            ? "<p class='sg-small' style='margin-top:12px'><strong>GATE FAILURES — fabricated statistics "
+              + "admitted past the verbatim gate:</strong></p><ul class='sg-list'>"
+              + decoyLeaks.map(function (d) {
+                  return "<li><span class='sg-mono-data'>" + esc(d.claim_id || "?") + "</span> "
+                    + "<span class='sg-caption sg-muted'>paper " + esc(d.paper_id || "?") + "</span></li>";
+                }).join("") + "</ul>"
+            : "<p class='sg-small sg-muted' style='margin-top:12px'>"
+              + decoys.length + " planted decoy claim(s); all rejected by the verbatim gate.</p>")
+          + '<p class="sg-caption sg-muted" style="margin-top:10px">Full bundle (reports, contradictions, '
+          + "experiments) via <code class='mono'>scigraph benchmark --json</code> / "
+          + "<code class='mono'>run_benchmark_audit</code>; REST serves this additive JSON shape only.</p>"
+          + "</div></section>";
+      }
       el.innerHTML =
         '<div class="sg-crumbs">EVALUATION / <b>BENCHMARKS</b></div>'
         + '<h1 class="sg-h1">BENCHMARK DASHBOARD</h1>'
         + '<p class="sg-scope-note"><strong>ON BENCHMARK CORPUS</strong> — '
-        + esc(m.total_papers != null ? m.total_papers : "—") + " PAPERS, 5 LAYOUT PROFILES "
-        + "(single-col, two-col, tables-heavy, mixed, scanned-meta). "
+        + esc(m.total_papers != null ? m.total_papers : "—") + " PAPERS across two ingestion paths "
+        + "(pdf_bytes round-trip, layout_blocks). "
         + "THESE NUMBERS DESCRIBE THIS CORPUS — NOT ACCURACY CLAIMS ABOUT SCIENCE, "
         + "NOT A PROMISE ABOUT YOUR PAPERS. REPRODUCE WITH <code class='mono'>scigraph benchmark</code>.</p>"
         + '<div class="sg-kpi-row">'
@@ -843,14 +1003,7 @@
         + (health ? SG.kv("papers", esc(health.papers)) + SG.kv("claims", esc(health.claims)) + SG.kv("api version", esc(health.version)) : SG.emptyState("health endpoint unavailable"))
         + "</div></section>"
         + "</div>"
-        + '<section class="sg-panel" style="margin-top:16px"><div class="sg-panel-head">'
-        + "<span>FAILURE CASES</span></div><div class='sg-panel-body'>"
-        + '<p class="sg-small">Per-layout breakdown and retained failure cases ship in the '
-        + "benchmark audit bundle (<code class='mono'>scigraph benchmark --json</code>, "
-        + "<code class='mono'>run_benchmark_audit</code>). They are not exposed over REST — "
-        + "this dashboard reports aggregate metrics only, honestly labeled.</p>"
-        + SG.unmapped("per-layout failure cases not served by API", "run the CLI benchmark audit for the full bundle")
-        + "</div></section>"
+        + failureHtml
         + SG.honestyLine();
     } catch (err) { renderError(el, err); }
   }

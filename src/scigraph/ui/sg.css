@@ -27,9 +27,11 @@
   --sg-rule: 1.5px;
   --sg-frame: 2px;
 
-  /* Motion: computational, not organic. Only gate-check commit animates. */
+  /* Motion: computational, not organic. Only gate-check commit + graph
+     traverse animate (SCIGRAPH_MOTION_SYSTEM.md). */
   --sg-motion-step: 120ms steps(1);
   --sg-motion-commit: 140ms ease-out;
+  --sg-motion-traverse: 240ms cubic-bezier(.2, .6, .2, 1);
 }
 
 * { box-sizing: border-box; }
@@ -417,7 +419,23 @@ body {
   position: absolute; right: 16px; top: 16px; width: 340px; max-height: calc(100% - 32px);
   overflow-y: auto; background: var(--sg-paper); border: var(--sg-frame) solid var(--sg-ink);
   z-index: 5; box-shadow: none;
+  /* Traverse motion: inspector commits in over 240ms; exit stays instant
+     (hidden attribute) per SCIGRAPH_MOTION_SYSTEM — verified objects are
+     removed, not faded. prefers-reduced-motion collapses this globally. */
+  transform: translateX(14px); opacity: 0;
+  transition: transform var(--sg-motion-traverse), opacity var(--sg-motion-traverse);
 }
+.sg-graph-inspector.sg-in { transform: translateX(0); opacity: 1; }
+
+/* Node→edge focus traverse: selecting a node reveals its edge neighborhood.
+   Edges stay achromatic — emphasis is stroke weight + neighbor dimming,
+   never hue (GRAPHIC_LANGUAGE edge grammar is fixed). */
+.sg-edge-g line, .sg-edge-g path {
+  transition: stroke-width var(--sg-motion-traverse), opacity var(--sg-motion-traverse);
+}
+.sg-graph-field.traversing .sg-edge-g { opacity: 0.28; }
+.sg-graph-field.traversing .sg-edge-g.traverse { opacity: 1; }
+.sg-edge-g.traverse line { stroke-width: 2.6px; }
 .sg-graph-inspector .sg-panel-head { position: sticky; top: 0; background: var(--sg-paper); }
 .sg-graph-hud {
   position: absolute; left: 16px; top: 16px; z-index: 5;

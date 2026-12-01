@@ -355,6 +355,16 @@ class ProviderResponseError(ValueError):
     """A provider returned output that could not be parsed into proposals."""
 
 
+class ProviderTransportError(ValueError):
+    """The provider transport/request itself failed (network, HTTP, SDK).
+
+    Distinct from :class:`ProviderResponseError` on purpose: a transport
+    failure must NOT trigger ``JsonChatExtractor``'s JSON repair-retry —
+    resending a "fix your JSON" prompt cannot fix a dead endpoint, and the
+    error is not a response-parsing problem.
+    """
+
+
 def _parse_proposals_payload(payload: str, paper_id: str) -> tuple[ClaimProposal, ...]:
     try:
         data = json.loads(payload)
@@ -476,13 +486,25 @@ class OpenAICompatExtractor(JsonChatExtractor):
 
     def _complete(self, prompt: str) -> str:
         client = self._ensure_client()
-        response = client.chat.completions.create(
-            model=self._model,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0,
-            max_tokens=self._max_output_tokens,
-            response_format={"type": "json_object"},
-        )
+        try:
+            response = client.chat.completions.create(
+                model=self._model,
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0,
+                max_tokens=self._max_output_tokens,
+                response_format={"type": "json_object"},
+            )
+        except ProviderResponseError:
+            raise
+        except Exception as exc:
+            # Transport/SDK failures map to a deterministic error type so
+            # callers see one provider-error vocabulary regardless of which
+            # SDK exception subclass fired. ProviderTransportError is not a
+            # ProviderResponseError, so propose() will not burn a repair
+            # retry on a request that never produced output.
+            raise ProviderTransportError(
+                f"Provider request failed for model '{self._model}': {exc}"
+            ) from exc
         content = response.choices[0].message.content
         if not isinstance(content, str) or not content.strip():
             raise ProviderResponseError("Provider returned an empty completion")

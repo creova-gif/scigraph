@@ -167,8 +167,8 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **What:** EXP-A landed the `ClaimExtractor` provider seam, deterministic span resolution, the strengthened tuple-field verbatim gate, D12 fail-closed egress opt-in, `needs_review.jsonl` staging, and reject-rate telemetry (ADR-013).
 - **Residuals:**
   - **Golden provider fixtures:** `FixtureClaimExtractor` replays recorded proposals but no captured real-model outputs exist yet — the first live-model run should record golden `ClaimProposal` sets over the spike corpus (`tests/fixtures/spike/`) as the pinned-corpus eval baseline.
-  - **Live transport untested:** `OpenAICompatExtractor._complete` has no recorded-HTTP test (no network in CI); covered only via scripted `JsonChatExtractor` subclasses. Add a stubbed-transport or VCR-style test before first production use.
-  - **`needs_review.jsonl` has no consumer:** append-only, unbounded, workspace-local; EXP-D or a review UI may adopt it. No retention/rotation policy exists.
+  - ~~**Live transport untested:**~~ RESOLVED — `OpenAICompatExtractor._complete` now maps transport/SDK failures to `ProviderTransportError` (no repair-retry burn), and stubbed-`_client` tests in `tests/test_providers.py` cover success/transport-error/repair-retry paths with zero network and no `openai` SDK.
+  - **`needs_review.jsonl` has no consumer:** PARTIALLY RESOLVED — `WorkspaceManager.read_needs_review` + `GET /api/v1/needs-review` (reader-gated, `?limit=` tail) and the S04 staged-queue panel now consume it read-only. Still missing: resolve/rotate/retention policy — the queue remains append-only and unbounded.
   - **Direction lexicon ceiling:** the gate admits only `DIRECTION_VERBS` cue phrasing; novel direction language ("was associated with", "led to") is rejected fail-closed. Extending the lexicon is a reviewed verifier change.
   - **`run_pipeline` has no egress opt-in surface:** external providers are refused there by design; only `WorkspaceManager.ingest_papers` can run third-party extraction.
 - **Context:** Plan EXP-A / D3 / D10 / D12 in `docs/plans/2026-11-28-scigraph-ceo-plan.md`; spike recommendation in `docs/spikes/2026-11-28-admit-rate-spike.md`.
@@ -191,22 +191,13 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
   classic explorer preserved at `/classic`. Deferred residuals:
   - **Marketing surfaces S13+:** homepage, docs, legal, auth, status, etc.
     are out of scope (C-register + Archivo Black allowed there only).
-  - **`scigraph report` HTML template:** still renders via
-    `explorer.render_claim_graph_html` (dark theme, pre-AXIOM). Aligning it
-    to `--sg-*` tokens is a follow-up — the report is a product surface per
-    the handoff.
-  - **Benchmark depth:** S09 shows aggregate `BenchmarkMetrics` from
-    `GET /api/v1/benchmark`; per-layout breakdown and retained failure
-    cases stay CLI-only (`scigraph benchmark` / `run_benchmark_audit`).
-    Exposing the audit bundle over REST needs a payload-shape decision.
+  - ~~**`scigraph report` HTML template:**~~ RESOLVED — `explorer.render_claim_graph_html` now renders on the `--sg-*` AXIOM token layer (light paper theme, honesty line) with all content preserved.
+  - ~~**Benchmark depth:**~~ RESOLVED — `GET /api/v1/benchmark/audit` serves the additive audit bundle (per-paper outcomes, per-decoy results, reports) off the same cached run as `/api/v1/benchmark`; S09 renders per-extraction-path breakdown, per-paper outcomes, and retained failure cases.
   - **PROPOSED components:** several registry components ship unregistered
     states (specimen seam, graph inspector drawer, gap cells); promote per
     DESIGN_GOVERNANCE after a design QA pass.
-  - **Verify queue persistence:** S04 runs `POST /api/v1/verify` on demand;
-    a persistent candidate queue backed by `needs_review.jsonl` has no API
-    surface yet (TODO-13 residual).
-  - **Graph traverse motion:** node→edge focus traversal (240ms) is not
-    implemented; selection is instant per reduced-motion-safe defaults.
+  - ~~**Verify queue persistence:**~~ RESOLVED (read side) — `GET /api/v1/needs-review` + S04 staged panel; write/resolve endpoints remain a TODO-13 residual.
+  - ~~**Graph traverse motion:**~~ RESOLVED — S05 node selection reveals the edge neighborhood over 240ms (`--sg-motion-traverse`), inspector commits in; `prefers-reduced-motion` collapses all of it.
 - **Context:** `docs/adr/015-branded-product-ui.md`,
   `docs/design/SCIGRAPH_SCREEN_INVENTORY.md`.
 - **Effort estimate:** human M / CC M total.
