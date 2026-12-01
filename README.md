@@ -1,6 +1,6 @@
 # SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine
 
-[![CI](https://img.shields.io/badge/CI-passing-brightgreen.svg)](.github/workflows/ci.yml)
+[![CI](https://github.com/creova-gif/scigraph/actions/workflows/ci.yml/badge.svg)](https://github.com/creova-gif/scigraph/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](pyproject.toml)
 [![Version](https://img.shields.io/badge/Version-0.1.0-informational.svg)](pyproject.toml)
@@ -74,6 +74,10 @@ uv sync --extra dev
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
+
+# Or install standalone with pipx (exposes the `scigraph` console script)
+pipx install "git+https://github.com/creova-gif/scigraph"
+# Once the PyPI name is decided (see TODOS.md TODO-1): pipx install scigraph
 ```
 
 ### Configuration (`scigraph.toml`)
@@ -119,6 +123,16 @@ scigraph verify --input path/to/corpus/
 # Reporting (markdown, html, sarif, json)
 scigraph report --input path/to/corpus/ --format html --output scigraph-studio.html
 scigraph report --input path/to/corpus/ --format sarif --output scigraph.sarif --fail-on-contradictions
+scigraph report --input path/to/corpus/ --format html --open   # render + open in browser
+
+# Guided demo & live directory watching (stdlib polling, not inotify)
+scigraph demo --workspace .scigraph-demo
+scigraph watch ./inbox --root .workspaces --org acme --workspace cardio
+scigraph watch ./inbox --root .workspaces --org acme --workspace cardio --once
+
+# Store/workspace health dashboard (read-only)
+scigraph status --root .workspaces --json
+scigraph status --store scigraph.db
 
 # Persistent ingestion, querying & graph diffing
 scigraph ingest path/to/corpus/ --store scigraph.db

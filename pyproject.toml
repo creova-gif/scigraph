@@ -9,16 +9,33 @@ description = "SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine"
 readme = "README.md"
 license = {text = "MIT"}
 authors = [{name = "Justin Mafie"}]
-keywords = ["scientific-discovery", "neuro-symbolic", "claim-graph", "contradiction-detection", "sarif"]
+keywords = [
+    "scientific-discovery",
+    "neuro-symbolic",
+    "claim-graph",
+    "contradiction-detection",
+    "sarif",
+    "cli",
+    "reproducibility",
+]
 classifiers = [
     "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering",
 ]
 requires-python = ">=3.12"
+# NOTE: the PyPI *distribution name* is still gated on the TODO-1 naming
+# decision; the `scigraph` console script below is what makes `pipx install`
+# work from this repo today.
 dependencies = [
     "pydantic>=2.9",
 ]
+
+[project.urls]
+Repository = "https://github.com/creova-gif/scigraph"
+Homepage = "https://github.com/creova-gif/scigraph"
 
 [project.scripts]
 scigraph = "scigraph.cli:main"

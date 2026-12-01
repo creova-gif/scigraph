@@ -9,6 +9,7 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Pros:** Naming decided deliberately rather than by collision fallback; keeps `pyscigraph` and alternatives on the table while release timing is unknown.
 - **Cons:** Deferred branding decisions tend to stay deferred until renames get expensive.
 - **Context:** `pyproject.toml` currently names the project `scigraph`. `pyscigraph` exists on PyPI as a distinct package. Surfaced by outside-voice review of `docs/plans/2026-11-28-scigraph-ceo-plan.md`.
+- **Update (delight scan):** packaging is now pipx-ready — `[project.scripts]` console entry, `[project.urls]`, classifiers/keywords, and README `pipx install` docs landed. Nothing was published; the *name* decision still gates any PyPI release.
 - **Effort estimate:** human S / CC S.
 - **Priority:** P1 — blocks publish, not development.
 - **Depends on / blocked by:** nothing; must resolve before TASKS.md:17 external release.
@@ -174,3 +175,12 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Effort estimate:** human S / CC S per residual.
 - **Priority:** P2 — golden fixtures gate the first paid model evaluation.
 - **Depends on / blocked by:** none for fixtures; live-transport test needs a chosen model/base_url.
+
+## TODO-14: Demo GIF for README
+
+- **What:** Record a short terminal/browser capture of `scigraph demo` → `scigraph report --open` → `scigraph status` for the README quickstart.
+- **Why:** Delight-scan item 6 in `docs/plans/2026-11-28-scigraph-ceo-plan.md`; a GIF needs real screen capture which can't be produced deterministically in CI.
+- **Context:** All other delight-scan items shipped (demo/watch/status/report --open/pipx metadata/CI badge). Residual is cosmetic.
+- **Effort estimate:** human XS.
+- **Priority:** P3.
+- **Depends on / blocked by:** nothing.

@@ -585,6 +585,13 @@ class GraphSQLiteStore:
         value = row[0] if row else None
         return int(value) if value is not None else None
 
+    def schema_version(self) -> int:
+        """Stored ``PRAGMA user_version`` (read-only; no migration side effects
+        beyond what construction already applied)."""
+        with self._connection() as conn:
+            row = conn.execute("PRAGMA user_version").fetchone()
+        return int(row[0]) if row else 0
+
     def counts(self) -> tuple[int, int, int]:
         """(papers, claims, edges) row counts for ``IngestSummary`` totals."""
         with self._connection() as conn:

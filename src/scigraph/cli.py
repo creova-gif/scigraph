@@ -17,6 +17,7 @@ from scigraph.cli_handlers import (
     _cmd_canonicalize,
     _cmd_config,
     _cmd_consensus,
+    _cmd_demo,
     _cmd_diagram,
     _cmd_diff,
     _cmd_doctor,
@@ -31,7 +32,9 @@ from scigraph.cli_handlers import (
     _cmd_query,
     _cmd_report,
     _cmd_serve,
+    _cmd_status,
     _cmd_verify,
+    _cmd_watch,
     _cmd_workspace,
     _ingest_papers_into_graph,  # noqa: F401 - re-exported for compatibility
     _load_audit_events,  # noqa: F401 - re-exported for compatibility
@@ -39,6 +42,7 @@ from scigraph.cli_handlers import (
     _render_report,  # noqa: F401 - re-exported for compatibility
     _save_graph_to_store,  # noqa: F401 - re-exported for compatibility
     _write_or_stdout,  # noqa: F401 - re-exported for compatibility
+    open_report_in_browser,  # noqa: F401 - re-exported for test monkeypatching
 )
 from scigraph.models import EffectDirection
 from scigraph.pipeline import OutputFormat
@@ -100,6 +104,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         default=None,
         help="Optional corpus path (.json, .pdf, or directory) instead of benchmark.",
+    )
+    rep_p.add_argument(
+        "--open",
+        action="store_true",
+        help="Write the HTML report to a file and open it in the browser "
+        "(requires --format html; uses --output or a temp file).",
     )
 
     ingest_p = sub.add_parser(
@@ -750,6 +760,91 @@ def build_parser() -> argparse.ArgumentParser:
         help="streamable-http bind port (default: 8766).",
     )
 
+    demo_p = sub.add_parser(
+        "demo",
+        help="Build the bundled 5-paper open-access showcase corpus and ingest "
+        "it into a demo workspace (includes one curated contradiction).",
+    )
+    demo_p.add_argument(
+        "--workspace",
+        type=str,
+        default=".scigraph-demo",
+        help="Demo workspace root directory (created if missing; default: "
+        ".scigraph-demo).",
+    )
+    demo_p.add_argument(
+        "--org",
+        type=str,
+        default="demo",
+        help="Organization ID slug for the demo workspace (default: demo).",
+    )
+    demo_p.add_argument(
+        "--workspace-id",
+        type=str,
+        default="showcase",
+        help="Workspace ID slug for the demo workspace (default: showcase).",
+    )
+    demo_p.add_argument("--json", action="store_true", help="Emit demo summary as JSON.")
+
+    watch_p = sub.add_parser(
+        "watch",
+        help="Poll a directory and ingest dropped paper files into a workspace "
+        "(stdlib polling on size/mtime — not inotify). Ctrl-C to stop.",
+    )
+    watch_p.add_argument(
+        "directory",
+        type=str,
+        help="Directory to watch for .json/.pdf/.csv/.tsv/.xml paper files.",
+    )
+    watch_p.add_argument(
+        "--root",
+        type=str,
+        required=True,
+        help="Workspace root directory.",
+    )
+    watch_p.add_argument("--org", type=str, required=True, help="Organization ID slug.")
+    watch_p.add_argument(
+        "--workspace", type=str, required=True, help="Workspace ID slug."
+    )
+    watch_p.add_argument(
+        "--interval",
+        type=float,
+        default=2.0,
+        help="Poll interval in seconds (default: 2.0).",
+    )
+    watch_p.add_argument(
+        "--once",
+        action="store_true",
+        help="Run a single stabilization pass and exit (no loop).",
+    )
+    watch_p.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit per-batch ingest summaries as JSON lines.",
+    )
+
+    status_p = sub.add_parser(
+        "status",
+        help="One-shot store/workspace health dashboard (read-only).",
+    )
+    status_group = status_p.add_mutually_exclusive_group()
+    status_group.add_argument(
+        "--root",
+        type=str,
+        default=None,
+        help="Workspace root directory (default: workspace_root in config).",
+    )
+    status_group.add_argument(
+        "--store",
+        type=str,
+        default=None,
+        help="Standalone store path (.json, .db, .sqlite, or .sqlite3) instead "
+        "of a workspace root.",
+    )
+    status_p.add_argument(
+        "--json", action="store_true", help="Emit the health report as JSON."
+    )
+
     config_p = sub.add_parser(
         "config",
         help="Load and inspect SciGraph TOML configuration.",
@@ -787,6 +882,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             output=args.output,
             fail_on_contradictions=bool(args.fail_on_contradictions),
             input_path=args.input,
+            open_browser=bool(args.open),
         )
     if args.command == "ingest":
         return _cmd_ingest(
@@ -879,6 +975,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "config":
         return _cmd_config(
             path=args.path,
+            as_json=bool(args.json),
+        )
+    if args.command == "demo":
+        return _cmd_demo(
+            workspace_dir=str(args.workspace),
+            org=str(args.org),
+            workspace_id=str(args.workspace_id),
+            as_json=bool(args.json),
+        )
+    if args.command == "watch":
+        return _cmd_watch(
+            directory=str(args.directory),
+            root=str(args.root),
+            org=str(args.org),
+            workspace_id=str(args.workspace),
+            interval=float(args.interval),
+            once=bool(args.once),
+            as_json=bool(args.json),
+        )
+    if args.command == "status":
+        return _cmd_status(
+            root=args.root,
+            store=args.store,
             as_json=bool(args.json),
         )
     return 2

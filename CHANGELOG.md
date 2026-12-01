@@ -5,6 +5,18 @@ All notable changes to SciGraph will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Delight scan / productization:**
+  - `scigraph demo` — bundled 5-paper open-access showcase corpus (`src/scigraph/demo.py`) plus one curated contradiction paper, ingested into a `demo/showcase` workspace with corpus snapshot and next-step commands.
+  - `scigraph watch <dir>` — stdlib polling watcher (`src/scigraph/dirwatch.py`) that re-ingests dropped `.json`/`.pdf`/`.csv`/`.tsv`/`.xml` files into a workspace once their size/mtime signature stabilizes; `--once`, `--interval`, `--json`, graceful Ctrl-C.
+  - `scigraph status` — read-only health dashboard (`src/scigraph/status.py`) over a workspace root or standalone store: papers/claims/edges, schema version, watch registry count, audit health incl. torn-line count, last ingest timestamp.
+  - `scigraph report --open` — materialize the HTML report (to `--output` or a temp file) and open it via `webbrowser`, degrading gracefully when no browser is available.
+  - pipx-ready packaging: `[project.urls]`, extra keywords/classifiers, and README `pipx install` docs (distribution name still gated on TODO-1).
+  - README CI badge now points at the real GitHub Actions workflow.
+
 ## [0.1.0] - 2026-11-26
 
 ### Added
