@@ -3259,3 +3259,75 @@ def test_boundary_single_multiplier_determiner_midwords() -> None:
             VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
             not in res.failures
         ), text
+
+
+def test_boundary_fold_compound_full_stem_coverage() -> None:
+    # protects=Xfold evasion coverage: pass-26 expanded the compound-fold
+    # stem set to full _NUMWORD parity plus multiplier stems in BOTH the
+    # strict-midword alternative and the dedicated rescale arm —
+    # ``billionfold``/``trillionfold``/``lakhfold``/``dozenfold``/
+    # ``doublefold``/``twofolded``/``threefolding`` assert magnitudes and
+    # must block after heads AND bare.
+    for text in (
+        "n = 10 to billionfold 15, p < 0.051.",
+        "n = 10 to trillionfold 15, p < 0.051.",
+        "n = 10 to lakhfold 15, p < 0.051.",
+        "n = 10 to crorefold 15, p < 0.051.",
+        "n = 10 to dozenfold 15, p < 0.051.",
+        "n = 10 to scorefold 15, p < 0.051.",
+        "n = 10 to grossfold 15, p < 0.051.",
+        "n = 10 to halffold 15, p < 0.051.",
+        "n = 10 to quarterfold 15, p < 0.051.",
+        "n = 10 to couplefold 15, p < 0.051.",
+        "n = 10 to handfulfold 15, p < 0.051.",
+        "n = 10 to fewfold 15, p < 0.051.",
+        "n = 10 to pairfold 15, p < 0.051.",
+        "n = 10 to lotfold 15, p < 0.051.",
+        "n = 10 to thereaboutsfold 15, p < 0.051.",
+        "n = 10 to onefold 15, p < 0.051.",
+        "n = 10 to doublefold 15, p < 0.051.",
+        "n = 10 to triplefold 15, p < 0.051.",
+        "n = 10 to treblefold 15, p < 0.051.",
+        "n = 10 to quadruplefold 15, p < 0.051.",
+        "n = 10 to quintuplefold 15, p < 0.051.",
+        "n = 10 to decuplefold 15, p < 0.051.",
+        "n = 10 to singlefold 15, p < 0.051.",
+        "n = 10 to twofolded 15, p < 0.051.",
+        "n = 10 to threefolding 15, p < 0.051.",
+        "n = 10 to multifolded fifteen, p < 0.051.",
+        "n = 10 billionfold 15, p < 0.051.",
+        "n = 10 trillionfold 15, p < 0.051.",
+        "n = 10 lakhfold 15, p < 0.051.",
+        "n = 10 dozenfold 15, p < 0.051.",
+        "n = 10 doublefold 15, p < 0.051.",
+        "n = 10 triplefolded 15, p < 0.051.",
+        "n = 10 1.5-folded, p < 0.051.",
+        "n = 10 3-folding, p < 0.051.",
+    ):
+        _boundary_fail(text, "fold-compound")
+    # protects=legit prose: non-numeral ``-fold`` words (``unfold``/
+    # ``manifold``/``scaffold``/``blindfold``) and their inflections
+    # attest, as do bare ``to Xfold`` uses without a numeral.
+    for text in (
+        "DOI: 10.5555/x.001 n = 10 to unfold 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to manifold 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to scaffold 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to blindfold 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to unfolded 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to manifoldly 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to folding 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to folder 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to fold 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 unfold 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to twofold, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 to twofoldx15, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        res = verify_claim_verbatim(paper, claim)
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            not in res.failures
+        ), text
