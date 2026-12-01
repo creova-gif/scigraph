@@ -573,6 +573,23 @@ def stdio_authorization_header(token: str | None) -> str | None:
     return f"Bearer {token}"
 
 
+def client_addr_from_context(ctx: object) -> str | None:
+    """Extract the client host from an MCP request context.
+
+    Streamable HTTP transports attach the Starlette request to the handler
+    context (``ctx.request.client.host``). Returns None on stdio or when the
+    transport does not expose a client — callers then keep the shared
+    ``"mcp"`` rate-limit bucket. Behind a reverse proxy this is the proxy
+    address; ``X-Forwarded-For`` is intentionally not trusted.
+    """
+    request = getattr(ctx, "request", None)
+    client = getattr(request, "client", None)
+    host = getattr(client, "host", None)
+    if isinstance(host, str) and host.strip():
+        return host.strip()
+    return None
+
+
 def authorization_header_from_context(ctx: object) -> str | None:
     """Extract the per-request ``Authorization`` header from an MCP request context.
 
@@ -690,6 +707,7 @@ def build_mcp_server(
                 tool_name,
                 arguments if isinstance(arguments, Mapping) else None,
                 authorization_header=header,
+                remote_addr=client_addr_from_context(ctx) or "mcp",
             )
         except McpToolError as exc:
             return types.CallToolResult(
@@ -750,6 +768,14 @@ def run_mcp_http(
     checks. With no policies the transport is open — this function refuses
     non-loopback binds itself, same invariant as ``create_http_server``.
     """
+    if token_policies and not (
+        app.auth_gate is not None and app.auth_gate.enabled
+    ):
+        raise ValueError(
+            "run_mcp_http: token_policies requires app.auth_gate to be "
+            "enabled; otherwise transport auth is on while SciGraph RBAC "
+            "(reader/ingestor/adjudicator) is bypassed"
+        )
     if not token_policies and not _is_loopback_host(host):
         raise ValueError(
             f"Refusing to bind MCP HTTP transport on non-loopback host "

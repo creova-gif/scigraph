@@ -34,6 +34,7 @@ from scigraph.exporters import export_json_bundle, export_sarif_v210, render_mar
 from scigraph.io_utils import atomic_write_text
 from scigraph.mcp_server import (
     McpExtraMissingError,
+    McpToolError,
     require_mcp_sdk,
     resolve_stdio_bearer_token,
     run_mcp_http,
@@ -705,6 +706,12 @@ def _cmd_workspace(args: argparse.Namespace) -> int:
                         "expected uphold or dismiss\n"
                     )
                     return 2
+                if child_verdict == AdjudicationVerdict.SPLIT:
+                    sys.stderr.write(
+                        f"Invalid --split verdict {verdict_raw!r}; "
+                        "expected uphold or dismiss\n"
+                    )
+                    return 2
                 splits.append((condition.strip(), child_verdict))
             verdict = AdjudicationVerdict(str(args.verdict))
             records, created = manager.adjudicate_contradiction(
@@ -1177,6 +1184,16 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
             workspace_id=args.workspace,
         )
 
+        if transport == "streamable-http" and (
+            args.bearer_token is not None or args.bearer_token_file is not None
+        ):
+            sys.stderr.write(
+                "Failed to start MCP server: --bearer-token/--bearer-token-file "
+                "apply to stdio only; streamable-http authenticates via "
+                "--tokens.\n"
+            )
+            return 2
+
         if transport == "stdio":
             bearer_token = resolve_stdio_bearer_token(
                 bearer_token=args.bearer_token,
@@ -1190,6 +1207,9 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
             token_policies=policies,
         )
     except McpExtraMissingError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 2
+    except McpToolError as exc:
         sys.stderr.write(f"{exc}\n")
         return 2
     except (ValueError, OSError, sqlite3.Error) as exc:

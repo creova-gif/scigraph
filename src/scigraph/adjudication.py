@@ -201,7 +201,7 @@ def pair_adjudication_status(
         for effect in read_model.effects
         if effect.signature == signature and effect.condition is not None
     ]
-    keys = {key for key in condition_keys if key}
+    keys = set(condition_keys)
     dismissed = {
         effect.condition for effect in children if effect.verdict == AdjudicationVerdict.DISMISS
     }
@@ -376,9 +376,22 @@ class AdjudicationLog:
 
     def append(self, record: AdjudicationRecord) -> None:
         """Append one record to the log (caller holds the workspace lock)."""
-        line = record.model_dump_json() + "\n"
-        with self._path.open("a", encoding="utf-8") as handle:
-            handle.write(line)
+        self.append_many((record,))
+
+    def append_many(self, records: Sequence[AdjudicationRecord]) -> None:
+        """Append a batch as one durable write (caller holds the workspace lock).
+
+        A split verdict produces a parent plus per-condition children that must
+        land together: a crash between per-record appends would leave a partial
+        split that a later resubmission supersedes rather than repairs. Writing
+        all lines in a single ``write`` + ``fsync`` keeps the batch atomic with
+        respect to the log's append order.
+        """
+        payload = "".join(
+            record.model_dump_json() + "\n" for record in records
+        ).encode("utf-8")
+        with self._path.open("ab") as handle:
+            handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
 

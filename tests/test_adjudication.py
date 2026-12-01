@@ -13,6 +13,7 @@ from graph.scoring import TopicConsensus, compute_topic_consensus, score_claim_e
 from scigraph.adjudication import (
     AdjudicationLog,
     AdjudicationReadModel,
+    AdjudicationRecord,
     AdjudicationVerdict,
     build_read_model,
     pair_adjudication_status,
@@ -753,3 +754,104 @@ def test_build_read_model_without_live_signatures_skips_orphans() -> None:
         effects=(),
         views=(),
     )
+
+
+def _unkeyable_condition_workspace(tmp_path: Path) -> tuple[WorkspaceManager, str]:
+    """Workspace whose contradiction pair has an unkeyable (empty) condition."""
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-unkey", "ws-unkey", "Unkeyable Workspace")
+    p_dash = _make_paper(
+        paper_id="p-dash",
+        doi="10.5555/unkey.001",
+        sentence=(
+            "Treatment with DrugX under - decreased reaction time "
+            "compared with placebo (n = 100, p = 0.01)."
+        ),
+    )
+    p_fatigue = _make_paper(
+        paper_id="p-fatigue",
+        doi="10.5555/unkey.002",
+        sentence=(
+            "Treatment with DrugX under fatigue increased reaction time "
+            "compared with placebo (n = 90, p = 0.03)."
+        ),
+    )
+    manager.ingest_papers("org-unkey", "ws-unkey", [p_dash, p_fatigue])
+    graph = manager.load_graph("org-unkey", "ws-unkey")
+    pairs = detect_contradictions(graph)
+    assert len(pairs) == 1
+    return manager, contradiction_signature_for_pair(graph, pairs[0])
+
+
+def test_split_rejected_for_unkeyable_condition(tmp_path: Path) -> None:
+    """A pair with an empty-canonical condition cannot be split: covering only
+    the keyable side would falsely resolve the whole signature."""
+    manager, signature = _unkeyable_condition_workspace(tmp_path)
+    with pytest.raises(ValueError, match="unkeyable"):
+        manager.adjudicate_contradiction(
+            "org-unkey",
+            "ws-unkey",
+            signature=signature,
+            verdict=AdjudicationVerdict.SPLIT,
+            actor="reviewer",
+            splits=(("fatigue", AdjudicationVerdict.DISMISS),),
+        )
+    # Whole-signature verdicts remain available.
+    records, created = manager.adjudicate_contradiction(
+        "org-unkey",
+        "ws-unkey",
+        signature=signature,
+        verdict=AdjudicationVerdict.DISMISS,
+        actor="reviewer",
+    )
+    assert created and records[0].verdict == AdjudicationVerdict.DISMISS
+
+
+def test_pair_status_fails_closed_on_unkeyable_condition() -> None:
+    """pair_adjudication_status keeps a split 'split' when the pair has an
+    empty condition key no child can cover."""
+    parent = AdjudicationRecord(
+        record_id="adj-parent",
+        org_id="o",
+        workspace_id="w",
+        signature="sig-x",
+        verdict=AdjudicationVerdict.SPLIT,
+        actor="reviewer",
+        created_at_utc="2026-01-01T00:00:00+00:00",
+    )
+    child = AdjudicationRecord(
+        record_id="adj-child",
+        org_id="o",
+        workspace_id="w",
+        signature="sig-x",
+        verdict=AdjudicationVerdict.DISMISS,
+        condition="fatigue",
+        parent_record_id="adj-parent",
+        actor="reviewer",
+        created_at_utc="2026-01-01T00:00:00+00:00",
+    )
+    read_model = build_read_model((parent, child))
+    assert (
+        pair_adjudication_status(read_model, "sig-x", {"", "fatigue"}) == "split"
+    )
+    assert (
+        pair_adjudication_status(read_model, "sig-x", {"fatigue"}) == "dismissed"
+    )
+
+
+def test_append_many_writes_batch_atomically(tmp_path: Path) -> None:
+    log = AdjudicationLog(tmp_path / "adjudications.jsonl")
+    records = tuple(
+        AdjudicationRecord(
+            record_id=f"adj-{i}",
+            org_id="o",
+            workspace_id="w",
+            signature="sig-x",
+            verdict=AdjudicationVerdict.UPHOLD,
+            actor="reviewer",
+            created_at_utc="2026-01-01T00:00:00+00:00",
+        )
+        for i in range(3)
+    )
+    log.append_many(records)
+    assert log.load_all() == records

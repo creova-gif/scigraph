@@ -22,6 +22,7 @@ from scigraph.mcp_server import (
     ToolCallResult,
     authorization_header_from_context,
     build_mcp_server,
+    client_addr_from_context,
     dispatch_tool_call,
     format_tool_result,
     list_tool_specs,
@@ -501,3 +502,31 @@ def test_format_tool_result() -> None:
     assert json.loads(format_tool_result(r)) == {"a": 1}
     r2 = ToolCallResult(status=200, content_type="text/markdown", data="# hi\n")
     assert format_tool_result(r2) == "# hi\n"
+
+
+def test_run_mcp_http_rejects_policies_without_auth_gate(tmp_path: Path) -> None:
+    """token_policies without app.auth_gate would enable transport auth while
+    leaving SciGraph RBAC bypassed — refused before the SDK check."""
+    _, app, _ = _workspace_app(tmp_path)
+    with pytest.raises(ValueError, match="auth_gate"):
+        run_mcp_http(
+            app,
+            host="127.0.0.1",
+            port=0,
+            token_policies=(_token("tok", "reader"),),
+        )
+
+
+def test_client_addr_from_context() -> None:
+    class _Client:
+        host = "203.0.113.7"
+
+    class _Req:
+        client = _Client()
+
+    class _Ctx:
+        request = _Req()
+
+    assert client_addr_from_context(_Ctx()) == "203.0.113.7"
+    assert client_addr_from_context(_FakeCtx(_FakeRequest())) is None
+    assert client_addr_from_context(object()) is None

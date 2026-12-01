@@ -421,11 +421,12 @@ class WorkspaceManager:
         """Full adjudication read model incl. orphan flags vs the live graph."""
         self.get_workspace(org_id, workspace_id)
         ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
-        records = self._adjudication_log(ws_dir).load_all()
-        graph = GraphSQLiteStore(ws_dir / "graph.db").load_graph()
-        return build_read_model(
-            records, live_signatures=live_contradiction_signatures(graph)
-        )
+        with _workspace_lock(ws_dir):
+            records = self._adjudication_log(ws_dir).load_all()
+            graph = GraphSQLiteStore(ws_dir / "graph.db").load_graph()
+            return build_read_model(
+                records, live_signatures=live_contradiction_signatures(graph)
+            )
 
     def adjudicate_contradiction(
         self,
@@ -480,6 +481,17 @@ class WorkspaceManager:
             ]
             if not matching:
                 raise KeyError(f"Unknown contradiction signature: {signature}")
+
+            if verdict == AdjudicationVerdict.SPLIT and any(
+                not key
+                for pair in matching
+                for key in pair_condition_keys(graph, pair)
+            ):
+                raise ValueError(
+                    "Cannot split a contradiction with an unkeyable "
+                    "(empty-canonical) condition; use uphold or dismiss "
+                    "for the whole signature"
+                )
 
             allowed_conditions = {
                 key
@@ -578,8 +590,7 @@ class WorkspaceManager:
             ) == adjudication_submission_key(existing_records):
                 records_out = existing_records
             else:
-                for record in candidate_tuple:
-                    log.append(record)
+                log.append_many(candidate_tuple)
                 created = True
                 records_out = candidate_tuple
                 detail = f"Adjudicated contradiction signature '{signature}': {verdict.value}"
