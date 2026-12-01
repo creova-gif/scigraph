@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import fcntl
+import json
 import os
 import re
 import uuid
-from collections.abc import Callable, Iterator, Sequence
+from collections import Counter
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,9 +14,22 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from graph.claim_graph import ClaimGraph
+from graph.claim_graph import (
+    ClaimGraph,
+    TopicKeyer,
+    paper_dedup_key,
+    paper_text_fingerprint,
+    topic_edges_for_claims,
+)
+from graph.scoring import TopicConsensus
 from graph.store import GraphSQLiteStore, save_graph_json
+from ingest.connectors import Fetcher, SourcePullConfig, iter_source_pages
 from ingest.extractor import extract_claims_from_paper
+from ingest.providers import (
+    ClaimExtractor,
+    ExtractionBudget,
+    extract_claims,
+)
 from ingest.verifier import verify_paper_claims
 from scigraph.adjudication import (
     AdjudicationLog,
@@ -24,18 +39,36 @@ from scigraph.adjudication import (
     adjudication_submission_key,
     build_read_model,
 )
+from scigraph.alerts import (
+    WebhookSender,
+    build_consensus_flip_payload,
+    dispatch_webhook_alert,
+)
 from scigraph.diff import live_contradiction_signatures
 from scigraph.io_utils import atomic_write_text, safe_warn
-from scigraph.models import Paper, PaperVerificationReport
+from scigraph.models import (
+    EvidenceEdge,
+    Paper,
+    PaperVerificationReport,
+    ReviewStagingItem,
+    ScientificClaim,
+)
+from scigraph.net_guard import validate_public_https_url
 from scigraph.signatures import (
     contradiction_signature_for_pair,
     pair_condition_keys,
 )
 from scigraph.watch import (
     ConsensusFlip,
+    TopicKey,
+    TopicWatch,
+    canonicalize_watch_topic,
+    consensus_flip_explorer_path,
+    evaluate_watches,
+    load_watch_registry,
     run_watch_diff,
+    save_watch_registry,
     snapshot_topic_consensus,
-    touched_topics_for_batch,
     touched_topics_for_paper,
 )
 from solver.symbolic import detect_contradictions
@@ -55,9 +88,12 @@ WorkspaceAction = Literal[
     "contradiction_scan",
     "watch_fire",
     "watch_suppress",
+    "watch_register",
+    "watch_unregister",
     "dispatch_failed",
     "adjudicate",
     "needs_review",
+    "egress_opt_in",
 ]
 AuditStatus = Literal["ok", "rejected", "error"]
 
@@ -160,13 +196,44 @@ class IngestSummary(BaseModel):
     total_edges: int = Field(ge=0)
     consensus_flips: tuple[ConsensusFlip, ...] = ()
     reports: tuple[PaperVerificationReport, ...]
+    # EXP-A moat telemetry (S8): per-batch gate reject-rate-by-reason.
+    reject_reason_histogram: dict[str, int] = Field(default_factory=dict)
+
+
+class ConnectorIngestSummary(BaseModel):
+    """Aggregate outcome of a resumable connector pull into a workspace.
+
+    One ``ingest_source`` call walks source pages; each page is ingested as
+    its own atomic batch with the resume cursor committed in the same SQLite
+    transaction, so an interrupted pull resumes where it stopped.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    source: str = Field(min_length=1)
+    query: str = Field(min_length=1)
+    pages_fetched: int = Field(ge=0)
+    papers_submitted: int = Field(ge=0)
+    verified_claim_count: int = Field(ge=0)
+    rejected_claim_count: int = Field(ge=0)
+    completed: bool
+    cursor: str | None
+    reject_reason_histogram: dict[str, int] = Field(default_factory=dict)
 
 
 class WorkspaceManager:
     """Manages multi-tenant workspaces, per-workspace SQLite graphs, and JSONL audit logs."""
 
-    def __init__(self, root_dir: Path) -> None:
+    def __init__(
+        self,
+        root_dir: Path,
+        *,
+        webhook_sender: WebhookSender | None = None,
+    ) -> None:
         self.root_dir = root_dir
+        # EXP-B: injectable webhook transport for consensus_flip dispatch
+        # (tests never touch the network); None → real HTTPS POST.
+        self._webhook_sender = webhook_sender
 
     def _resolve_workspace_dir(self, org_id: str, workspace_id: str) -> Path:
         _validate_slug(org_id, "org_id")
@@ -263,76 +330,309 @@ class WorkspaceManager:
         papers: Sequence[Paper],
         *,
         on_consensus_flips: Callable[[tuple[ConsensusFlip, ...]], None] | None = None,
+        ingest_cursors: Mapping[str, str] | None = None,
+        ingest_seen_keys: Mapping[str, Sequence[str]] | None = None,
+        claim_extractor: ClaimExtractor | None = None,
+        extraction_budget: ExtractionBudget | None = None,
     ) -> IngestSummary:
         """Extract, verify, and persist papers and claims into the workspace graph.
 
-        ``on_consensus_flips`` is the post-lock dispatch seam: consensus flips on
-        topics touched by this batch are computed inside the workspace lock but
-        only dispatched after it is released (never inside ``_workspace_lock``).
+        EXP-C incremental path: the batch commits papers, claims, the
+        touched-topic edge diff, and any ``ingest_cursors`` resume state in
+        ONE SQLite transaction — no ``load_graph``/``save_graph`` full-corpus
+        rewrite and no ``full_text`` hydration outside the batch itself.
+        Dedup keys on the canonical DOI (``paper_dedup_key``; fabricated
+        ``10.0000/*`` DOIs fall back to ``paper_id``): a paper whose DOI is
+        already stored under a different ``paper_id`` supersedes that row
+        (cross-source re-ingest), while the identical-``full_text`` replay
+        guard still rejects distinct papers carrying the same text.
+
+        ``ingest_cursors`` maps connector source → resume cursor committed
+        atomically with the batch (empty string clears the source's state);
+        ``ingest_seen_keys`` optionally records last-seen dedup keys per
+        source. ``on_consensus_flips`` is the post-lock dispatch seam:
+        consensus flips on topics touched by this batch are computed inside
+        the workspace lock but only dispatched after it is released.
+
+        EXP-A: ``claim_extractor`` injects an LLM/provider proposer upstream
+        of the mandatory verbatim gate. Providers with ``egress_class``
+        ``"external"`` require the workspace's recorded D12 opt-in
+        (``set_llm_egress_opt_in``); absent opt-in this raises
+        ``PermissionError`` — fail-closed, use a local provider or ``None``
+        (regex path). Proposals that fail deterministic span resolution are
+        staged to ``needs_review.jsonl`` and audited as ``needs_review``.
         """
         self.get_workspace(org_id, workspace_id)
         ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
 
+        if (
+            claim_extractor is not None
+            and claim_extractor.egress_class == "external"
+            and not self.llm_egress_opted_in(org_id, workspace_id)
+        ):
+            raise PermissionError(
+                "Claim extractor declares external data egress but workspace "
+                f"'{org_id}/{workspace_id}' has not opted in (D12 fail-closed). "
+                "Call set_llm_egress_opt_in, or use a local provider / the "
+                "default regex extractor."
+            )
+
         verified_entries: list[tuple[Paper, PaperVerificationReport]] = []
         reports: list[PaperVerificationReport] = []
+        staged_items: list[ReviewStagingItem] = []
         verified_count = 0
         rejected_count = 0
 
         for paper in papers:
-            extracted = extract_claims_from_paper(paper)
-            report = verify_paper_claims(paper, extracted)
+            if claim_extractor is None:
+                extracted = extract_claims_from_paper(paper)
+                report = verify_paper_claims(paper, extracted)
+            else:
+                outcome = extract_claims(
+                    paper,
+                    extractor=claim_extractor,
+                    budget=extraction_budget,
+                )
+                report = verify_paper_claims(
+                    paper,
+                    outcome.claims,
+                    additional_results=outcome.rejections,
+                    review_items=outcome.review_items,
+                )
+            staged_items.extend(report.review_items)
             reports.append(report)
             verified_entries.append((paper, report))
             verified_count += len(report.verified_claims)
             rejected_count += len(report.rejected_claim_ids)
 
+        # EXP-A moat telemetry (S8): gate reject-rate-by-reason per batch.
+        reject_hist = Counter(
+            failure.value
+            for report in reports
+            for result in report.claim_results
+            if not result.verified
+            for failure in result.failures
+        )
+
+        # Batch-internal dedup, last writer wins: canonical DOI (fallback
+        # paper_id for fabricated DOIs). A repeated paper_id across different
+        # dedup keys also collapses — the papers table holds one row per id.
+        winners: dict[str, tuple[Paper, PaperVerificationReport]] = {}
+        winner_order: list[str] = []
+        for paper, report in verified_entries:
+            if not report.admitted:
+                continue
+            key = paper_dedup_key(paper)
+            if key not in winners:
+                winner_order.append(key)
+            winners[key] = (paper, report)
+        by_paper_id: dict[str, tuple[Paper, PaperVerificationReport]] = {}
+        for key in winner_order:
+            paper, report = winners[key]
+            by_paper_id[paper.paper_id] = (paper, report)
+        admitted_pairs = list(by_paper_id.values())
+
         flips: tuple[ConsensusFlip, ...] = ()
         with _workspace_lock(ws_dir):
             store = GraphSQLiteStore(ws_dir / "graph.db")
-            graph = store.load_graph()
             read_model = self._scoring_read_model(ws_dir)
+            keyer = TopicKeyer()
 
-            touched = touched_topics_for_batch(graph, verified_entries)
-            before = snapshot_topic_consensus(graph, touched, dismissed=read_model)
+            try:
+                # --- dedup resolution + replay/claim guards (reads only) ---
+                doi_keys = sorted(
+                    {
+                        paper.doi.casefold()
+                        for paper, _ in admitted_pairs
+                        if not paper.doi.startswith("10.0000/")
+                    }
+                )
+                stored_by_doi = store.paper_ids_by_doi_keys(doi_keys)
 
-            for paper, report in verified_entries:
-                if report.admitted:
-                    try:
-                        graph.replace_paper_claims(paper, report.verified_claims)
-                    except ValueError as exc:
-                        try:
-                            self.record_event(
-                                org_id=org_id,
-                                workspace_id=workspace_id,
-                                action="ingest",
-                                paper_count=len(papers),
-                                claim_count=verified_count,
-                                status="error",
-                                detail=f"Ingest rejected: {exc}",
-                            )
-                        except Exception as audit_exc:
-                            safe_warn(
-                                f"audit event write failed: {audit_exc}"
-                            )
-                        raise
+                mutated_paper_ids: set[str] = set()
+                victim_paper_ids: set[str] = set()
+                for paper, _ in admitted_pairs:
+                    mutated_paper_ids.add(paper.paper_id)
+                    if paper.doi.startswith("10.0000/"):
+                        continue
+                    stored_pid = stored_by_doi.get(paper.doi.casefold())
+                    if stored_pid is not None and stored_pid != paper.paper_id:
+                        victim_paper_ids.add(stored_pid)
+                mutated_paper_ids |= victim_paper_ids
 
-            graph.build_edges()
-            store.save_graph(graph)
-            flips = run_watch_diff(graph, before, touched, dismissed=read_model)
+                # Identical-full-text replay guard (indexed text_key lookup).
+                batch_text: dict[str, str] = {}
+                for paper, _ in admitted_pairs:
+                    digest = paper_text_fingerprint(paper.full_text)
+                    prior_pid = batch_text.get(digest)
+                    if prior_pid is not None and prior_pid != paper.paper_id:
+                        raise ValueError(
+                            f"Papers '{prior_pid}' and '{paper.paper_id}' "
+                            f"carry identical full text"
+                        )
+                    batch_text[digest] = paper.paper_id
+                stored_text = store.paper_ids_by_text_keys(list(batch_text))
+                for digest, paper_id in batch_text.items():
+                    stored_pid = stored_text.get(digest)
+                    if (
+                        stored_pid is not None
+                        and stored_pid not in mutated_paper_ids
+                    ):
+                        raise ValueError(
+                            f"Paper '{stored_pid}' already carries identical "
+                            f"full text submitted as '{paper_id}'"
+                        )
+
+                # claim_id collision guard: a verified claim id may not be
+                # held by a claim belonging to an unrelated stored paper.
+                incoming_claim_ids = [
+                    claim.claim_id
+                    for _, report in admitted_pairs
+                    for claim in report.verified_claims
+                ]
+                stored_claims = store.existing_claims_by_ids(incoming_claim_ids)
+                for claim_id, stored_claim in stored_claims.items():
+                    if stored_claim.paper_id not in mutated_paper_ids:
+                        raise ValueError(
+                            f"Claim id '{claim_id}' is already held by a "
+                            f"different claim"
+                        )
+
+                # --- touched topics: incoming claims ∪ replaced claims' topics
+                touched: set[tuple[str, str]] = set()
+                for _, report in admitted_pairs:
+                    for claim in report.verified_claims:
+                        topic = keyer.claim_topic_key(claim.claim_tuple)
+                        if all(topic):
+                            touched.add(topic)
+                if mutated_paper_ids:
+                    touched |= store.topic_keys_for_papers(
+                        sorted(mutated_paper_ids)
+                    )
+
+                # --- pre-mutation consensus snapshot (topic-scoped) ---
+                before: dict[TopicKey, TopicConsensus] = {}
+                sorted_topics = sorted(touched)
+                pre_claims: tuple[ScientificClaim, ...] = ()
+                if sorted_topics:
+                    pre_claims = store.claims_for_topics(sorted_topics)
+                    pre_edges = store.edges_for_topics(sorted_topics)
+                    pre_paper_ids = sorted({c.paper_id for c in pre_claims})
+                    pre_papers = store.papers_for_ids(pre_paper_ids)
+                    pre_view = ClaimGraph.trusted_projection(
+                        pre_papers, pre_claims, pre_edges
+                    )
+                    before = snapshot_topic_consensus(
+                        pre_view,
+                        touched,
+                        dismissed=read_model,
+                        as_of_year=store.max_publication_year(),
+                    )
+
+                # --- post-mutation topic claims → incremental edge diff ---
+                # Members of a touched topic after the batch = stored claims
+                # of untouched papers in that topic + this batch's verified
+                # claims in that topic. ``topic_edges_for_claims`` is the same
+                # builder ``build_edges`` uses, so incremental edges are
+                # byte-identical to a full rebuild.
+                pre_claims_by_topic: dict[TopicKey, list[ScientificClaim]] = {}
+                for claim in pre_claims:
+                    topic = keyer.claim_topic_key(claim.claim_tuple)
+                    if topic in touched:
+                        pre_claims_by_topic.setdefault(topic, []).append(claim)
+                new_claims_by_topic: dict[TopicKey, list[ScientificClaim]] = {}
+                for _, report in admitted_pairs:
+                    for claim in report.verified_claims:
+                        topic = keyer.claim_topic_key(claim.claim_tuple)
+                        if topic in touched:
+                            new_claims_by_topic.setdefault(topic, []).append(claim)
+
+                edges_by_topic: dict[TopicKey, list[EvidenceEdge]] = {}
+                for topic in sorted_topics:
+                    members = [
+                        claim
+                        for claim in pre_claims_by_topic.get(topic, [])
+                        if claim.paper_id not in mutated_paper_ids
+                    ]
+                    members.extend(new_claims_by_topic.get(topic, []))
+                    edges_by_topic[topic] = topic_edges_for_claims(
+                        members, topic, keyer
+                    )
+
+                # --- single-transaction commit: papers + claims + edges + cursors
+                paper_claims: dict[str, Sequence[ScientificClaim]] = {
+                    paper.paper_id: report.verified_claims
+                    for paper, report in admitted_pairs
+                }
+                with store.batch_transaction() as batch:
+                    batch.delete_papers(sorted(victim_paper_ids))
+                    batch.upsert_papers([paper for paper, _ in admitted_pairs])
+                    batch.replace_claims(paper_claims)
+                    batch.replace_topic_edges(edges_by_topic)
+                    timestamp = datetime.now(UTC).isoformat()
+                    for source, cursor in (ingest_cursors or {}).items():
+                        batch.set_ingest_state(
+                            source,
+                            cursor,
+                            seen_keys=(ingest_seen_keys or {}).get(source, ()),
+                            updated_at=timestamp,
+                        )
+            except ValueError as exc:
+                try:
+                    self.record_event(
+                        org_id=org_id,
+                        workspace_id=workspace_id,
+                        action="ingest",
+                        paper_count=len(papers),
+                        claim_count=verified_count,
+                        status="error",
+                        detail=f"Ingest rejected: {exc}",
+                    )
+                except Exception as audit_exc:
+                    safe_warn(f"audit event write failed: {audit_exc}")
+                raise
+
+            # --- post-commit: scoped after-consensus + watch diff ---
+            total_papers, total_claims, total_edges = store.counts()
+            if sorted_topics:
+                post_claims = store.claims_for_topics(sorted_topics)
+                post_edges = store.edges_for_topics(sorted_topics)
+                post_paper_ids = sorted({c.paper_id for c in post_claims})
+                post_papers = store.papers_for_ids(post_paper_ids)
+                post_view = ClaimGraph.trusted_projection(
+                    post_papers, post_claims, post_edges
+                )
+                flips = run_watch_diff(
+                    post_view,
+                    before,
+                    touched,
+                    dismissed=read_model,
+                    as_of_year=store.max_publication_year(),
+                )
             summary = IngestSummary(
                 papers_submitted=len(papers),
                 verified_claim_count=verified_count,
                 rejected_claim_count=rejected_count,
-                total_papers=len(graph.papers),
-                total_claims=len(graph.claims),
-                total_edges=len(graph.edges),
+                total_papers=total_papers,
+                total_claims=total_claims,
+                total_edges=total_edges,
                 consensus_flips=flips,
                 reports=tuple(reports),
+                reject_reason_histogram=dict(sorted(reject_hist.items())),
             )
 
             status: AuditStatus = (
                 "rejected" if (rejected_count > 0 and verified_count == 0) else "ok"
             )
+            detail = (
+                f"Ingested {len(papers)} paper(s): "
+                f"{verified_count} verified claim(s), {rejected_count} rejected claim(s)"
+            )
+            if reject_hist:
+                detail += "; gate rejects: " + ", ".join(
+                    f"{reason}={count}"
+                    for reason, count in sorted(reject_hist.items())
+                )
             self.record_event(
                 org_id=org_id,
                 workspace_id=workspace_id,
@@ -340,11 +640,38 @@ class WorkspaceManager:
                 paper_count=len(papers),
                 claim_count=verified_count,
                 status=status,
-                detail=(
-                    f"Ingested {len(papers)} paper(s): "
-                    f"{verified_count} verified claim(s), {rejected_count} rejected claim(s)"
-                ),
+                detail=detail,
             )
+            if staged_items:
+                # EXP-A staging artifact: proposals the deterministic layer
+                # could not place (absent/ambiguous verbatim span). Additive
+                # surface — NOT part of EXP-D's signature-keyed adjudication.
+                review_path = ws_dir / "needs_review.jsonl"
+                with review_path.open("a", encoding="utf-8") as handle:
+                    for item in staged_items:
+                        handle.write(item.model_dump_json() + "\n")
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                self.record_event(
+                    org_id=org_id,
+                    workspace_id=workspace_id,
+                    action="needs_review",
+                    paper_count=len(papers),
+                    claim_count=verified_count,
+                    status="ok",
+                    detail=(
+                        f"Staged {len(staged_items)} claim proposal(s) for "
+                        "review: "
+                        + ", ".join(
+                            f"{reason}={count}"
+                            for reason, count in sorted(
+                                Counter(
+                                    item.reason.value for item in staged_items
+                                ).items()
+                            )
+                        )
+                    ),
+                )
         self._dispatch_consensus_flips(
             org_id,
             workspace_id,
@@ -352,8 +679,279 @@ class WorkspaceManager:
             on_consensus_flips,
             paper_count=len(papers),
             claim_count=verified_count,
+            touched_topics=touched,
         )
         return summary
+
+    def get_ingest_cursor(self, org_id: str, workspace_id: str, source: str) -> str | None:
+        """Resume cursor for a connector source in this workspace (None = none)."""
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        return GraphSQLiteStore(ws_dir / "graph.db").get_ingest_cursor(source)
+
+    _EGRESS_STATE_NAME = "egress.json"
+
+    def llm_egress_opted_in(self, org_id: str, workspace_id: str) -> bool:
+        """D12 fail-closed read: True only when ``egress.json`` records an
+        explicit opt-in. Missing or corrupt state reads as NOT opted in."""
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        state_path = ws_dir / self._EGRESS_STATE_NAME
+        if not state_path.exists():
+            return False
+        try:
+            data = json.loads(state_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return False
+        if not isinstance(data, dict):
+            return False
+        return bool(data.get("llm_egress_opt_in"))
+
+    def set_llm_egress_opt_in(
+        self,
+        org_id: str,
+        workspace_id: str,
+        *,
+        enabled: bool,
+        actor: str,
+    ) -> None:
+        """Record the per-workspace LLM data-egress opt-in (D12).
+
+        Writes ``egress.json`` atomically and appends an ``egress_opt_in``
+        audit event naming the actor. Disabling is immediate: the next
+        ingest with an external provider fails closed again.
+        """
+        if not actor.strip():
+            raise ValueError("actor must be a non-empty token label")
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        payload = {
+            "llm_egress_opt_in": enabled,
+            "actor": actor,
+            "updated_at_utc": datetime.now(UTC).isoformat(),
+        }
+        atomic_write_text(
+            ws_dir / self._EGRESS_STATE_NAME,
+            json.dumps(payload, sort_keys=True) + "\n",
+            prefix=f".{self._EGRESS_STATE_NAME}.",
+            create_parents=True,
+        )
+        paper_count, claim_count, _ = GraphSQLiteStore(
+            ws_dir / "graph.db"
+        ).counts()
+        self.record_event(
+            org_id=org_id,
+            workspace_id=workspace_id,
+            action="egress_opt_in",
+            paper_count=paper_count,
+            claim_count=claim_count,
+            status="ok",
+            detail=(
+                f"LLM data-egress opt-in {'enabled' if enabled else 'disabled'} "
+                f"by actor '{actor}'"
+            ),
+            actor=actor,
+        )
+
+    # --- EXP-B persisted consensus watches ---------------------------------
+
+    def register_watch(
+        self,
+        org_id: str,
+        workspace_id: str,
+        *,
+        intervention: str,
+        outcome: str,
+        webhook_url: str,
+        watch_id: str | None = None,
+        min_consecutive_flips: int = 1,
+        min_score_delta: float = 0.0,
+        daily_digest_cap: int = 10,
+        actor: str = "system",
+    ) -> TopicWatch:
+        """Register a persisted consensus watch on one topic.
+
+        The topic strings are canonicalized with the same ``TopicKeyer`` the
+        graph uses, so watches key on canonical ``(intervention, outcome)``
+        pairs — never positional claim/contradiction IDs. The webhook URL is
+        validated against the net_guard SSRF policy at registration (S3);
+        dispatch re-validates and resolves DNS at send time. Registration
+        establishes the baseline: only flips produced by *subsequent*
+        mutations can fire — there is no retroactive diff.
+        """
+        self.get_workspace(org_id, workspace_id)
+        intervention_key, outcome_key = canonicalize_watch_topic(
+            intervention, outcome
+        )
+        if not intervention_key or not outcome_key:
+            raise ValueError(
+                "Watch topic must canonicalize to non-empty intervention "
+                "and outcome keys"
+            )
+        validate_public_https_url(webhook_url, label="watch webhook URL")
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        wid = watch_id or f"watch-{uuid.uuid4().hex[:12]}"
+        watch = TopicWatch.new(
+            watch_id=wid,
+            intervention_key=intervention_key,
+            outcome_key=outcome_key,
+            webhook_url=webhook_url,
+            min_consecutive_flips=min_consecutive_flips,
+            min_score_delta=min_score_delta,
+            daily_digest_cap=daily_digest_cap,
+            actor=actor,
+            created_at_utc=datetime.now(UTC).isoformat(),
+        )
+        with _workspace_lock(ws_dir):
+            watches = load_watch_registry(ws_dir)
+            if any(existing.watch_id == watch.watch_id for existing in watches):
+                raise ValueError(f"Watch id already registered: {watch.watch_id}")
+            watches.append(watch)
+            save_watch_registry(ws_dir, watches)
+        paper_count, claim_count, _ = GraphSQLiteStore(
+            ws_dir / "graph.db"
+        ).counts()
+        self.record_event(
+            org_id=org_id,
+            workspace_id=workspace_id,
+            action="watch_register",
+            paper_count=paper_count,
+            claim_count=claim_count,
+            status="ok",
+            detail=(
+                f"Registered watch '{watch.watch_id}' on topic "
+                f"'{intervention_key}' → '{outcome_key}'"
+            ),
+            actor=actor,
+        )
+        return watch
+
+    def unregister_watch(
+        self,
+        org_id: str,
+        workspace_id: str,
+        watch_id: str,
+        *,
+        actor: str = "system",
+    ) -> TopicWatch:
+        """Remove a watch by id; raises ``KeyError`` when unknown."""
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        with _workspace_lock(ws_dir):
+            watches = load_watch_registry(ws_dir)
+            remaining = [w for w in watches if w.watch_id != watch_id]
+            if len(remaining) == len(watches):
+                raise KeyError(f"Unknown watch id: {watch_id}")
+            removed = next(w for w in watches if w.watch_id == watch_id)
+            save_watch_registry(ws_dir, remaining)
+        paper_count, claim_count, _ = GraphSQLiteStore(
+            ws_dir / "graph.db"
+        ).counts()
+        self.record_event(
+            org_id=org_id,
+            workspace_id=workspace_id,
+            action="watch_unregister",
+            paper_count=paper_count,
+            claim_count=claim_count,
+            status="ok",
+            detail=(
+                f"Unregistered watch '{watch_id}' on topic "
+                f"'{removed.intervention_key}' → '{removed.outcome_key}'"
+            ),
+            actor=actor,
+        )
+        return removed
+
+    def list_watches(
+        self, org_id: str, workspace_id: str
+    ) -> tuple[TopicWatch, ...]:
+        """List persisted consensus watches for a workspace."""
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        with _workspace_lock(ws_dir):
+            return tuple(load_watch_registry(ws_dir))
+
+    def ingest_source(
+        self,
+        org_id: str,
+        workspace_id: str,
+        *,
+        source: str,
+        query: str,
+        page_size: int = 50,
+        max_pages: int | None = None,
+        delay_seconds: float = 1.0,
+        fetcher: Fetcher | None = None,
+        sleeper: Callable[[float], None] | None = None,
+        on_consensus_flips: Callable[[tuple[ConsensusFlip, ...]], None] | None = None,
+        claim_extractor: ClaimExtractor | None = None,
+        extraction_budget: ExtractionBudget | None = None,
+    ) -> ConnectorIngestSummary:
+        """Pull a connector source page-by-page and ingest each page as an
+        atomic batch with its resume cursor (EXP-C resumable ingest).
+
+        The cursor commits only after the page's batch transaction succeeds;
+        a crash mid-pull leaves the cursor at the last committed page and
+        dedup makes any re-fetched page idempotent. ``fetcher``/``sleeper``
+        are injectable seams (tests never touch the network).
+        """
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        store = GraphSQLiteStore(ws_dir / "graph.db")
+        resume_cursor = store.get_ingest_cursor(source)
+
+        config = SourcePullConfig(
+            page_size=page_size,
+            max_pages=max_pages,
+            min_interval_seconds=delay_seconds,
+            fetcher=fetcher,
+            sleeper=sleeper,
+        )
+
+        pages_fetched = 0
+        papers_submitted = 0
+        verified_claim_count = 0
+        rejected_claim_count = 0
+        completed = False
+        last_cursor: str | None = resume_cursor
+        reject_hist: Counter[str] = Counter()
+
+        for page in iter_source_pages(
+            source, query, resume_cursor=resume_cursor, config=config
+        ):
+            pages_fetched += 1
+            next_cursor = page.next_cursor or ""
+            seen_keys = [paper_dedup_key(paper) for paper in page.papers]
+            summary = self.ingest_papers(
+                org_id,
+                workspace_id,
+                list(page.papers),
+                ingest_cursors={source: next_cursor},
+                ingest_seen_keys={source: seen_keys},
+                on_consensus_flips=on_consensus_flips,
+                claim_extractor=claim_extractor,
+                extraction_budget=extraction_budget,
+            )
+            papers_submitted += summary.papers_submitted
+            verified_claim_count += summary.verified_claim_count
+            rejected_claim_count += summary.rejected_claim_count
+            reject_hist.update(summary.reject_reason_histogram)
+            last_cursor = page.next_cursor
+            if page.next_cursor is None:
+                completed = True
+                break
+
+        return ConnectorIngestSummary(
+            source=source,
+            query=query,
+            pages_fetched=pages_fetched,
+            papers_submitted=papers_submitted,
+            verified_claim_count=verified_claim_count,
+            rejected_claim_count=rejected_claim_count,
+            completed=completed,
+            cursor=last_cursor,
+            reject_reason_histogram=dict(sorted(reject_hist.items())),
+        )
 
     def load_graph(self, org_id: str, workspace_id: str) -> ClaimGraph:
         """Load the ClaimGraph persisted in the workspace's SQLite store."""
@@ -400,6 +998,7 @@ class WorkspaceManager:
             on_consensus_flips,
             paper_count=1,
             claim_count=removed_claims,
+            touched_topics=touched,
         )
         return removed_claims
 
@@ -617,6 +1216,7 @@ class WorkspaceManager:
             on_consensus_flips,
             paper_count=paper_count,
             claim_count=claim_count,
+            touched_topics=touched,
         )
         return records_out, created
 
@@ -629,30 +1229,198 @@ class WorkspaceManager:
         *,
         paper_count: int,
         claim_count: int,
+        touched_topics: Collection[TopicKey] | None = None,
     ) -> None:
         """Post-lock dispatch seam: runs only after the workspace lock is
         released and never raises across the commit boundary — dispatch
-        failures are recorded as ``dispatch_failed`` audit events."""
+        failures are recorded as ``dispatch_failed`` audit events.
+
+        EXP-B uniform invariant: every consensus-affecting mutation (ingest,
+        removal, adjudication commit) evaluates the persisted watch registry
+        here — the caller never needs to know watches exist. Registry
+        quiet-mode state is updated under a brief re-acquired workspace lock;
+        webhook I/O happens only after it is released again.
+        """
+        touched = set(touched_topics or ())
+        if not flips and not touched:
+            return
+
+        fired: list[tuple[TopicWatch, ConsensusFlip]] = []
+        suppressed: list[tuple[TopicWatch, ConsensusFlip]] = []
+        try:
+            ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+            with _workspace_lock(ws_dir):
+                watches = load_watch_registry(ws_dir)
+                if watches and (flips or touched):
+                    evaluation = evaluate_watches(
+                        watches,
+                        flips,
+                        touched,
+                        today=datetime.now(UTC).date(),
+                        fired_at=datetime.now(UTC),
+                    )
+                    if evaluation.changed:
+                        save_watch_registry(ws_dir, evaluation.watches)
+                    fired = [
+                        (item.watch, item.flip) for item in evaluation.fired
+                    ]
+                    suppressed = [
+                        (item.watch, item.flip)
+                        for item in evaluation.suppressed
+                    ]
+        except Exception as exc:
+            self._audit_watch_failure(
+                org_id,
+                workspace_id,
+                f"Watch evaluation failed: {exc}",
+                paper_count=paper_count,
+                claim_count=claim_count,
+            )
+            fired = []
+            suppressed = []
+
+        for watch, flip in fired:
+            self._dispatch_watch_fire(
+                org_id,
+                workspace_id,
+                watch,
+                flip,
+                paper_count=paper_count,
+                claim_count=claim_count,
+            )
+        for watch, flip in suppressed:
+            self._audit_watch_event(
+                org_id,
+                workspace_id,
+                action="watch_suppress",
+                detail=(
+                    f"Watch '{watch.watch_id}' suppressed on topic "
+                    f"'{flip.intervention_key}' → '{flip.outcome_key}': "
+                    "daily digest cap reached"
+                ),
+                paper_count=paper_count,
+                claim_count=claim_count,
+                status="ok",
+            )
+
         if not flips or dispatcher is None:
             return
         try:
             dispatcher(flips)
         except Exception as exc:
-            try:
-                self.record_event(
-                    org_id=org_id,
-                    workspace_id=workspace_id,
-                    action="dispatch_failed",
-                    paper_count=paper_count,
-                    claim_count=claim_count,
-                    status="error",
-                    detail=f"Consensus-flip dispatch failed: {exc}",
-                )
-            except Exception as audit_exc:
-                safe_warn(
-                    f"Could not record dispatch_failed audit event: {audit_exc}",
-                    stacklevel=4,
-                )
+            self._audit_watch_failure(
+                org_id,
+                workspace_id,
+                f"Consensus-flip dispatch failed: {exc}",
+                paper_count=paper_count,
+                claim_count=claim_count,
+            )
+
+    def _audit_watch_event(
+        self,
+        org_id: str,
+        workspace_id: str,
+        *,
+        action: WorkspaceAction,
+        detail: str,
+        paper_count: int,
+        claim_count: int,
+        status: AuditStatus,
+    ) -> None:
+        try:
+            self.record_event(
+                org_id=org_id,
+                workspace_id=workspace_id,
+                action=action,
+                paper_count=paper_count,
+                claim_count=claim_count,
+                status=status,
+                detail=detail,
+            )
+        except Exception as audit_exc:
+            safe_warn(
+                f"Could not record {action} audit event: {audit_exc}",
+                stacklevel=4,
+            )
+
+    def _audit_watch_failure(
+        self,
+        org_id: str,
+        workspace_id: str,
+        detail: str,
+        *,
+        paper_count: int,
+        claim_count: int,
+    ) -> None:
+        self._audit_watch_event(
+            org_id,
+            workspace_id,
+            action="dispatch_failed",
+            detail=detail,
+            paper_count=paper_count,
+            claim_count=claim_count,
+            status="error",
+        )
+
+    def _dispatch_watch_fire(
+        self,
+        org_id: str,
+        workspace_id: str,
+        watch: TopicWatch,
+        flip: ConsensusFlip,
+        *,
+        paper_count: int,
+        claim_count: int,
+    ) -> None:
+        """POST one fired watch's ``consensus_flip`` alert; never raises."""
+        topic_label = (
+            f"'{flip.intervention_key}' → '{flip.outcome_key}'"
+        )
+        try:
+            payload = build_consensus_flip_payload(
+                watch,
+                flip,
+                explorer_path=consensus_flip_explorer_path(
+                    flip.intervention_key, flip.outcome_key
+                ),
+                timestamp_utc=datetime.now(UTC).isoformat(),
+            )
+            ok, status, message = dispatch_webhook_alert(
+                watch.webhook_url,
+                payload,
+                sender=self._webhook_sender,
+            )
+        except Exception as exc:
+            self._audit_watch_failure(
+                org_id,
+                workspace_id,
+                f"Watch '{watch.watch_id}' webhook dispatch failed: {exc}",
+                paper_count=paper_count,
+                claim_count=claim_count,
+            )
+            return
+        if ok:
+            self._audit_watch_event(
+                org_id,
+                workspace_id,
+                action="watch_fire",
+                detail=(
+                    f"Watch '{watch.watch_id}' fired on topic {topic_label} "
+                    f"(HTTP {status})"
+                ),
+                paper_count=paper_count,
+                claim_count=claim_count,
+                status="ok",
+            )
+        else:
+            self._audit_watch_failure(
+                org_id,
+                workspace_id,
+                f"Watch '{watch.watch_id}' webhook dispatch failed on "
+                f"topic {topic_label}: {message}",
+                paper_count=paper_count,
+                claim_count=claim_count,
+            )
 
     def record_event(
         self,

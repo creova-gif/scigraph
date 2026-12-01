@@ -15,11 +15,40 @@ from ingest.extractor import (
     render_blocks_to_pdf_bytes,
 )
 from ingest.open_access_corpus import OPEN_ACCESS_5_PDF_LAYOUTS
+from ingest.providers import (
+    ClaimExtractor,
+    ExtractionBudget,
+    ExtractionBudgetError,
+    ExtractionOutcome,
+    FixtureClaimExtractor,
+    JsonChatExtractor,
+    LlmExtraMissingError,
+    OpenAICompatExtractor,
+    ProviderResponseError,
+    ProviderTimeoutError,
+    claims_from_proposals,
+    collect_proposals,
+    extract_claims,
+    require_llm_sdk,
+)
 from ingest.tabular import load_papers_from_csv, parse_pubmed_efetch_xml
 from ingest.verifier import verify_claim_verbatim, verify_paper_claims
 
 __all__ = [
     "OPEN_ACCESS_5_PDF_LAYOUTS",
+    "ClaimExtractor",
+    "ExtractionBudget",
+    "ExtractionBudgetError",
+    "ExtractionOutcome",
+    "FixtureClaimExtractor",
+    "JsonChatExtractor",
+    "LlmExtraMissingError",
+    "OpenAICompatExtractor",
+    "ProviderResponseError",
+    "ProviderTimeoutError",
+    "claims_from_proposals",
+    "collect_proposals",
+    "extract_claims",
     "extract_claims_from_paper",
     "extract_paper_from_layout",
     "extract_paper_from_pdf_bytes",
@@ -34,6 +63,7 @@ __all__ = [
     "parse_europepmc_json",
     "parse_pubmed_efetch_xml",
     "render_blocks_to_pdf_bytes",
+    "require_llm_sdk",
     "verify_claim_verbatim",
     "verify_paper_claims",
 ]

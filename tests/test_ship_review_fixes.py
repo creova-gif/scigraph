@@ -538,6 +538,20 @@ def test_workspace_slug_rejects_uppercase(tmp_path: Path) -> None:
 # --- Step-11 adversarial delta (F1-F4) regression tests ---
 
 
+# EXP-A: the strengthened gate requires claim_tuple fields (intervention /
+# condition / outcome / comparator / direction cue) to appear verbatim in the
+# evidence span. ``_claim_for_text`` spans the whole ``full_text``, so every
+# probe text gets this appended canonical sentence — it carries both direction
+# cues plus unique stat raws ("n = 4242" / "p = 0.0007") that no test claims,
+# so stat-attestation probes are unaffected. Appended (not prepended) to keep
+# every existing character offset stable.
+_CANONICAL_EVIDENCE = (
+    " Treatment with drug under cond increased outcome compared with control, "
+    "then drug under cond decreased outcome compared with control "
+    "(n = 4242, p = 0.0007)."
+)
+
+
 def _text_paper(paper_id: str, text: str) -> Paper:
     return Paper(
         paper_id=paper_id,
@@ -546,7 +560,7 @@ def _text_paper(paper_id: str, text: str) -> Paper:
         authors=("A",),
         publication_year=2024,
         venue="J",
-        full_text=text,
+        full_text=text + _CANONICAL_EVIDENCE,
         sections=(),
     )
 
@@ -1205,7 +1219,7 @@ def test_add_paper_content_change_evicts_stale_claims() -> None:
         ),
     )
     revised = paper.model_copy(
-        update={"full_text": "DOI: 10.5555/x.001 Results: n = 50, p < 0.051."}
+        update={"full_text": "DOI: 10.5555/x.001 Results: n = 50, p < 0.051." + _CANONICAL_EVIDENCE}
     )
     graph.add_paper(revised)
     assert graph.claims == ()
@@ -1236,7 +1250,7 @@ def test_replace_paper_claims_allows_same_paper_content_update() -> None:
         ],
     )
     revised = paper.model_copy(
-        update={"full_text": "DOI: 10.5555/x.001 Results: n = 50, p < 0.051."}
+        update={"full_text": "DOI: 10.5555/x.001 Results: n = 50, p < 0.051." + _CANONICAL_EVIDENCE}
     )
     updated = _claim_for_text(
         revised, "c-1", p_raw="p < 0.051", p_value=0.051,
@@ -1368,7 +1382,10 @@ def test_replace_paper_claims_atomic_on_replay_guard_raise() -> None:
     forged = paper_a.model_copy(
         update={
             "doi": "10.5555/y.002",
-            "full_text": "Forged alpha text n = 10, p < 0.05, d = 0.50. doi: 10.5555/y.002",
+            "full_text": (
+                "Forged alpha text n = 10, p < 0.05, d = 0.50. "
+                "doi: 10.5555/y.002" + _CANONICAL_EVIDENCE
+            ),
         }
     )
     claim_forged = _claim_for_text(forged, "c2")
@@ -1393,9 +1410,15 @@ def test_ingest_replay_rejection_writes_error_audit_event(tmp_path: Path) -> Non
     paper_a = paper_a.model_copy(update={"doi": "10.5555/a.1"})
     manager.ingest_papers("org-a", "ws-a", [paper_a])
 
-    paper_b = _text_paper("p2", base + " Follow-up unblinded.")
-    paper_b = paper_b.model_copy(update={"doi": "10.5555/a.1"})
-    with pytest.raises(ValueError):
+    # EXP-C dedup: a shared canonical DOI under a different paper_id now
+    # supersedes (merges) rather than raising — the replay guard that still
+    # rejects is identical full_text under a DISTINCT dedup key. A fabricated
+    # 10.0000/* DOI dedups on paper_id, so p2 stays a separate identity.
+    paper_b = _text_paper("p2", base)
+    paper_b = paper_b.model_copy(
+        update={"doi": "10.0000/b.2", "doi_provenance": DoiProvenance.FABRICATED}
+    )
+    with pytest.raises(ValueError, match="identical full text"):
         manager.ingest_papers("org-a", "ws-a", [paper_b])
     events = manager.read_audit_log("org-a", "ws-a")
     error_events = [e for e in events if e.status == "error"]

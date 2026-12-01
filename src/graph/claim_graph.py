@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
 from itertools import combinations
 from typing import Any
@@ -8,6 +9,7 @@ from graph.canonicalizer import EntityCanonicalizer, EntityCategory
 from ingest.verifier import verify_claim_verbatim
 from scigraph.io_utils import strip_format_chars
 from scigraph.models import (
+    ClaimTuple,
     ClaimVerificationResult,
     DoiProvenance,
     EdgeRelation,
@@ -25,6 +27,43 @@ def _paper_doi_key(doi: str) -> str:
     return doi.casefold()
 
 
+def paper_dedup_key(paper: Paper) -> str:
+    """Corpus-ingest dedup key: canonical DOI, falling back to ``paper_id``.
+
+    The ``10.0000/*`` reserved namespace holds fabricated placeholder DOIs
+    derived from (not attesting) the paper's identity, so those papers dedup
+    on ``paper_id`` only. Every other DOI — including the DataCite-registered
+    ``10.48550/arXiv.*`` synthetic form — is a canonical cross-source
+    identifier and dedups on the casefolded DOI.
+    """
+    if paper.doi.startswith("10.0000/"):
+        return f"paper:{paper.paper_id}"
+    return f"doi:{_paper_doi_key(paper.doi)}"
+
+
+def paper_text_fingerprint(full_text: str) -> str:
+    """SHA-256 of the normalized ``full_text`` replay fingerprint.
+
+    Stored as the ``papers.text_key`` column so the ingest path can enforce
+    the identical-text replay guard with an indexed lookup instead of
+    hydrating every stored ``full_text``.
+    """
+    return hashlib.sha256(_paper_text_key(full_text).encode("utf-8")).hexdigest()
+
+
+def _edge_id_for(source_claim_id: str, target_claim_id: str) -> str:
+    """Deterministic edge identity bound to the claim pair it connects.
+
+    Content-derived (not positional) so a full ``build_edges`` rebuild and an
+    incremental per-topic edge diff mint identical IDs for the same pair —
+    edges are derived data and this keeps the two paths interchangeable.
+    """
+    digest = hashlib.sha256(
+        f"{source_claim_id}|{target_claim_id}".encode()
+    ).hexdigest()[:16]
+    return f"edge-{digest}"
+
+
 def _paper_text_key(full_text: str) -> str:
     """Normalized full_text fingerprint for replay detection.
 
@@ -36,9 +75,105 @@ def _paper_text_key(full_text: str) -> str:
     return " ".join(strip_format_chars(full_text).split())
 
 
-class ClaimGraph:
+class TopicKeyer:
+    """Canonical topic-key function without a populated graph.
+
+    ``ClaimGraph.canonical_topic_key`` is exactly alias canonicalization
+    followed by entity normalization; the incremental ingest path needs the
+    same keys for claims that are not (yet) inside a ``ClaimGraph``.
+    """
+
     def __init__(self, canonicalizer: EntityCanonicalizer | None = None) -> None:
         self._canonicalizer = canonicalizer or EntityCanonicalizer()
+
+    def key(self, text: str, category: EntityCategory) -> str:
+        return _normalize_entity(
+            self._canonicalizer.canonicalize_text(text, category)
+        )
+
+    def claim_topic_key(self, claim_tuple: ClaimTuple) -> tuple[str, str]:
+        return (
+            self.key(claim_tuple.intervention, "intervention"),
+            self.key(claim_tuple.outcome, "outcome"),
+        )
+
+
+def topic_edges_for_claims(
+    claims: Sequence[ScientificClaim],
+    topic_key: tuple[str, str],
+    keyer: TopicKeyer,
+) -> list[EvidenceEdge]:
+    """Evidence edges for one (intervention, outcome) topic group.
+
+    Shared by ``ClaimGraph.build_edges`` (full rebuild) and the incremental
+    store path (per-topic diff) so both mint byte-identical edges — same
+    ordering (claims sorted by ``claim_id``), same relation/rationale rules,
+    same content-derived ``edge_id``.
+    """
+    norm_intervention, norm_outcome = topic_key
+    ordered = sorted(claims, key=lambda claim: claim.claim_id)
+    edges: list[EvidenceEdge] = []
+    for claim_a, claim_b in combinations(ordered, 2):
+        cond_a = keyer.key(claim_a.claim_tuple.condition, "condition")
+        cond_b = keyer.key(claim_b.claim_tuple.condition, "condition")
+        dir_a = claim_a.claim_tuple.direction
+        dir_b = claim_b.claim_tuple.direction
+
+        same_condition = (
+            cond_a == cond_b
+            if cond_a and cond_b
+            else claim_a.claim_tuple.condition == claim_b.claim_tuple.condition
+        )
+        if same_condition:
+            if dir_a == dir_b:
+                relation = (
+                    EdgeRelation.REPLICATES
+                    if claim_a.paper_id != claim_b.paper_id
+                    else EdgeRelation.SUPPORTS
+                )
+                rationale = (
+                    f"Matching direction ({dir_a.value}) under identical "
+                    f"condition '{claim_a.claim_tuple.condition}'"
+                )
+            else:
+                relation = EdgeRelation.CONTRADICTS
+                rationale = (
+                    f"Opposing directions ({dir_a.value} vs {dir_b.value}) "
+                    f"under identical condition '{claim_a.claim_tuple.condition}'"
+                )
+        else:
+            if dir_a == dir_b:
+                relation = EdgeRelation.SUPPORTS
+                rationale = (
+                    f"Consistent direction ({dir_a.value}) across conditions "
+                    f"'{claim_a.claim_tuple.condition}' and "
+                    f"'{claim_b.claim_tuple.condition}'"
+                )
+            else:
+                relation = EdgeRelation.QUALIFIES
+                rationale = (
+                    f"Condition-dependent divergence ({dir_a.value} under "
+                    f"'{claim_a.claim_tuple.condition}' vs {dir_b.value} under "
+                    f"'{claim_b.claim_tuple.condition}')"
+                )
+
+        edges.append(
+            EvidenceEdge(
+                edge_id=_edge_id_for(claim_a.claim_id, claim_b.claim_id),
+                source_claim_id=claim_a.claim_id,
+                target_claim_id=claim_b.claim_id,
+                relation=relation,
+                rationale=rationale,
+                shared_intervention=norm_intervention,
+                shared_outcome=norm_outcome,
+            )
+        )
+    return edges
+
+
+class ClaimGraph:
+    def __init__(self, canonicalizer: EntityCanonicalizer | None = None) -> None:
+        self._keyer = TopicKeyer(canonicalizer)
         self._papers: dict[str, Paper] = {}
         self._claims: dict[str, ScientificClaim] = {}
         self._edges: dict[str, EvidenceEdge] = {}
@@ -48,9 +183,7 @@ class ClaimGraph:
 
         All topic-level grouping (edges, consensus, contradictions) keys on this
         so alias surface forms merge into one topic."""
-        return _normalize_entity(
-            self._canonicalizer.canonicalize_text(text, category)
-        )
+        return self._keyer.key(text, category)
 
     @property
     def papers(self) -> tuple[Paper, ...]:
@@ -205,78 +338,16 @@ class ClaimGraph:
         self._edges.clear()
         groups: dict[tuple[str, str], list[ScientificClaim]] = {}
         for claim in self._claims.values():
-            ct = claim.claim_tuple
-            key = (
-                self.canonical_topic_key(ct.intervention, "intervention"),
-                self.canonical_topic_key(ct.outcome, "outcome"),
-            )
+            key = self._keyer.claim_topic_key(claim.claim_tuple)
             if not all(key):
                 continue
             groups.setdefault(key, []).append(claim)
 
-        edge_counter = 1
-        for (norm_intervention, norm_outcome), group in sorted(groups.items()):
-            ordered = sorted(group, key=lambda claim: claim.claim_id)
-            for claim_a, claim_b in combinations(ordered, 2):
-                cond_a = self.canonical_topic_key(
-                    claim_a.claim_tuple.condition, "condition"
-                )
-                cond_b = self.canonical_topic_key(
-                    claim_b.claim_tuple.condition, "condition"
-                )
-                dir_a = claim_a.claim_tuple.direction
-                dir_b = claim_b.claim_tuple.direction
-
-                same_condition = (
-                    cond_a == cond_b
-                    if cond_a and cond_b
-                    else claim_a.claim_tuple.condition
-                    == claim_b.claim_tuple.condition
-                )
-                if same_condition:
-                    if dir_a == dir_b:
-                        relation = (
-                            EdgeRelation.REPLICATES
-                            if claim_a.paper_id != claim_b.paper_id
-                            else EdgeRelation.SUPPORTS
-                        )
-                        rationale = (
-                            f"Matching direction ({dir_a.value}) under identical "
-                            f"condition '{claim_a.claim_tuple.condition}'"
-                        )
-                    else:
-                        relation = EdgeRelation.CONTRADICTS
-                        rationale = (
-                            f"Opposing directions ({dir_a.value} vs {dir_b.value}) "
-                            f"under identical condition '{claim_a.claim_tuple.condition}'"
-                        )
-                else:
-                    if dir_a == dir_b:
-                        relation = EdgeRelation.SUPPORTS
-                        rationale = (
-                            f"Consistent direction ({dir_a.value}) across conditions "
-                            f"'{claim_a.claim_tuple.condition}' and "
-                            f"'{claim_b.claim_tuple.condition}'"
-                        )
-                    else:
-                        relation = EdgeRelation.QUALIFIES
-                        rationale = (
-                            f"Condition-dependent divergence ({dir_a.value} under "
-                            f"'{claim_a.claim_tuple.condition}' vs {dir_b.value} under "
-                            f"'{claim_b.claim_tuple.condition}')"
-                        )
-
-                edge_id = f"edge-{edge_counter:04d}"
-                edge_counter += 1
-                self._edges[edge_id] = EvidenceEdge(
-                    edge_id=edge_id,
-                    source_claim_id=claim_a.claim_id,
-                    target_claim_id=claim_b.claim_id,
-                    relation=relation,
-                    rationale=rationale,
-                    shared_intervention=norm_intervention,
-                    shared_outcome=norm_outcome,
-                )
+        for topic_key in sorted(groups):
+            for edge in topic_edges_for_claims(
+                groups[topic_key], topic_key, self._keyer
+            ):
+                self._edges[edge.edge_id] = edge
 
         return tuple(self._edges.values())
 
@@ -384,6 +455,30 @@ class ClaimGraph:
         # Edges are derived data — recompute from the verified claims rather
         # than trusting the payload's relation/rationale fields.
         graph.build_edges()
+        return graph
+
+    @classmethod
+    def trusted_projection(
+        cls,
+        papers: Sequence[Paper],
+        claims: Sequence[ScientificClaim],
+        edges: Sequence[EvidenceEdge],
+        canonicalizer: EntityCanonicalizer | None = None,
+    ) -> ClaimGraph:
+        """Build a read-only view over already-trusted store projections.
+
+        Internal seam for the incremental ingest path: the SQLite store only
+        ever contains claims that passed ``verify_claim_verbatim`` at write
+        time, so re-running the admit guards and verbatim re-verification
+        (``from_dict``) would be redundant work — and would force
+        ``full_text`` hydration the projection exists to avoid. Callers must
+        treat the result as read-only; it is never persisted back through
+        ``to_dict``/``save_graph``.
+        """
+        graph = cls(canonicalizer)
+        graph._papers = {paper.paper_id: paper for paper in papers}
+        graph._claims = {claim.claim_id: claim for claim in claims}
+        graph._edges = {edge.edge_id: edge for edge in edges}
         return graph
 
     def edges_for_claim(self, claim_id: str) -> tuple[EvidenceEdge, ...]:

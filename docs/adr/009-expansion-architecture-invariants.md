@@ -99,3 +99,23 @@ adjudications, needs-review staging) would inherit if left unfixed:
 - **Old binaries vs new literals:** `WorkspaceAction`/`AuditEvent` additions
   are forward-evolving; rows carrying new literals are unreadable by older
   binaries — deploy code before emitters land.
+
+## Re-baseline (recorded post-T9, measured on `feat/expansion-abc` @ c912762)
+
+Canonical-topic-key unification (Decision 3) and the EXP-A strengthened
+verbatim gate can shift benchmark/consensus numbers versus pre-re-key
+baselines; alias-merging is deliberate (OV3). Measured via
+`evals.benchmark.run_benchmark_audit()` + `compute_topic_consensus`:
+
+- **Benchmark (30-paper pinned corpus):** precision 1.0, recall 1.0,
+  F1 1.0 (60 TP / 0 FP / 0 FN); fabricated DOIs accepted: 0; fabricated
+  p-values accepted: 0; adversarial decoys rejected: 150/150;
+  contradictions detected: 11; experiments proposed: 11;
+  elapsed ~182 ms (single dev-machine run — informational, not a gate).
+- **Consensus read-model:** 47 canonical topics over 60 claims —
+  directions: 21 decreases, 16 increases, 4 no_effect, 6 unresolved (None);
+  contested topics: 6.
+
+Numbers are expected to move again when EXP-A provider fixtures or the
+canonicalizer alias table change; re-run `run_benchmark_audit()` and update
+this section on any such semantic change.

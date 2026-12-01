@@ -8,6 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from graph import ClaimGraph, GraphSQLiteStore, load_graph_json, save_graph_json
+from graph.store import SCHEMA_VERSION
 from ingest.verifier import verify_claim_verbatim
 from scigraph.models import (
     ClaimTuple,
@@ -22,6 +23,11 @@ from scigraph.models import (
     VerificationFailureReason,
 )
 
+_DIRECTION_CUE: dict[EffectDirection, str] = {
+    EffectDirection.INCREASES: "increased",
+    EffectDirection.DECREASES: "decreased",
+    EffectDirection.NO_EFFECT: "did not significantly alter",
+}
 
 def _make_paper_and_claim(
     *,
@@ -38,8 +44,8 @@ def _make_paper_and_claim(
     sample_size: int = 120,
 ) -> tuple[Paper, ScientificClaim]:
     statement = (
-        f"Under {condition}, {intervention} affects {outcome} "
-        f"({p_value_raw}, {sample_size_raw}, d = 0.52)."
+        f"Under {condition}, {intervention} {_DIRECTION_CUE[direction]} {outcome} "
+        f"compared with control ({p_value_raw}, {sample_size_raw}, d = 0.52)."
     )
     full_text = f"DOI: {doi}\nResults: {statement}"
     start_char = full_text.index(statement)
@@ -386,7 +392,7 @@ def test_sqlite_store_stamps_and_rejects_schema_version(tmp_path: Path) -> None:
     conn = sqlite3.connect(db_path)
     try:
         (version,) = conn.execute("PRAGMA user_version").fetchone()
-        assert version == 1
+        assert version == SCHEMA_VERSION
         # Simulate a DB written by a newer binary
         conn.execute("PRAGMA user_version=999")
     finally:

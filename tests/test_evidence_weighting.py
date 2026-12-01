@@ -32,6 +32,11 @@ from scigraph.models import (
 )
 from scigraph.signatures import contradiction_signature_for_edge_claims
 
+_DIRECTION_CUE: dict[EffectDirection, str] = {
+    EffectDirection.INCREASES: "increased",
+    EffectDirection.DECREASES: "decreased",
+    EffectDirection.NO_EFFECT: "did not significantly alter",
+}
 
 def _make_paper_and_claim(
     *,
@@ -54,8 +59,8 @@ def _make_paper_and_claim(
 ) -> tuple[Paper, ScientificClaim]:
     effect_clause = f", {effect_size_raw}" if effect_size_raw else ""
     statement = (
-        f"Under {condition}, {intervention} affects {outcome} "
-        f"({p_value_raw}, {sample_size_raw}{effect_clause})."
+        f"Under {condition}, {intervention} {_DIRECTION_CUE[direction]} {outcome} "
+        f"compared with control ({p_value_raw}, {sample_size_raw}{effect_clause})."
     )
     full_text = f"DOI: {doi}\nResults: {statement}"
     start_char = full_text.index(statement)

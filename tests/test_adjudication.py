@@ -133,8 +133,10 @@ def _make_claim(
     direction: EffectDirection,
     condition: str = "adult mouse",
 ) -> tuple[Paper, ScientificClaim]:
+    cue = "increased" if direction is EffectDirection.INCREASES else "decreased"
     span_text = (
-        f"Drug X {direction.value} Biomarker Y in {condition} (n=120, p=0.002)."
+        f"Treatment with Drug X under {condition} {cue} Biomarker Y "
+        "compared with placebo (n = 120, p = 0.002)."
     )
     full_text = f"DOI: {doi}. Results: {span_text}"
     start_char = full_text.index(span_text)
@@ -162,9 +164,9 @@ def _make_claim(
         statistics=StatisticalEvidence(
             p_operator=ComparisonOperator.EQ,
             p_value=0.002,
-            p_value_raw="p=0.002",
+            p_value_raw="p = 0.002",
             sample_size=120,
-            sample_size_raw="n=120",
+            sample_size_raw="n = 120",
         ),
         evidence_span=EvidenceSpan(
             section=SectionKind.RESULTS,

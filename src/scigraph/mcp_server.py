@@ -59,7 +59,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from scigraph.security import ApiRole, TokenPolicy, hash_bearer_token
 from scigraph.server import SciGraphApp, _is_loopback_host
@@ -143,6 +143,15 @@ def _int_arg(args: Mapping[str, Any], key: str) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int):
         raise McpToolError(f"argument {key!r} must be an integer")
     return value
+
+
+def _float_arg(args: Mapping[str, Any], key: str) -> float | None:
+    value = args.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise McpToolError(f"argument {key!r} must be a number")
+    return float(value)
 
 
 def _query_target(path: str, params: Mapping[str, str | int | bool | None]) -> str:
@@ -276,6 +285,37 @@ def _build_verify_papers(args: Mapping[str, Any]) -> tuple[str, str, bytes]:
         _query_target("/api/v1/verify", {"persist": persist or None}),
         _json_body({"papers": papers}),
     )
+
+
+def _build_watches(args: Mapping[str, Any]) -> tuple[str, str, bytes]:
+    del args
+    return _get("/api/v1/watches")
+
+
+def _build_watch_add(args: Mapping[str, Any]) -> tuple[str, str, bytes]:
+    payload: dict[str, Any] = {
+        "intervention": _required_str_arg(args, "intervention"),
+        "outcome": _required_str_arg(args, "outcome"),
+        "webhook_url": _required_str_arg(args, "webhook_url"),
+    }
+    watch_id = _str_arg(args, "watch_id")
+    if watch_id is not None:
+        payload["watch_id"] = watch_id
+    min_consecutive = _int_arg(args, "min_consecutive_flips")
+    if min_consecutive is not None:
+        payload["min_consecutive_flips"] = min_consecutive
+    min_score_delta = _float_arg(args, "min_score_delta")
+    if min_score_delta is not None:
+        payload["min_score_delta"] = min_score_delta
+    daily_cap = _int_arg(args, "daily_digest_cap")
+    if daily_cap is not None:
+        payload["daily_digest_cap"] = daily_cap
+    return ("POST", "/api/v1/watches", _json_body(payload))
+
+
+def _build_watch_remove(args: Mapping[str, Any]) -> tuple[str, str, bytes]:
+    watch_id = _required_str_arg(args, "watch_id")
+    return ("DELETE", f"/api/v1/watches/{quote(watch_id, safe='')}", b"")
 
 
 _EMPTY_SCHEMA: Mapping[str, Any] = {"type": "object", "properties": {}}
@@ -450,6 +490,52 @@ MCP_TOOLS: tuple[McpToolSpec, ...] = (
         },
         build_request=_build_verify_papers,
     ),
+    McpToolSpec(
+        name="scigraph_watches",
+        description=(
+            "List persisted consensus watches for the bound workspace, "
+            "including quiet-mode hysteresis and digest-cap state."
+        ),
+        input_schema=_EMPTY_SCHEMA,
+        build_request=_build_watches,
+    ),
+    McpToolSpec(
+        name="scigraph_watch_add",
+        description=(
+            "Register a consensus watch on a topic (intervention + outcome). "
+            "Fires a consensus_flip webhook when the topic's consensus "
+            "direction or contested status flips. Requires the admin role. "
+            "Hysteresis: min_consecutive_flips consecutive flip diffs OR "
+            "min_score_delta score delta; daily_digest_cap bounds fires per "
+            "UTC day."
+        ),
+        input_schema={
+            "type": "object",
+            "required": ["intervention", "outcome", "webhook_url"],
+            "properties": {
+                "intervention": {"type": "string"},
+                "outcome": {"type": "string"},
+                "webhook_url": {"type": "string"},
+                "watch_id": {"type": "string"},
+                "min_consecutive_flips": {"type": "integer", "minimum": 1},
+                "min_score_delta": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+                "daily_digest_cap": {"type": "integer", "minimum": 1},
+            },
+        },
+        build_request=_build_watch_add,
+    ),
+    McpToolSpec(
+        name="scigraph_watch_remove",
+        description=(
+            "Unregister a consensus watch by watch_id. Requires the admin role."
+        ),
+        input_schema={
+            "type": "object",
+            "required": ["watch_id"],
+            "properties": {"watch_id": {"type": "string"}},
+        },
+        build_request=_build_watch_remove,
+    ),
 )
 
 _TOOL_REQUIRED_ROLES: dict[str, ApiRole] = {
@@ -465,6 +551,9 @@ _TOOL_REQUIRED_ROLES: dict[str, ApiRole] = {
     "scigraph_audit": "reader",
     "scigraph_adjudicate": "adjudicator",
     "scigraph_verify_papers": "ingestor",
+    "scigraph_watches": "reader",
+    "scigraph_watch_add": "admin",
+    "scigraph_watch_remove": "admin",
 }
 
 _MCP_TOOLS_BY_NAME: dict[str, McpToolSpec] = {spec.name: spec for spec in MCP_TOOLS}

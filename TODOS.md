@@ -160,3 +160,17 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Effort estimate:** human M / CC M (mostly EXP-A gating).
 - **Priority:** P2 — follow-up after EXP-A lands quality signals.
 - **Depends on / blocked by:** EXP-A extraction emitting study-design/risk-of-bias fields.
+
+## TODO-13: EXP-A residuals — golden provider fixtures, live-transport test, review-queue consumer, direction lexicon
+
+- **What:** EXP-A landed the `ClaimExtractor` provider seam, deterministic span resolution, the strengthened tuple-field verbatim gate, D12 fail-closed egress opt-in, `needs_review.jsonl` staging, and reject-rate telemetry (ADR-013).
+- **Residuals:**
+  - **Golden provider fixtures:** `FixtureClaimExtractor` replays recorded proposals but no captured real-model outputs exist yet — the first live-model run should record golden `ClaimProposal` sets over the spike corpus (`tests/fixtures/spike/`) as the pinned-corpus eval baseline.
+  - **Live transport untested:** `OpenAICompatExtractor._complete` has no recorded-HTTP test (no network in CI); covered only via scripted `JsonChatExtractor` subclasses. Add a stubbed-transport or VCR-style test before first production use.
+  - **`needs_review.jsonl` has no consumer:** append-only, unbounded, workspace-local; EXP-D or a review UI may adopt it. No retention/rotation policy exists.
+  - **Direction lexicon ceiling:** the gate admits only `DIRECTION_VERBS` cue phrasing; novel direction language ("was associated with", "led to") is rejected fail-closed. Extending the lexicon is a reviewed verifier change.
+  - **`run_pipeline` has no egress opt-in surface:** external providers are refused there by design; only `WorkspaceManager.ingest_papers` can run third-party extraction.
+- **Context:** Plan EXP-A / D3 / D10 / D12 in `docs/plans/2026-11-28-scigraph-ceo-plan.md`; spike recommendation in `docs/spikes/2026-11-28-admit-rate-spike.md`.
+- **Effort estimate:** human S / CC S per residual.
+- **Priority:** P2 — golden fixtures gate the first paid model evaluation.
+- **Depends on / blocked by:** none for fixtures; live-transport test needs a chosen model/base_url.

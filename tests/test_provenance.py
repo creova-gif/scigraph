@@ -176,11 +176,14 @@ def test_claim_tampering_and_missing_unexpected_detection() -> None:
     graph, paper, claim = _make_sample_graph()
     manifest = build_provenance_manifest(graph)
 
+    # EXP-A: flipping direction now fails the strengthened verbatim gate
+    # (direction cues are lexically checked), so tamper a gate-invisible field
+    # instead — EvidenceSpan.section is hashed but not gate-verified.
     tampered_graph = ClaimGraph()
     tampered_claim = claim.model_copy(
         update={
-            "claim_tuple": claim.claim_tuple.model_copy(
-                update={"direction": EffectDirection.INCREASES}
+            "evidence_span": claim.evidence_span.model_copy(
+                update={"section": SectionKind.METHODS}
             )
         }
     )

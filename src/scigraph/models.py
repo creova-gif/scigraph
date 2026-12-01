@@ -177,6 +177,14 @@ class VerificationFailureReason(StrEnum):
     SAMPLE_SIZE_NOT_VERBATIM = "sample_size_not_verbatim"
     SAMPLE_SIZE_NUMERIC_MISMATCH = "sample_size_numeric_mismatch"
     EFFECT_SIZE_NOT_VERBATIM = "effect_size_not_verbatim"
+    # EXP-A strengthened tuple-field gate + provider span resolution.
+    INTERVENTION_NOT_VERBATIM = "intervention_not_verbatim"
+    CONDITION_NOT_VERBATIM = "condition_not_verbatim"
+    OUTCOME_NOT_VERBATIM = "outcome_not_verbatim"
+    DIRECTION_NOT_SUPPORTED = "direction_not_supported"
+    COMPARATOR_NOT_VERBATIM = "comparator_not_verbatim"
+    SPAN_NOT_FOUND = "span_not_found"
+    SPAN_AMBIGUOUS = "span_ambiguous"
 
 
 class ContradictionKind(StrEnum):
@@ -309,6 +317,40 @@ class StatisticalEvidence(BaseModel):
     effect_size_raw: str | None = None
 
 
+class ClaimProposal(BaseModel):
+    """Unverified claim candidate emitted by a ``ClaimExtractor`` provider (EXP-A).
+
+    A proposal is *not* a claim: ``verbatim_text`` must be located verbatim in
+    the paper's ``full_text`` and the tuple fields must survive the lexical
+    gate in ``verify_claim_verbatim`` before anything is admitted. The
+    ``StatisticalEvidence`` bound is unchanged — only statistical claims are
+    representable regardless of extractor.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    claim_tuple: ClaimTuple
+    statistics: StatisticalEvidence
+    verbatim_text: str = Field(min_length=1)
+
+
+class ReviewStagingItem(BaseModel):
+    """Staging record for a proposal the deterministic layer could not admit.
+
+    Written to ``needs_review.jsonl`` in the workspace — an additive audit
+    surface, deliberately NOT part of EXP-D's signature-keyed adjudication
+    model (unadmitted candidates have no contradiction signature).
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    paper_id: str = Field(min_length=1)
+    claim_id: str = Field(min_length=1)
+    reason: VerificationFailureReason
+    verbatim_text: str = Field(min_length=1)
+    detail: str = ""
+
+
 class ScientificClaim(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
 
@@ -366,6 +408,7 @@ class PaperVerificationReport(BaseModel):
     claim_results: tuple[ClaimVerificationResult, ...]
     verified_claims: tuple[ScientificClaim, ...]
     rejected_claim_ids: tuple[str, ...]
+    review_items: tuple[ReviewStagingItem, ...] = ()
     elapsed_ms: float = Field(ge=0.0)
 
     @property
