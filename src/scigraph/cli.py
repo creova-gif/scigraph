@@ -23,6 +23,7 @@ from scigraph.cli_handlers import (
     _cmd_export_refs,
     _cmd_fetch,
     _cmd_ingest,
+    _cmd_mcp,
     _cmd_pipeline,
     _cmd_prioritize,
     _cmd_protocols,
@@ -607,6 +608,85 @@ def build_parser() -> argparse.ArgumentParser:
         help="Emit DoctorReport as JSON.",
     )
 
+    mcp_p = sub.add_parser(
+        "mcp",
+        help="Serve the SciGraph MCP tool surface (requires the 'scigraph[mcp]' extra).",
+    )
+    mcp_p.add_argument(
+        "--transport",
+        choices=("stdio", "streamable-http"),
+        default="stdio",
+        help="MCP transport: stdio (default, local agent launch) or streamable-http.",
+    )
+    mcp_p.add_argument(
+        "--store",
+        type=str,
+        default=None,
+        help="Optional store path (.json, .db, .sqlite, or .sqlite3) to preload.",
+    )
+    mcp_p.add_argument(
+        "--workspace-root",
+        type=str,
+        default=None,
+        help="Optional multi-tenant workspace root directory.",
+    )
+    mcp_p.add_argument(
+        "--org",
+        type=str,
+        default=None,
+        help="Optional organization ID slug for workspace-backed serving.",
+    )
+    mcp_p.add_argument(
+        "--workspace",
+        type=str,
+        default=None,
+        help="Optional workspace ID slug for workspace-backed serving.",
+    )
+    mcp_p.add_argument(
+        "--tokens",
+        type=str,
+        default=None,
+        help="Optional JSON file of Bearer TokenPolicy entries.",
+    )
+    mcp_p.add_argument(
+        "--rate-limit",
+        type=int,
+        default=None,
+        help="Optional max requests per client within --rate-window seconds.",
+    )
+    mcp_p.add_argument(
+        "--rate-window",
+        type=float,
+        default=None,
+        help="Sliding rate-limit window duration in seconds (default: config or 60.0).",
+    )
+    mcp_p.add_argument(
+        "--bearer-token",
+        type=str,
+        default=None,
+        help="stdio only: static Bearer token applied to every tool call "
+        "(or use SCIGRAPH_MCP_BEARER_TOKEN / *_FILE env vars).",
+    )
+    mcp_p.add_argument(
+        "--bearer-token-file",
+        type=str,
+        default=None,
+        help="stdio only: path to a file containing the static Bearer token.",
+    )
+    mcp_p.add_argument(
+        "--host",
+        type=str,
+        default=None,
+        help="streamable-http bind host (default: server_host in config, else 127.0.0.1). "
+        "Non-loopback binds require --tokens.",
+    )
+    mcp_p.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="streamable-http bind port (default: 8766).",
+    )
+
     config_p = sub.add_parser(
         "config",
         help="Load and inspect SciGraph TOML configuration.",
@@ -731,6 +811,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             workspace_root=args.workspace_root,
             as_json=bool(args.json),
         )
+    if args.command == "mcp":
+        return _cmd_mcp(args)
     if args.command == "config":
         return _cmd_config(
             path=args.path,

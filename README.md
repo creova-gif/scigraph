@@ -164,6 +164,7 @@ scigraph serve --store scigraph.db --host 127.0.0.1 --port 8765
 | `GET /health`, `HEAD /health` | Liveness and store status check |
 | `GET /metrics` | Server and graph operational metrics |
 | `GET /openapi.json` | OpenAPI 3.1.0 specification |
+| `GET /api/v1/papers` | List papers in the graph (`?paper_id=`, `?include_full_text=`) |
 | `GET /api/v1/claims` | Query verified `ScientificClaim` records |
 | `GET /api/v1/contradictions` | List detected `ContradictionPair` conflicts |
 | `GET /api/v1/consensus` | Compute topic-level directional consensus and claim scores |
@@ -174,6 +175,27 @@ scigraph serve --store scigraph.db --host 127.0.0.1 --port 8765
 | `GET /api/v1/report` | Generate structured contradiction & experiment report |
 | `POST /api/v1/verify` | Verify submitted papers/claims (`?persist=true` with workspace binding) |
 | `DELETE /api/v1/papers/{paper_id}` | Remove a paper and its claims from the bound workspace |
+
+### MCP Server (optional extra)
+
+SciGraph exposes an [MCP](https://modelcontextprotocol.io) tool surface so agents can call verify/query/report/adjudicate natively. It adapts the same `SciGraphApp` dispatch as the REST server — identical authz and validation — and requires the optional extra:
+
+```bash
+pip install 'scigraph[mcp]'   # core install stays stdlib + pydantic only
+```
+
+```bash
+# stdio transport (local agent launch; see auth note below)
+scigraph mcp --store scigraph.db
+
+# streamable-http transport (per-call Bearer token required with --tokens)
+scigraph mcp --transport streamable-http --tokens policies.json --host 127.0.0.1 --port 8766 \
+    --workspace-root ./workspaces --org acme --workspace main
+```
+
+Tools: `scigraph_health`, `scigraph_list_claims`, `scigraph_list_papers`, `scigraph_get_paper`, `scigraph_contradictions`, `scigraph_consensus`, `scigraph_prioritize`, `scigraph_report`, `scigraph_adjudications`, `scigraph_audit`, `scigraph_adjudicate` (adjudicator+ role), `scigraph_verify_papers` (ingestor+ role for `persist=true`).
+
+**Auth boundary:** stdio carries no per-call `Authorization` — it is a local trust boundary; supply a static token via `--bearer-token`/`--bearer-token-file` or `SCIGRAPH_MCP_BEARER_TOKEN(_FILE)` when `--tokens` policies are configured (otherwise calls fail closed with 401). Streamable HTTP requires a per-call `Authorization: Bearer` header validated against the same token policies; non-loopback binds require `--tokens`. Full threat model: [`docs/adr/011-mcp-surface.md`](docs/adr/011-mcp-surface.md).
 
 ### Deployment & Security
 

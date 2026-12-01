@@ -32,6 +32,13 @@ from scigraph.doctor import run_doctor
 from scigraph.explorer import render_claim_graph_html
 from scigraph.exporters import export_json_bundle, export_sarif_v210, render_markdown_report
 from scigraph.io_utils import atomic_write_text
+from scigraph.mcp_server import (
+    McpExtraMissingError,
+    require_mcp_sdk,
+    resolve_stdio_bearer_token,
+    run_mcp_http,
+    run_mcp_stdio,
+)
 from scigraph.models import (
     BenchmarkMetrics,
     ContradictionPair,
@@ -46,7 +53,7 @@ from scigraph.provenance import (
     build_provenance_manifest,
     verify_provenance_manifest,
 )
-from scigraph.security import AuthGate, SlidingWindowRateLimiter
+from scigraph.security import AuthGate, SlidingWindowRateLimiter, TokenPolicy
 from scigraph.server import (
     SciGraphApp,
     _is_loopback_host,
@@ -1066,3 +1073,125 @@ def _cmd_config(path: str | None, as_json: bool) -> int:
             f"rate_window_seconds={cfg.rate_window_seconds}\n"
         )
     return 0
+
+
+def _cmd_mcp(args: argparse.Namespace) -> int:
+    """Serve the SciGraph MCP tool surface (EXP-F; requires the mcp extra)."""
+    try:
+        require_mcp_sdk()
+    except McpExtraMissingError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 2
+
+    try:
+        cfg = load_scigraph_config()
+        transport = str(args.transport)
+        resolved_host = cfg.server_host if args.host is None else str(args.host)
+        resolved_port = 8766 if args.port is None else int(args.port)
+        if not 1 <= resolved_port <= 65535:
+            sys.stderr.write(
+                f"Failed to start MCP server: port {resolved_port} out of range (1-65535).\n"
+            )
+            return 2
+
+        store = args.store
+        workspace_root = args.workspace_root
+        if store is not None and workspace_root is not None:
+            sys.stderr.write(
+                "Failed to start MCP server: --store and --workspace-root "
+                "cannot be used together.\n"
+            )
+            return 2
+        resolved_workspace_root = (
+            None
+            if store is not None
+            else (workspace_root if workspace_root is not None else cfg.workspace_root)
+        )
+        if (args.org is not None or args.workspace is not None) and resolved_workspace_root is None:
+            sys.stderr.write(
+                "Failed to start MCP server: --org and --workspace require --workspace-root "
+                "(or workspace_root in config).\n"
+            )
+            return 2
+        resolved_store = (
+            store
+            if store is not None
+            else (None if resolved_workspace_root is not None else cfg.default_store)
+        )
+        resolved_rate_limit = (
+            args.rate_limit if args.rate_limit is not None else cfg.rate_limit
+        )
+        resolved_rate_window = (
+            cfg.rate_window_seconds if args.rate_window is None else float(args.rate_window)
+        )
+        resolved_org = args.org if args.org is not None else cfg.default_org
+
+        policies: tuple[TokenPolicy, ...] = ()
+        auth_gate: AuthGate | None = None
+        if args.tokens is not None:
+            policies = load_token_policies(Path(str(args.tokens)))
+            if not policies:
+                sys.stderr.write(
+                    f"Failed to start MCP server: token policy file '{args.tokens}' "
+                    "contains no policies.\n"
+                )
+                return 2
+            auth_gate = AuthGate(policies)
+
+        if (
+            transport == "streamable-http"
+            and not (auth_gate is not None and auth_gate.enabled)
+            and not _is_loopback_host(resolved_host)
+        ):
+            sys.stderr.write(
+                "Failed to start MCP server: refusing to bind non-loopback host "
+                f"'{resolved_host}' without --tokens (all tools would be "
+                "unauthenticated; see docs/adr/011-mcp-surface.md).\n"
+            )
+            return 2
+
+        rate_limiter = (
+            SlidingWindowRateLimiter(
+                max_requests=int(resolved_rate_limit),
+                window_seconds=resolved_rate_window,
+            )
+            if resolved_rate_limit is not None
+            else None
+        )
+        workspace_manager = (
+            WorkspaceManager(Path(resolved_workspace_root))
+            if resolved_workspace_root is not None
+            else None
+        )
+        graph = (
+            _load_graph_from_store(Path(resolved_store))
+            if resolved_store is not None
+            else None
+        )
+        app = SciGraphApp(
+            graph=graph,
+            auth_gate=auth_gate,
+            rate_limiter=rate_limiter,
+            workspace_manager=workspace_manager,
+            org_id=resolved_org,
+            workspace_id=args.workspace,
+        )
+
+        if transport == "stdio":
+            bearer_token = resolve_stdio_bearer_token(
+                bearer_token=args.bearer_token,
+                bearer_token_file=args.bearer_token_file,
+            )
+            return run_mcp_stdio(app, bearer_token=bearer_token)
+        return run_mcp_http(
+            app,
+            host=resolved_host,
+            port=resolved_port,
+            token_policies=policies,
+        )
+    except McpExtraMissingError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 2
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        sys.stderr.write(f"Failed to start MCP server: {exc}\n")
+        return 2

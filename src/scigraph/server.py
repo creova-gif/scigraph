@@ -171,6 +171,23 @@ def _build_openapi_spec() -> dict[str, Any]:
                     },
                 }
             },
+            "/api/v1/papers": {
+                "get": {
+                    "summary": "List papers in the graph (full_text omitted by default)",
+                    "parameters": [
+                        {"name": "paper_id", "in": "query", "schema": {"type": "string"}},
+                        {
+                            "name": "include_full_text",
+                            "in": "query",
+                            "schema": {"type": "boolean", "default": False},
+                        },
+                    ],
+                    "responses": {
+                        "200": {"description": "Matching papers"},
+                        "400": {"description": "Invalid include_full_text parameter"},
+                    },
+                }
+            },
             "/api/v1/claims": {
                 "get": {
                     "summary": "Query verified claims in the graph",
@@ -582,6 +599,8 @@ class SciGraphApp:
             return self._require_get(method, lambda: self._handle_metrics())
         if path == "/openapi.json":
             return self._require_get(method, lambda: _json_response(200, _build_openapi_spec()))
+        if path == "/api/v1/papers":
+            return self._require_get(method, lambda: self._handle_papers(params))
         if path == "/api/v1/claims":
             return self._require_get(method, lambda: self._handle_claims(params))
         if path == "/api/v1/contradictions":
@@ -722,6 +741,30 @@ class SciGraphApp:
             status=HTTPStatus.OK,
             content_type="text/plain; version=0.0.4; charset=utf-8",
             body="\n".join(lines) + "\n",
+        )
+
+    def _handle_papers(self, params: dict[str, list[str]]) -> ServerResponse:
+        paper_id = _first_param(params, "paper_id")
+        include_full_text = self._parse_bool_param(params, "include_full_text")
+        if include_full_text is None:
+            raw = _first_param(params, "include_full_text")
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                f"Invalid include_full_text parameter {raw!r}; expected true or false",
+            )
+        with self._lock:
+            papers = sorted(self.graph.papers, key=lambda p: p.paper_id)
+            if paper_id is not None:
+                papers = [p for p in papers if p.paper_id == paper_id]
+            payloads: list[dict[str, object]] = []
+            for paper in papers:
+                dumped = paper.model_dump(mode="json")
+                if not include_full_text:
+                    dumped.pop("full_text", None)
+                payloads.append(dumped)
+        return _json_response(
+            HTTPStatus.OK,
+            {"count": len(payloads), "papers": payloads},
         )
 
     def _handle_claims(self, params: dict[str, list[str]]) -> ServerResponse:

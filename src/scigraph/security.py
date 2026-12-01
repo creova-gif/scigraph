@@ -69,6 +69,11 @@ class AuthGate:
         self._policies: tuple[TokenPolicy, ...] = tuple(policies)
         self.enabled: bool = len(self._policies) > 0
 
+    @property
+    def policies(self) -> tuple[TokenPolicy, ...]:
+        """The configured token policies (read-only view for transport adapters)."""
+        return self._policies
+
     def authorize(
         self,
         authorization_header: str | None,
