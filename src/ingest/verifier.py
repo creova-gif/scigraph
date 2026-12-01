@@ -120,12 +120,18 @@ _NUMWORD = (
 )
 _NUM = r"(?:\d|" + _NUMWORD + r"|" + _NUMWORD[:-2] + r"\d)"
 # Quantity stems for ``Xfold`` compounds — ``twofold``/``double-fold``/
-# ``dozens-fold``. ``_FOLD_STEMS_SPACED`` drops stems that are
-# themselves plural nouns (``tons``/``loads``/``lots``/``halves``/
-# ``grosses``): a whitespace-separated ``X fold`` with those reads as
-# subject+verb (``pairs fold together``) in the bare dedicated arm,
-# so they only compound when glued or hyphenated. The spaced variant
-# also drops the ``s?``/``ed|ing`` widening for the same reason.
+# ``dozens-fold``. The bare dedicated arm splits by separator content:
+# a run containing a dash/minus (glued, hyphenated or mixed with
+# spaces) keeps plurals + ``-ed``/``-ing`` (``scores-fold``/
+# ``double- folded`` are unambiguous compounds), while a whitespace-only
+# run needs a stem that cannot head a verb phrase — pluralizable nouns
+# read as subject+verb (``pairs fold together``/``scores folded into
+# 15``), so they get base ``fold``/``folds`` only via
+# ``_FOLD_STEMS_SPACED`` (which also drops the ``s?`` widening, so
+# every regular plural is excluded, plus the inherently-plural stems
+# ``tons``/``loads``/``lots``/``halves``/``grosses``); non-subject
+# stems keep full suffixes via ``_FOLD_STEMS_NOUNLESS`` since
+# ``two folded 15`` cannot be a verb phrase.
 _FOLD_STEMS = (
     r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
     r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
@@ -147,6 +153,16 @@ _FOLD_STEMS_SPACED = (
     r"single|double|treble|triple|quadruple|quintuple|"
     r"sextuple|septuple|octuple|nonuple|decuple|many|several|multi|"
     r"twin"
+)
+# Spaced ``X fold`` stems that cannot be verb subjects — cardinals,
+# scales and quantifier adverbs — so ``two folded 15``/``hundred
+# folding 15`` keep blocking where noun-capable stems attest.
+_FOLD_STEMS_NOUNLESS = (
+    r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
+    r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
+    r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
+    r"ninety|hundred|thousand|million|billion|trillion|lakh|crore|"
+    r"many|several|much|few|plenty|thereabouts|multi"
 )
 # Marker->digit bridge: whitespace, connectors, comparison and
 # grouping glyphs — ``n = 10 to =15``/``or >= 5``/``to "15"``/
@@ -286,16 +302,23 @@ _RAW_RIGHT_CONTINUATION = re.compile(
     + _MID + _BRIDGE + _NUM
     + r"|[\s\u2010-\u2015\u2212\-:\"'()\[\]{}]+(?i:and|et)(?=\d|[^\w]|[^\d\W]*\d)"
     + _MID + _BRIDGE + _NUM
-    + r"|[^\w]+(?i:folds?|\d+(?:\.\d+)?[\s\u2010-\u2015-]*"
+    + r"|[^\w]+(?i:folds?|\d+(?:\.\d+)?[\s\u2010-\u2015\u2212-]*"
     + r"fold(?:s|ed|ing)?|"
-    + r"\d+(?:\.\d+)?[\s\u2010-\u2015-]*x\b|"
-    # ``Xfold`` compounds split by separator class: glue/dash-only
-    # keeps plurals + ``-ed``/``-ing`` (``scoresfold``/``scores-fold``/
-    # ``double-folded`` are unambiguous); whitespace-separated forms
-    # drop ``s?``/``ed|ing`` and the plural-noun stems so subject+verb
-    # prose (``pairs fold together``/``scores fold into 15``) attests.
+    + r"\d+(?:\.\d+)?[\s\u2010-\u2015\u2212-]*x\b|"
+    # ``Xfold`` compounds split by separator content: glued or any run
+    # containing a dash/minus keeps plurals + ``-ed``/``-ing`` — the
+    # lookahead requires a dash inside the run so mixed forms like
+    # ``pairs - fold``/``double- folded`` still block while pure-space
+    # ``pairs fold`` subject+verb prose falls through. Whitespace-only
+    # runs then split by stem: non-subject stems (``_FOLD_STEMS_
+    # NOUNLESS``) keep full suffixes (``two folded 15``), pluralizable
+    # nouns get base ``fold``/``folds`` only so ``scores folded into
+    # 15``/``double folded mutants`` attest.
     + r"(?:" + _FOLD_STEMS + r")"
-    + r"s?[-\u2010-\u2015\u2212]*fold(?:s|ed|ing)?|"
+    + r"s?(?:(?=[\s\u2010-\u2015\u2212-]*[-\u2010-\u2015\u2212])"
+    + r"[\s\u2010-\u2015\u2212-]*|)fold(?:s|ed|ing)?|"
+    + r"(?:" + _FOLD_STEMS_NOUNLESS + r")"
+    + r"[\s\u2010-\u2015\u2212-]*fold(?:s|ed|ing)?|"
     + r"(?:" + _FOLD_STEMS_SPACED + r")"
     + r"[\s\u2010-\u2015\u2212-]*folds?|"
     + r"percent(?:ages?|ile|s)?|"

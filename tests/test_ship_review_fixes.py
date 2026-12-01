@@ -3463,3 +3463,77 @@ def test_boundary_fold_compound_bare_position_split() -> None:
         "n = 10 to scores fold 15, p < 0.051.",
     ):
         _boundary_fail(text, "fold-compound-bare-split")
+
+
+def test_boundary_fold_compound_mixed_separator_nounless() -> None:
+    # Adversarial-29: the bare arm's separator-class split let any run
+    # mixing a dash with whitespace fall through both alternatives
+    # (``pairs - fold``/``double- folded`` attested while ``pairs-fold``
+    # blocked). The dash variant now accepts mixed runs via a
+    # dash-required lookahead, and a third variant restores ``-ed``/
+    # ``-ing`` for stems that cannot head a verb phrase (cardinals,
+    # scales, quantifier adverbs) — ``two folded 15`` blocks again
+    # while noun-capable spaced forms (``double folded mutants``,
+    # ``scores folded into 15``) keep attesting.
+    for text in (
+        "DOI: 10.5555/x.001 n = 10 pairs fold together, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 scores folded into 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 scores folding into 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 double folded mutants, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 single folded 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 twin folded 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 score folded 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 quarter folded 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 couples fold 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 singles fold 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 grosses fold 15, p < 0.051.",
+        "DOI: 10.5555/x.001 n = 10 pairs fold 15, p < 0.051.",
+    ):
+        paper = _text_paper("p1", text)
+        claim = _claim_for_text(
+            paper, "c1", p_raw="p < 0.051", p_value=0.051
+        )
+        res = verify_claim_verbatim(paper, claim)
+        assert (
+            VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+            not in res.failures
+        ), text
+    # mixed dash+space runs, nounless spaced -ed/-ing, and U+2212
+    # numeric compounds all block.
+    for text in (
+        "n = 10 pairs -fold 15, p < 0.051.",
+        "n = 10 pairs- fold 15, p < 0.051.",
+        "n = 10 pairs - fold 15, p < 0.051.",
+        "n = 10 pairs\u2212 fold 15, p < 0.051.",
+        "n = 10 pairs \u2212fold 15, p < 0.051.",
+        "n = 10 numbers -fold 15, p < 0.051.",
+        "n = 10 tons -fold 15, p < 0.051.",
+        "n = 10 halves - fold 15, p < 0.051.",
+        "n = 10 grosses -folded 15, p < 0.051.",
+        "n = 10 singles -fold 15, p < 0.051.",
+        "n = 10 doubles- fold 15, p < 0.051.",
+        "n = 10 twins - folded 15, p < 0.051.",
+        "n = 10 double -folded 15, p < 0.051.",
+        "n = 10 double- folded 15, p < 0.051.",
+        "n = 10 double - folded 15, p < 0.051.",
+        "n = 10 double\u2212 folded 15, p < 0.051.",
+        "n = 10 scores -fold 15, p < 0.051.",
+        "n = 10 scores - folded 15, p < 0.051.",
+        "n = 10 two folded 15, p < 0.051.",
+        "n = 10 three folding 15, p < 0.051.",
+        "n = 10 hundred folded 15, p < 0.051.",
+        "n = 10 million folding 15, p < 0.051.",
+        "n = 10 many folded 15, p < 0.051.",
+        "n = 10 several folding 15, p < 0.051.",
+        "n = 10 much folded 15, p < 0.051.",
+        "n = 10 few folding 15, p < 0.051.",
+        "n = 10 plenty folded 15, p < 0.051.",
+        "n = 10 thereabouts folded 15, p < 0.051.",
+        "n = 10 multi folded 15, p < 0.051.",
+        "n = 10 15\u2212fold 15, p < 0.051.",
+        "n = 10 1.5\u2212fold 15, p < 0.051.",
+        "n = 10 15 \u2212 fold 15, p < 0.051.",
+        "n = 10 15\u2212x 15, p < 0.051.",
+        "n = 10 2\u2212x 15, p < 0.051.",
+    ):
+        _boundary_fail(text, "fold-compound-mixed-sep")
