@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog — scigraph</title>
+<meta name="description" content="scigraph release register: shipped versions and unreleased changes, rendered from CHANGELOG.md. Keep a Changelog format, semantic versioning.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="scigraph — changelog">
+<meta property="og:description" content="Release register. Shipped states are stamped; proposed items are labeled, never implied.">
+<meta property="og:image" content="assets/og-card.svg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-nav">
+  <a class="brand" href="index.html"><img src="assets/wordmark-extended.svg" alt="scigraph[I×C×O]" width="220" height="28"></a>
+  <nav aria-label="Site">
+    <a href="docs.html">DOCS</a>
+    <a href="security.html">SECURITY</a>
+    <a href="changelog.html" aria-current="page">CHANGELOG</a>
+    <a href="status.html">STATUS</a>
+    <a class="cta" href="https://github.com/creova-gif/scigraph/blob/main/CHANGELOG.md">SOURCE: CHANGELOG.md</a>
+  </nav>
+</header>
+
+<main id="main" class="wrap">
+
+  <section class="section" style="border-bottom:none;padding-top:64px" aria-labelledby="cl-h">
+    <div class="tag">Release register — shipped states are stamped; proposed items are labeled, never implied</div>
+    <h1 id="cl-h">Changelog</h1>
+    <p class="lede" style="margin-top:16px">Rendered from <a href="https://github.com/creova-gif/scigraph/blob/main/CHANGELOG.md"><span class="mono">CHANGELOG.md</span></a> (Keep a Changelog format, Semantic Versioning). This page is a snapshot — the file in the repository is authoritative.</p>
+
+    <div class="release">
+      <div class="v">Unreleased<br><span class="state ship">&#9632; IN PROGRESS</span></div>
+      <div>
+        <h2>AXIOM product UI + delight scan</h2>
+        <ul>
+          <li><strong>AXIOM branded product UI (ADR-015):</strong> <span class="mono">/</span> now serves the AXIOM app shell (<span class="mono">src/scigraph/ui/</span>) implementing screens S01–S12 — Research Studio, Paper Library, Evidence Inspector, Verify Queue, Claim Graph, Contradiction Specimen with adjudication, Reasoning Inspector, Experiment proposals, Benchmark Dashboard, Research Gaps, Outputs/Reports, Workspace Settings. <span class="mono">/app</span> serves the shell ungated for Bearer-token entry; <span class="mono">/classic</span> and <span class="mono">/explorer</span> preserve the pre-AXIOM explorer.</li>
+          <li><strong>New read endpoints:</strong> <span class="mono">GET /api/v1/edges</span> and <span class="mono">GET /api/v1/benchmark</span>; contradiction payloads now always carry the content <span class="mono">signature</span> for adjudication.</li>
+          <li><strong>Delight scan:</strong> <span class="mono">scigraph demo</span> (bundled 5-paper showcase corpus), <span class="mono">scigraph watch</span> (directory watcher), <span class="mono">scigraph status</span> (read-only health dashboard), and <span class="mono">scigraph report --open</span>.</li>
+          <li><strong>Packaging:</strong> pipx-ready metadata and README install docs; distribution name still gated on TODO-1.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="release">
+      <div class="v">v0.1.0<br>2026-11-26<br><span class="state ship">&#9632; SHIPPED</span></div>
+      <div>
+        <h2>Initial release — seven waves</h2>
+        <ul>
+          <li><strong>Waves 1–3:</strong> typed claim tuples and strict Pydantic v2 domain models; verbatim evidence verification; claim graph; symbolic contradiction solver; 30-paper benchmark; CLI; exporters; regime solver; FlateDecode PDF extraction; open-access corpus loaders; persistent graph store.</li>
+          <li><strong>Waves 4–6:</strong> multi-tenant workspaces; evidence scoring; graph diffing; HTTP API server; literature connectors; provenance tracking; RBAC/security controls; canonicalization; experiment prioritizer; webhook alerts.</li>
+          <li><strong>Wave 7:</strong> Mermaid/Graphviz DOT diagrams; CSV/TSV and PubMed EFetch XML ingestion; experiment protocol generation; environment diagnostics.</li>
+          <li><strong>Security &amp; ops:</strong> centralized SSRF guards with redirect blocking; anti-eviction sliding-window rate limiting; <span class="mono">SECURITY.md</span>; atomic file writes; SQLite WAL; RFC 9110 <span class="mono">HEAD /health</span>; <span class="mono">GET /metrics</span>; Dockerfile.</li>
+          <li><strong>Adjudication (ADR-010):</strong> signature-keyed contradiction adjudication with append-only JSONL log, REST + CLI + explorer + MCP surfaces.</li>
+          <li><strong>MCP surface (ADR-011):</strong> 12 MCP tools over <span class="mono">SciGraphApp</span> dispatch via the <span class="mono">scigraph[mcp]</span> extra.</li>
+          <li><strong>Corpus-scale ingestion (ADR-012):</strong> incremental claim/edge persistence, resumable connector cursors, canonical-DOI dedup, memory-bounded ingest.</li>
+          <li><strong>LLM claim extraction (ADR-013):</strong> injectable <span class="mono">ClaimExtractor</span> seam, strengthened verbatim gate, fail-closed per-workspace egress opt-in.</li>
+          <li><strong>Standing surveillance (ADR-014):</strong> per-workspace topic-watch registry with <span class="mono">consensus_flip</span> alerts and hysteresis.</li>
+          <li><strong>Verifier hardening:</strong> multi-pass adversarial review of the statistical-evidence gate — fold-compound magnitude detection, homoglyph normalization, documented residual ledger.</li>
+        </ul>
+        <p class="caption" style="margin-top:8px">Condensed from CHANGELOG.md — the file carries the full per-wave detail.</p>
+      </div>
+    </div>
+
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <span>SCIGRAPH &middot; scigraph[I&times;C&times;O] &middot; MIT licensed</span>
+  <span class="honesty">&#9632; VERIFIED SOURCE &ne; SCIENTIFIC TRUTH</span>
+  <span><a href="index.html">home</a><a href="docs.html">docs</a><a href="security.html">security</a><a href="status.html">status</a><a href="contact.html">contact</a><a href="legal.html">legal</a></span>
+</footer>
+</body>
+</html>

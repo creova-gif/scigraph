@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact — scigraph</title>
+<meta name="description" content="Contact scigraph: there is no hosted intake endpoint yet. Bugs and feature requests go to GitHub issues; vulnerabilities go to GitHub Security Advisories. This form opens a prefilled GitHub issue.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="scigraph — contact">
+<meta property="og:description" content="No sales funnel, no nurture sequence. Bugs → GitHub issues. Vulnerabilities → Security Advisories.">
+<meta property="og:image" content="assets/og-card.svg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-nav">
+  <a class="brand" href="index.html"><img src="assets/wordmark-extended.svg" alt="scigraph[I×C×O]" width="220" height="28"></a>
+  <nav aria-label="Site">
+    <a href="docs.html">DOCS</a>
+    <a href="security.html">SECURITY</a>
+    <a href="changelog.html">CHANGELOG</a>
+    <a href="status.html">STATUS</a>
+    <a class="cta" href="#message">CONTACT</a>
+  </nav>
+</header>
+
+<main id="main" class="wrap">
+
+  <section class="section" style="border-bottom:none;padding-top:64px" aria-labelledby="ct-h">
+    <div class="tag">Contact — stated plainly</div>
+
+    <div class="two-col">
+      <div>
+        <h1 id="ct-h">One human inbox. It is called GitHub.</h1>
+        <div class="prose" style="margin-top:20px">
+          <p>There is no hosted contact endpoint, no CRM, and no published support email yet — we would rather say that than fake a form that goes nowhere. The form on this page is real: submitting it opens a <strong>prefilled GitHub issue</strong> on <span class="mono">creova-gif/scigraph</span>, where the maintainers actually read.</p>
+          <h2>Route your message correctly</h2>
+          <ul>
+            <li><strong>Bug, crash, wrong output:</strong> use the form below or <a href="https://github.com/creova-gif/scigraph/issues/new">open an issue</a> directly. Include <span class="mono">scigraph --version</span>, OS, and repro steps.</li>
+            <li><strong>Security vulnerability:</strong> do <em>not</em> use the public issue tracker — file a private report via <a href="https://github.com/creova-gif/scigraph/security/advisories/new">GitHub Security Advisories</a> (<a href="security.html">policy &amp; timeline</a>).</li>
+            <li><strong>Eval / deployment questions:</strong> same issue tracker — label it clearly; there is no sales sequence behind it.</li>
+          </ul>
+          <p class="caption">If a public contact address is published later, this page will link it — until then, GitHub issues are the honest channel.</p>
+        </div>
+      </div>
+
+      <div>
+        <form class="form" id="message" method="get" action="https://github.com/creova-gif/scigraph/issues/new" aria-label="Open a prefilled GitHub issue">
+          <div>
+            <label for="f-title">Subject</label>
+            <input id="f-title" name="title" type="text" required maxlength="200" placeholder="e.g. Bug: verify rejects valid DOI on PMC XML">
+          </div>
+          <div>
+            <label for="f-body">Message</label>
+            <textarea id="f-body" name="body" rows="8" required placeholder="Describe the issue or question.&#10;&#10;Include (if relevant):&#10;- scigraph --version&#10;- OS / Python version&#10;- Steps to reproduce&#10;- Contact email (optional — GitHub notifications may suffice)"></textarea>
+          </div>
+          <button class="cta" type="submit">OPEN GITHUB ISSUE &rarr;</button>
+          <span class="small">This form does not POST anywhere on our side — it navigates to github.com with your text prefilled. Nothing is stored by this site. The site itself is static: no cookies, no trackers, no analytics.</span>
+        </form>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <span>SCIGRAPH &middot; scigraph[I&times;C&times;O] &middot; MIT licensed</span>
+  <span class="honesty">&#9632; VERIFIED SOURCE &ne; SCIENTIFIC TRUTH</span>
+  <span><a href="index.html">home</a><a href="docs.html">docs</a><a href="security.html">security</a><a href="changelog.html">changelog</a><a href="status.html">status</a><a href="legal.html">legal</a></span>
+</footer>
+</body>
+</html>

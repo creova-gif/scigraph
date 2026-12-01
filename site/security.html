@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security — scigraph</title>
+<meta name="description" content="SciGraph security policy: supported versions, vulnerability reporting via GitHub Security Advisories, and the implemented defense-in-depth controls across ingestion, API serving, workspace isolation, and provenance.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="scigraph — security">
+<meta property="og:description" content="Defense-in-depth controls across ingestion, API serving, workspace isolation, and provenance. Report via GitHub Security Advisories.">
+<meta property="og:image" content="assets/og-card.svg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-nav">
+  <a class="brand" href="index.html"><img src="assets/wordmark-extended.svg" alt="scigraph[I×C×O]" width="220" height="28"></a>
+  <nav aria-label="Site">
+    <a href="docs.html">DOCS</a>
+    <a href="security.html" aria-current="page">SECURITY</a>
+    <a href="changelog.html">CHANGELOG</a>
+    <a href="status.html">STATUS</a>
+    <a class="cta" href="https://github.com/creova-gif/scigraph/security/advisories/new">REPORT A VULNERABILITY</a>
+  </nav>
+</header>
+
+<main id="main" class="wrap">
+
+  <section class="section" style="border-bottom:none;padding-top:64px" aria-labelledby="sec-h">
+    <div class="tag">Security — what we do, what we do not claim</div>
+    <h1 id="sec-h">Security posture</h1>
+    <p class="lede" style="margin-top:16px">SciGraph is local-first: corpora never leave your infrastructure by default, and the verification pipeline is deterministic — no LLM sits inside the gate. The controls below are implemented in the codebase today, not roadmap items. Anything we have not earned, we do not print.</p>
+
+    <h2 style="margin-top:48px">Reporting a vulnerability</h2>
+    <div class="prose">
+      <p>If you discover a security vulnerability in <span class="mono">creova-gif/scigraph</span>, please report it responsibly — <strong>do not open a public GitHub issue</strong>.</p>
+      <ul>
+        <li><strong>Preferred channel:</strong> <a href="https://github.com/creova-gif/scigraph/security/advisories/new">GitHub Security Advisories</a> (private report).</li>
+        <li><strong>Include:</strong> a clear description, the affected component or endpoint, steps to reproduce or a proof-of-concept, and potential impact.</li>
+        <li><strong>Response timeline:</strong> acknowledge within 48 hours, initial triage within 5 business days, coordinated disclosure once a fix is released.</li>
+      </ul>
+      <p>Full policy: <a href="https://github.com/creova-gif/scigraph/blob/main/SECURITY.md">SECURITY.md</a> · Threat model: <a href="https://github.com/creova-gif/scigraph/blob/main/docs/THREAT_MODEL.md">docs/THREAT_MODEL.md</a>.</p>
+    </div>
+
+    <h2 style="margin-top:48px">Supported versions</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Version</th><th>Security updates</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">0.1.x</td><td><span class="lozenge verified">Supported</span></td></tr>
+          <tr><td class="mono">&lt; 0.1.0</td><td><span class="lozenge rejected">Not supported</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 style="margin-top:48px">Implemented controls</h2>
+    <p class="lede" style="font-size:14px;margin-top:12px">Defense-in-depth across ingestion, API serving, workspace isolation, and provenance — each mapped to the code that enforces it.</p>
+    <div class="prose">
+      <ul>
+        <li><strong>Verbatim DOI / span verification.</strong> Claims and evidence spans are validated against source document spans and DOI provenance before graph insertion, blocking ungrounded or fabricated citations (<span class="mono">ingest.verifier</span>).</li>
+        <li><strong>PDF decompression-bomb guard.</strong> Ingestion enforces a cumulative 50 MiB <span class="mono">/FlateDecode</span> decompression limit per document against memory-exhaustion attacks.</li>
+        <li><strong>SSRF protection.</strong> Outbound fetches require <span class="mono">https://</span>, resolve DNS and block private, loopback, link-local, multicast, reserved, and CGNAT (<span class="mono">100.64.0.0/10</span>) ranges, and disable HTTP redirects.</li>
+        <li><strong>Bearer RBAC + anti-eviction rate limiting.</strong> HTTP endpoints enforce Bearer-token role checks and sliding-window rate limits. <span class="mono">scigraph serve</span> refuses non-loopback binds without <span class="mono">--tokens</span> — fail-closed; unauthenticated serving is loopback-only.</li>
+        <li><strong>Workspace isolation.</strong> Tenants are scoped by <span class="mono">org_id</span> with canonicalized path-traversal checks; all file I/O stays confined to the workspace root (<span class="mono">scigraph.workspace</span>).</li>
+        <li><strong>HMAC-SHA256 provenance.</strong> Graph artifacts, audit records, and manifests support HMAC-SHA256 integrity signing and verification (<span class="mono">scigraph.provenance</span>).</li>
+        <li><strong>MCP transport auth boundary.</strong> The optional <span class="mono">scigraph[mcp]</span> surface reuses the same <span class="mono">AuthGate</span>/<span class="mono">TokenPolicy</span> as REST; stdio is a documented local trust boundary, streamable HTTP requires per-call Bearer auth, and non-loopback binds without tokens are refused (ADR-011).</li>
+      </ul>
+    </div>
+
+    <h2 style="margin-top:48px">Not claimed — on purpose</h2>
+    <div class="callout draft">IN PROGRESS — NOT CLAIMED:<br><strong>SOC 2 Type II</strong> — no engagement underway · <strong>ISO 27001</strong> — not scoped · <strong>third-party pentest</strong> — not performed · <strong>bug bounty</strong> — not offered.<br>These are listed precisely because they are not done. We do not print badges we have not earned — the same rule the product applies to claims.</div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <span>SCIGRAPH &middot; scigraph[I&times;C&times;O] &middot; MIT licensed</span>
+  <span class="honesty">&#9632; VERIFIED SOURCE &ne; SCIENTIFIC TRUTH — security claims included</span>
+  <span><a href="index.html">home</a><a href="docs.html">docs</a><a href="changelog.html">changelog</a><a href="status.html">status</a><a href="contact.html">contact</a><a href="legal.html">legal</a></span>
+</footer>
+</body>
+</html>

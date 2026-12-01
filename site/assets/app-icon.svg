@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">
+  <!-- App icon 180×180 — Tuple Cell mark on ink field -->
+  <rect width="180" height="180" rx="36" fill="#0E0E0D"/>
+  <rect x="40" y="40" width="44" height="44" fill="#FAFAF7"/>
+  <rect x="96" y="40" width="44" height="44" fill="#FAFAF7"/>
+  <rect x="40" y="96" width="44" height="44" fill="#FAFAF7"/>
+  <rect x="96" y="96" width="44" height="44" transform="rotate(45 118 118)" fill="#00E053"/>
+</svg>
