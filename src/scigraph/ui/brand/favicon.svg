@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Favicon: ×-Node essence — relation strokes meeting at verified node -->
+  <rect width="64" height="64" fill="#0E0E0D"/>
+  <path d="M14 14L32 32M50 14L32 32M14 50L32 32M50 50L32 32" stroke="#FAFAF7" stroke-width="4"/>
+  <rect x="26" y="26" width="12" height="12" transform="rotate(45 32 32)" fill="#00E053"/>
+</svg>

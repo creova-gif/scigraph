@@ -121,7 +121,14 @@ def _http_request(
 
 def test_explorer_root_route() -> None:
     app = SciGraphApp(_build_populated_graph())
+    # / serves the AXIOM app shell; the classic explorer moved to /classic.
     status, ctype, body = app.handle_request("GET", "/")
+    assert status == 200
+    assert ctype == "text/html; charset=utf-8"
+    assert "<html" in body
+    assert "window.SG_CTX" in body
+
+    status, ctype, body = app.handle_request("GET", "/classic")
     assert status == 200
     assert ctype == "text/html; charset=utf-8"
     assert "<!DOCTYPE html>" in body or "<html" in body

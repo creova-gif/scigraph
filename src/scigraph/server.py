@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from evals.benchmark import evaluate_benchmark
 from graph.claim_graph import ClaimGraph
 from graph.scoring import compute_topic_consensus, score_claim_evidence
 from graph.store import GraphSQLiteStore, load_graph_json
@@ -55,6 +56,22 @@ _API_VERSION = "0.1.0"
 _SQLITE_SUFFIXES = frozenset({".db", ".sqlite", ".sqlite3"})
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _WORKSPACE_ACTIONS: tuple[WorkspaceAction, ...] = get_args(WorkspaceAction)
+
+# HTML surfaces that render workspace data and therefore require the same
+# Bearer-token gate as /api/*. The AXIOM app shell is also served ungated at
+# /app so a token can be entered before any API call is made.
+_AUTH_GATED_PAGES = frozenset({"/", "/classic", "/explorer"})
+
+_UI_DIR = Path(__file__).resolve().parent / "ui"
+_UI_ASSET_TYPES: dict[str, str] = {
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".txt": "text/plain; charset=utf-8",
+    ".json": "application/json",
+    # index.html is intentionally absent: the shell is served only through
+    # _handle_app_shell so __SG_CTX__ is always substituted.
+}
 
 
 def _sanitize_request_id(raw: str | None) -> str:
@@ -230,6 +247,22 @@ def _build_openapi_spec() -> dict[str, Any]:
                     "summary": "Detect contradictions and propose falsifiable experiments",
                     "responses": {
                         "200": {"description": "Detected contradictions and experiments"}
+                    },
+                }
+            },
+            "/api/v1/edges": {
+                "get": {
+                    "summary": "List evidence edges in the claim graph",
+                    "responses": {
+                        "200": {"description": "Evidence edges"}
+                    },
+                }
+            },
+            "/api/v1/benchmark": {
+                "get": {
+                    "summary": "Run the deterministic 30-paper benchmark corpus audit",
+                    "responses": {
+                        "200": {"description": "BenchmarkMetrics payload"}
                     },
                 }
             },
@@ -509,6 +542,7 @@ class SciGraphApp:
         self._requests_total: int = 0
         self._errors_total: int = 0
         self._rate_limited_total: int = 0
+        self._benchmark_payload: dict[str, Any] | None = None
 
     def handle_request(
         self,
@@ -587,7 +621,7 @@ class SciGraphApp:
         if (
             self.auth_gate is not None
             and self.auth_gate.enabled
-            and (path.startswith("/api/") or path == "/")
+            and (path.startswith("/api/") or path in _AUTH_GATED_PAGES)
         ):
             requires_ingestor = (
                 (path == "/api/v1/verify" and method == "POST")
@@ -669,7 +703,17 @@ class SciGraphApp:
         params = parse_qs(parsed.query, keep_blank_values=False)
 
         if path == "/":
+            return self._require_get(method, lambda: self._handle_app_shell())
+        if path == "/app":
+            # Ungated shell: lets a browser session enter a Bearer token
+            # before any gated API call (the shell itself carries no data).
+            return self._require_get(method, lambda: self._handle_app_shell())
+        if path in {"/classic", "/explorer"}:
             return self._require_get(method, lambda: self._handle_explorer(params))
+        if path == "/ui" or path.startswith("/ui/"):
+            return self._require_get(
+                method, lambda: self._handle_ui_asset(path[len("/ui"):])
+            )
         if path == "/health":
             if method == "HEAD":
                 health_resp = self._handle_health()
@@ -694,6 +738,10 @@ class SciGraphApp:
             return self._require_get(method, lambda: self._handle_papers(params))
         if path == "/api/v1/claims":
             return self._require_get(method, lambda: self._handle_claims(params))
+        if path == "/api/v1/edges":
+            return self._require_get(method, lambda: self._handle_edges())
+        if path == "/api/v1/benchmark":
+            return self._require_get(method, lambda: self._handle_benchmark())
         if path == "/api/v1/contradictions":
             return self._require_get(method, lambda: self._handle_contradictions())
         if path == "/api/v1/consensus":
@@ -827,6 +875,87 @@ class SciGraphApp:
             body=rendered,
         )
 
+    def _ui_context(self) -> dict[str, Any]:
+        """Workspace/auth context injected into the AXIOM app shell."""
+        workspace_bound = (
+            self.workspace_manager is not None
+            and self.org_id is not None
+            and self.workspace_id is not None
+        )
+        return {
+            "org_id": self.org_id,
+            "workspace_id": self.workspace_id,
+            "api_version": _API_VERSION,
+            "mode": "workspace" if workspace_bound else "local",
+            "auth_required": bool(
+                self.auth_gate is not None and self.auth_gate.enabled
+            ),
+        }
+
+    def _handle_app_shell(self) -> ServerResponse:
+        """Serve the AXIOM branded app shell with per-instance context."""
+        template_path = _UI_DIR / "index.html"
+        try:
+            template = template_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            return _error_response(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                f"UI shell unavailable: {exc}",
+            )
+        ctx_json = json.dumps(self._ui_context(), separators=(",", ":"))
+        # Escape "<" so the injected JSON can never terminate the script tag.
+        ctx_json = ctx_json.replace("<", "\\u003c")
+        body = template.replace("__SG_CTX__", ctx_json)
+        return ServerResponse(
+            status=HTTPStatus.OK,
+            content_type="text/html; charset=utf-8",
+            body=body,
+        )
+
+    def _handle_ui_asset(self, asset_path: str) -> ServerResponse:
+        """Serve a static AXIOM asset from src/scigraph/ui (traversal-safe)."""
+        rel = asset_path.lstrip("/")
+        if not rel:
+            return _error_response(HTTPStatus.NOT_FOUND, "Unknown UI asset")
+        try:
+            resolved = (_UI_DIR / rel).resolve()
+            resolved.relative_to(_UI_DIR.resolve())
+        except (OSError, ValueError):
+            return _error_response(HTTPStatus.NOT_FOUND, "Unknown UI asset")
+        if not resolved.is_file() or resolved.suffix.lower() not in _UI_ASSET_TYPES:
+            return _error_response(HTTPStatus.NOT_FOUND, "Unknown UI asset")
+        try:
+            body = resolved.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            return _error_response(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                f"UI asset unreadable: {exc}",
+            )
+        return ServerResponse(
+            status=HTTPStatus.OK,
+            content_type=_UI_ASSET_TYPES[resolved.suffix.lower()],
+            body=body,
+        )
+
+    def _handle_edges(self) -> ServerResponse:
+        with self._lock:
+            edges = [edge.model_dump(mode="json") for edge in self.graph.edges]
+        return _json_response(
+            HTTPStatus.OK,
+            {"count": len(edges), "edges": edges},
+        )
+
+    def _handle_benchmark(self) -> ServerResponse:
+        """Deterministic 30-paper benchmark; payload cached after first run."""
+        payload = self._benchmark_payload
+        if payload is None:
+            metrics = evaluate_benchmark()
+            payload = metrics.model_dump(mode="json")
+            with self._lock:
+                if self._benchmark_payload is None:
+                    self._benchmark_payload = payload
+        return _json_response(HTTPStatus.OK, payload)
+
     def _handle_health(self) -> ServerResponse:
         with self._lock:
             paper_count = len(self.graph.papers)
@@ -952,10 +1081,14 @@ class SciGraphApp:
         payloads: list[dict[str, object]] = []
         for pair in contradictions:
             payload = pair.model_dump(mode="json")
+            # Content signature is always exposed so clients (AXIOM UI,
+            # adjudication forms) can target POST /api/v1/adjudications.
+            payload["signature"] = contradiction_signature_for_pair(
+                self.graph, pair
+            )
             if read_model is not None:
-                signature = contradiction_signature_for_pair(self.graph, pair)
                 payload["adjudication_status"] = pair_adjudication_status(
-                    read_model, signature, pair_condition_keys(self.graph, pair)
+                    read_model, payload["signature"], pair_condition_keys(self.graph, pair)
                 )
             payloads.append(payload)
         return _json_response(

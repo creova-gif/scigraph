@@ -159,8 +159,16 @@ def test_enterprise_end_to_end_lifecycle(tmp_path: Path) -> None:
         )
         assert ui_status == 200
         assert "text/html" in ui_headers.get("content-type", "")
-        assert 'id="claim-search"' in ui_body
-        assert "Skip to main content" in ui_body
+        assert "window.SG_CTX" in ui_body
+        assert "sg-main" in ui_body
+
+        classic_status, classic_headers, classic_body = _http_request(
+            port, "GET", "/classic", headers=auth_headers
+        )
+        assert classic_status == 200
+        assert "text/html" in classic_headers.get("content-type", "")
+        assert 'id="claim-search"' in classic_body
+        assert "Skip to main content" in classic_body
 
         claims_status, _, claims_body = _http_request(
             port, "GET", "/api/v1/claims", headers=auth_headers
