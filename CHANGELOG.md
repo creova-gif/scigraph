@@ -5,6 +5,12 @@ All notable changes to SciGraph will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Print & ID collateral (KIT-01) and backdrop drops (KIT-02):** 12 print-ready SVGs in `docs/design/collateral/` generated from the Paper artboards — business cards (front/back), staff ID badge, US Letter letterhead, specimen mail label, C-register decal, and six 600×600 pattern tiles (claim-glyph field, contour density, edge grammar, phosphor moment, accession register, ×-node). All text is outlined vector paths; glyph primitives are drawn shapes (absent from the brand fonts' cmap). Generator: `scripts/generate_collateral_assets.py`.
+
 ## [0.3.1] - 2026-12-02
 
 ### Added
