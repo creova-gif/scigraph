@@ -142,17 +142,17 @@
    "id": "K1",
    "screen": "Print & ID Kit",
    "mock": null,
-   "artboard": "KIT — Print & ID",
-   "status": "ARTBOARD (cards, badge, letterhead, label, decal)",
-   "shipped": null
+   "artboard": "KIT-01 — Print & ID (6Z-0)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "docs/design/collateral/ — business-card-front/back, id-badge, letterhead, mail-label, decal SVGs"
   },
   {
    "id": "K2",
    "screen": "Backdrop Drops",
    "mock": null,
-   "artboard": "KIT — Backdrop Drops",
-   "status": "ARTBOARD (6 wallpaper/pattern drops)",
-   "shipped": null
+   "artboard": "KIT-02 — Backdrop Drops (83-0)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "docs/design/collateral/ — backdrop-a..f pattern tiles"
   },
   {
    "id": "K3",
