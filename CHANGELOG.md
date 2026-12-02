@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-01
+
+### Fixed
+
+- **Wheel missing AXIOM UI assets:** `src/scigraph/ui/` (HTML/CSS/JS/SVG) was not declared as package data, so `scigraph serve` from a PyPI install returned "UI shell unavailable" for `/` and `/app`. Added `[tool.setuptools.package-data]` + `MANIFEST.in`; verified all 8 assets ship in wheel and sdist.
+- **`scigraph --version` hardcoded:** now resolves from `importlib.metadata` (installed) or `pyproject.toml` (source checkout) so it can never drift from the release version.
+
 ## [0.1.0] - 2026-12-01
 
 ### Changed

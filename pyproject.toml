@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "axiom-scigraph"
-version = "0.1.0"
+version = "0.1.1"
 description = "SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine"
 readme = "README.md"
 license = {text = "MIT"}
@@ -64,6 +64,12 @@ llm = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# The AXIOM UI shell (src/scigraph/ui/) is static HTML/CSS/JS/SVG served by
+# scigraph.server via Path(__file__).parent / "ui" — not Python packages, so
+# they need explicit package-data to ship in the wheel/sdist.
+[tool.setuptools.package-data]
+scigraph = ["ui/**"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -107,7 +108,7 @@ def test_cli_version(capsys: pytest.CaptureFixture[str]) -> None:
     rc = main(["--version"])
     captured = capsys.readouterr()
     assert rc == 0
-    assert captured.out.strip() == "scigraph 0.1.0"
+    assert re.fullmatch(r"scigraph \d+\.\d+\.\d+.*", captured.out.strip()) is not None
 
 
 def test_cli_config_json_and_text_and_errors(
