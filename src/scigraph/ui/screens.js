@@ -92,8 +92,31 @@
           + '<a class="sg-btn small" href="#/graph">LOCATE IN GRAPH →</a></div>'
         : SG.unmapped("no verified claims", "corpus is empty — ingest papers via CLI, watch, or POST /api/v1/verify?persist=true");
 
-      el.innerHTML =
-        '<div class="sg-kpi-row">'
+      var onboarding = papers.length === 0
+        ? '<section class="sg-panel" aria-label="First run onboarding">'
+          + '<div class="sg-panel-head"><span>FIRST RUN — EMPTY WORKSPACE</span>'
+          + '<span class="sg-mono-tag">ONBOARDING</span></div>'
+          + '<div class="sg-panel-body">'
+          + '<ol class="sg-onboard-steps">'
+          + '<li><span class="sg-mono-tag">1 · INGEST</span> Load papers into this '
+          + 'workspace — <code class="mono">scigraph demo --workspace &lt;path&gt;</code> '
+          + 'for the showcase corpus, <code class="mono">scigraph ingest &lt;dir&gt;</code> '
+          + 'for your own, or watch a directory with <code class="mono">scigraph watch &lt;dir&gt;</code>.</li>'
+          + '<li><span class="sg-mono-tag">2 · VERIFY</span> Claims are gate-checked '
+          + 'verbatim against source text — review staged items in the '
+          + '<a href="#/verify">VERIFY QUEUE</a>.</li>'
+          + '<li><span class="sg-mono-tag">3 · EXPLORE</span> Browse the '
+          + '<a href="#/graph">CLAIM GRAPH</a>, '
+          + '<a href="#/contradictions">CONTRADICTIONS</a>, and '
+          + '<a href="#/benchmarks">BENCHMARKS</a>.</li>'
+          + '</ol>'
+          + '<p class="sg-caption sg-muted">Every admitted claim keeps its verbatim '
+          + 'span and DOI provenance — rejected claims are retained, never hidden.</p>'
+          + '</div></section>'
+        : "";
+
+      el.innerHTML = onboarding
+        + '<div class="sg-kpi-row">'
         + '<div class="sg-kpi"><div class="v">' + papers.length + '</div><div class="l">PAPERS INGESTED</div></div>'
         + '<div class="sg-kpi"><div class="v">' + claims.length + '</div><div class="l">VERIFIED CLAIMS</div></div>'
         + '<div class="sg-kpi"><div class="v">' + contradictions.length + '</div><div class="l">CONTRADICTIONS</div></div>'
@@ -1126,11 +1149,13 @@
         api("/api/v1/audit?limit=20"),
         api("/api/v1/watches"),
         api("/api/v1/adjudications"),
+        SG.accountsEnabled() ? api("/api/v1/auth/me") : Promise.resolve(null),
       ]);
       var health = results[0].status === "fulfilled" ? results[0].value : null;
       var audit = results[1].status === "fulfilled" ? (results[1].value.events || []) : null;
       var watches = results[2].status === "fulfilled" ? (results[2].value.watches || []) : null;
       var adjs = results[3].status === "fulfilled" ? (results[3].value.adjudications || []) : null;
+      var me = results[4].status === "fulfilled" ? results[4].value : null;
       var hasToken = !!SG.token();
       el.innerHTML =
         '<div class="sg-crumbs">OUTPUTS / <b>WORKSPACE SETTINGS</b></div>'
@@ -1143,6 +1168,21 @@
         + SG.kv("api version", esc((health && health.version) || SG.CTX.api_version || "—"))
         + SG.kv("papers / claims", esc(health ? health.papers + " / " + health.claims : "—"))
         + "</div></section>"
+        + (SG.accountsEnabled()
+          ? '<section class="sg-panel"><div class="sg-panel-head"><span>ACCOUNT</span></div><div class="sg-panel-body">'
+            + (me
+              ? SG.kv("signed in as", esc(me.email || "—"))
+                + SG.kv("account kind", esc(me.kind || "—"))
+                + SG.kv("role", esc(me.role || "—"))
+                + SG.kv("session expires", esc(me.expires_at || "—"))
+                + '<div class="sg-toolbar" style="margin-top:10px">'
+                + '<button class="sg-btn small danger" id="sg-signout">SIGN OUT</button></div>'
+              : '<p class="sg-small sg-muted">Not signed in. '
+                + 'Accounts are operator-provisioned under eval license — '
+                + 'see the sign-in screen.</p>'
+                + '<div class="sg-toolbar"><a class="sg-btn small" href="#/">SIGN IN →</a></div>')
+            + "</div></section>"
+          : "")
         + '<section class="sg-panel"><div class="sg-panel-head"><span>AUTH — BEARER TOKEN</span></div><div class="sg-panel-body">'
         + '<p class="sg-small sg-muted" style="margin-bottom:10px">The API uses the same '
         + 'Bearer-token RBAC as the CLI (<code class="mono">--tokens</code>). The token is '
@@ -1202,7 +1242,84 @@
         msg.textContent = "token cleared — open mode";
         location.reload();
       });
+      var signoutBtn = document.getElementById("sg-signout");
+      if (signoutBtn) signoutBtn.addEventListener("click", function () {
+        SG.logout().then(function () { location.reload(); });
+      });
     } catch (err) { renderError(el, err); }
+  }
+
+  /* ======================================================================
+     S26 — SIGN IN (account sessions; operator-provisioned, sales-led)
+     ====================================================================== */
+  function renderSignIn(el) {
+    el.innerHTML =
+      '<div class="sg-auth-card" role="form" aria-label="Sign in">'
+      + '<div class="sg-mono-tag" style="color:var(--sg-ink-45)">'
+      + "S26 · SIGN IN · HOSTED WORKSPACE</div>"
+      + '<h2 class="sg-h2" style="margin:10px 0 4px">Sign in</h2>'
+      + '<p class="sg-caption sg-muted" style="margin-bottom:16px">'
+      + "Accounts are provisioned under eval license — there is no self-serve signup.</p>"
+      + '<form id="sg-login-form">'
+      + '<div class="sg-field"><label class="sg-label" for="sg-login-email">EMAIL</label>'
+      + '<input class="sg-input" id="sg-login-email" type="email" required '
+      + 'autocomplete="username" placeholder="name@institution.edu"></div>'
+      + '<div class="sg-field"><label class="sg-label" for="sg-login-pass">PASSWORD</label>'
+      + '<input class="sg-input" id="sg-login-pass" type="password" required '
+      + 'autocomplete="current-password"></div>'
+      + '<button class="sg-btn solid" type="submit" style="width:100%;justify-content:center">'
+      + "SIGN IN →</button></form>"
+      + '<div class="sg-toolbar" style="margin-top:12px">'
+      + '<button class="sg-btn small" type="button" id="sg-login-token" '
+      + 'aria-expanded="false">USE API TOKEN INSTEAD</button></div>'
+      + '<div id="sg-login-token-pane" hidden style="margin-top:12px">'
+      + '<div class="sg-field"><label class="sg-label" for="sg-login-raw">BEARER TOKEN</label>'
+      + '<input class="sg-input" id="sg-login-raw" type="password" '
+      + 'autocomplete="off" placeholder="paste bearer token"></div>'
+      + '<button class="sg-btn small solid" type="button" id="sg-login-raw-set">SET TOKEN</button>'
+      + '<div id="sg-login-raw-msg" class="sg-caption sg-muted"></div></div>'
+      + '<p class="sg-caption sg-muted" style="margin-top:16px">'
+      + "CONTINUE WITH ORCID — available on hosted deployments issued under "
+      + "eval license. Eval licenses are issued via sales, not self-serve.</p>"
+      + '<div id="sg-login-msg" class="sg-caption" role="alert" '
+      + 'style="margin-top:8px;color:var(--sg-fail,#b3261e)"></div>'
+      + "</div>";
+
+    var form = document.getElementById("sg-login-form");
+    var msg = document.getElementById("sg-login-msg");
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var email = document.getElementById("sg-login-email").value.trim();
+      var password = document.getElementById("sg-login-pass").value;
+      msg.textContent = "";
+      SG.login(email, password).then(function (res) {
+        SG.setToken(res.token);
+        SG.announce("Signed in as " + (res.email || email));
+        location.reload();
+      }).catch(function (err) {
+        msg.textContent = (err && err.status === 401)
+          ? "invalid credentials"
+          : "sign-in failed: " + (err && err.message ? err.message : err);
+      });
+    });
+    var tokBtn = document.getElementById("sg-login-token");
+    var tokPane = document.getElementById("sg-login-token-pane");
+    tokBtn.addEventListener("click", function () {
+      var open = tokPane.hasAttribute("hidden");
+      if (open) tokPane.removeAttribute("hidden"); else tokPane.setAttribute("hidden", "");
+      tokBtn.setAttribute("aria-expanded", String(open));
+    });
+    document.getElementById("sg-login-raw-set").addEventListener("click", function () {
+      var v = document.getElementById("sg-login-raw").value.trim();
+      var m = document.getElementById("sg-login-raw-msg");
+      if (!v) { m.textContent = "enter a token first"; return; }
+      SG.setToken(v);
+      location.reload();
+    });
+  }
+
+  function needsSignIn() {
+    return !!(SG.CTX.auth_required && SG.CTX.accounts_enabled && !SG.token());
   }
 
   /* ======================================================================
@@ -1263,6 +1380,11 @@
     var screen = SCREENS.filter(function (s) { return s.hash === hash; })[0] || DEFAULT;
     renderChrome(screen);
     var el = main();
+    if (needsSignIn()) {
+      el.innerHTML = "";
+      renderSignIn(el);
+      return;
+    }
     el.innerHTML = SG.working(screen.label.toLowerCase());
     screen.render(el).catch(function (err) { renderError(el, err); });
     document.title = "SciGraph — " + screen.label;

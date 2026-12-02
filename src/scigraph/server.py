@@ -24,6 +24,7 @@ from graph.scoring import compute_topic_consensus, score_claim_evidence
 from graph.store import GraphSQLiteStore, load_graph_json
 from ingest.extractor import extract_claims_from_paper
 from ingest.verifier import verify_paper_claims
+from scigraph.accounts import AccountStore
 from scigraph.adjudication import (
     AdjudicationReadModel,
     AdjudicationRequest,
@@ -556,6 +557,7 @@ class SciGraphApp:
         workspace_manager: WorkspaceManager | None = None,
         org_id: str | None = None,
         workspace_id: str | None = None,
+        account_store: AccountStore | None = None,
     ) -> None:
         if graph is not None and workspace_manager is not None:
             raise ValueError("Cannot configure both an explicit graph and a workspace_manager")
@@ -564,6 +566,12 @@ class SciGraphApp:
         self.workspace_manager: WorkspaceManager | None = workspace_manager
         self.org_id: str | None = org_id
         self.workspace_id: str | None = workspace_id
+        self.account_store: AccountStore | None = account_store
+        self._auth_login_limiter = (
+            SlidingWindowRateLimiter(max_requests=10, window_seconds=60.0)
+            if account_store is not None
+            else None
+        )
         if graph is not None:
             self.graph: ClaimGraph = graph
         elif (
@@ -655,10 +663,20 @@ class SciGraphApp:
             return _error_response(HTTPStatus.BAD_REQUEST, f"Malformed request target: {exc}")
         path = parsed.path or "/"
 
+        # /api/v1/auth/login is the credential exchange itself — it must
+        # stay reachable without a Bearer token (rate-limited separately
+        # inside the handler).
+        auth_exempt = path == "/api/v1/auth/login" and method == "POST"
+        # With account sessions enabled, "/" must serve the shell ungated so
+        # a browser can reach the sign-in screen (same rationale as "/app").
+        gated_page = path in _AUTH_GATED_PAGES and not (
+            path == "/" and self.account_store is not None
+        )
         if (
             self.auth_gate is not None
             and self.auth_gate.enabled
-            and (path.startswith("/api/") or path in _AUTH_GATED_PAGES)
+            and not auth_exempt
+            and (path.startswith("/api/") or gated_page)
         ):
             requires_ingestor = (
                 (path == "/api/v1/verify" and method == "POST")
@@ -771,6 +789,26 @@ class SciGraphApp:
             return self._require_get(method, lambda: self._handle_metrics())
         if path == "/openapi.json":
             return self._require_get(method, lambda: _json_response(200, _build_openapi_spec()))
+        if path == "/api/v1/auth/login":
+            if method != "POST":
+                return _error_response(
+                    HTTPStatus.METHOD_NOT_ALLOWED,
+                    f"Method {method} not allowed",
+                    allow="POST",
+                )
+            return self._handle_auth_login(body, remote_addr)
+        if path == "/api/v1/auth/logout":
+            if method != "POST":
+                return _error_response(
+                    HTTPStatus.METHOD_NOT_ALLOWED,
+                    f"Method {method} not allowed",
+                    allow="POST",
+                )
+            return self._handle_auth_logout(incoming_header)
+        if path == "/api/v1/auth/me":
+            return self._require_get(
+                method, lambda: self._handle_auth_me(incoming_header)
+            )
         if path == "/api/v1/papers":
             return self._require_get(method, lambda: self._handle_papers(params))
         if path == "/api/v1/claims":
@@ -933,6 +971,7 @@ class SciGraphApp:
             "auth_required": bool(
                 self.auth_gate is not None and self.auth_gate.enabled
             ),
+            "accounts_enabled": self.account_store is not None,
         }
 
     def _handle_app_shell(self) -> ServerResponse:
@@ -987,6 +1026,132 @@ class SciGraphApp:
             HTTPStatus.OK,
             {"count": len(edges), "edges": edges},
         )
+
+    # ---------- account auth (S26 — operator-provisioned sessions) ----------
+
+    @staticmethod
+    def _bearer_token(incoming_header: str | None) -> str | None:
+        """Extract the raw Bearer token, mirroring AuthGate's parsing."""
+        if incoming_header is None:
+            return None
+        parts = incoming_header.strip().split(None, 1)
+        if len(parts) != 2 or parts[0].lower() != "bearer":
+            return None
+        value = parts[1].strip()
+        if not value or any(ch.isspace() for ch in value):
+            return None
+        return value
+
+    def _handle_auth_login(self, body: bytes, remote_addr: str) -> ServerResponse:
+        store = self.account_store
+        if store is None:
+            return _error_response(
+                HTTPStatus.NOT_FOUND, "Account auth is not enabled on this server"
+            )
+        if self._auth_login_limiter is not None:
+            allowed, retry_after = self._auth_login_limiter.check(remote_addr)
+            if not allowed:
+                return _json_response(
+                    HTTPStatus.TOO_MANY_REQUESTS,
+                    {
+                        "error": "rate_limit_exceeded",
+                        "retry_after_seconds": round(retry_after, 3),
+                    },
+                )
+        if len(body) > MAX_REQUEST_BYTES:
+            return _error_response(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                f"Request body exceeds {MAX_REQUEST_BYTES} bytes",
+            )
+        try:
+            decoded = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, f"Invalid JSON payload: {exc}")
+        if not isinstance(decoded, dict):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST, "Request body must be a JSON object"
+            )
+        email = decoded.get("email")
+        password = decoded.get("password")
+        if (
+            not isinstance(email, str)
+            or not isinstance(password, str)
+            or not email
+            or not password
+            or len(email) > 254
+            or len(password) > 1024
+        ):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                "Request body must contain 'email' and 'password' strings",
+            )
+        token = store.authenticate(email, password)
+        if token is None:
+            # Generic failure — never reveal whether the email exists.
+            return _error_response(HTTPStatus.UNAUTHORIZED, "invalid credentials")
+        info = store.session_info(token)
+        return _json_response(
+            HTTPStatus.OK,
+            {
+                "token": token,
+                "token_type": "Bearer",
+                "kind": "account",
+                "email": info["email"] if info else email,
+                "role": info["role"] if info else None,
+                "org_id": info["org_id"] if info else None,
+                "label": info["label"] if info else None,
+                "expires_at": info["expires_at"] if info else None,
+            },
+        )
+
+    def _handle_auth_logout(self, incoming_header: str | None) -> ServerResponse:
+        store = self.account_store
+        if store is None:
+            return _error_response(
+                HTTPStatus.NOT_FOUND, "Account auth is not enabled on this server"
+            )
+        raw = self._bearer_token(incoming_header)
+        if raw is None:
+            return _error_response(
+                HTTPStatus.UNAUTHORIZED, "missing Authorization header"
+            )
+        if not store.revoke_session(raw):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST, "not a session token"
+            )
+        return _json_response(HTTPStatus.OK, {"revoked": True})
+
+    def _handle_auth_me(self, incoming_header: str | None) -> ServerResponse:
+        store = self.account_store
+        if store is None:
+            return _error_response(
+                HTTPStatus.NOT_FOUND, "Account auth is not enabled on this server"
+            )
+        raw = self._bearer_token(incoming_header)
+        if raw is None:
+            return _error_response(
+                HTTPStatus.UNAUTHORIZED, "missing Authorization header"
+            )
+        info = store.session_info(raw)
+        if info is not None:
+            return _json_response(HTTPStatus.OK, info)
+        # Static policy token — report its policy identity instead.
+        decision = (
+            self.auth_gate.authorize(incoming_header, "reader")
+            if self.auth_gate is not None
+            else None
+        )
+        if decision is not None and decision.allowed:
+            return _json_response(
+                HTTPStatus.OK,
+                {
+                    "kind": "token",
+                    "role": decision.role,
+                    "org_id": decision.org_id,
+                    "label": decision.label,
+                },
+            )
+        return _error_response(HTTPStatus.UNAUTHORIZED, "invalid Bearer token")
 
     def _benchmark_audit(self) -> dict[str, Any]:
         """Run the deterministic 30-paper audit once; cache the JSON payload.

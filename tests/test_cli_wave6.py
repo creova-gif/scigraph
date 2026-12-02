@@ -399,12 +399,35 @@ def test_serve_org_or_workspace_without_workspace_root_exits_2(
 ) -> None:
     monkeypatch.chdir(tmp_path)
 
-    rc_org = main(["serve", "--org", "acme"])
-    err_org = capsys.readouterr()
-    assert rc_org == 2
-    assert "--workspace-root" in err_org.err
-
+    # --workspace still requires --workspace-root.
     rc_ws = main(["serve", "--workspace", "ws1"])
     err_ws = capsys.readouterr()
     assert rc_ws == 2
     assert "--workspace-root" in err_ws.err
+
+    # --org alone is allowed: it scopes auth org matching on a standalone
+    # store (needed for 'serve --accounts' deployments).
+    captured: dict[str, object] = {}
+
+    class _FakeServer:
+        def serve_forever(self) -> None:
+            captured["served"] = True
+
+        def server_close(self) -> None:
+            captured["closed"] = True
+
+    def _fake_create_http_server(
+        host: str, port: int, app: SciGraphApp
+    ) -> _FakeServer:
+        captured["app"] = app
+        return _FakeServer()
+
+    monkeypatch.setattr("scigraph.cli.create_http_server", _fake_create_http_server)
+    rc_org = main(
+        ["serve", "--org", "acme", "--port", "18999", "--rate-limit", "100"]
+    )
+    assert rc_org == 0
+    app = captured["app"]
+    assert isinstance(app, SciGraphApp)
+    assert app.org_id == "acme"
+    assert app.workspace_manager is None

@@ -63,11 +63,22 @@ class AuthDecision(BaseModel):
 
 
 class AuthGate:
-    """Bearer-token RBAC gate with constant-time digest comparison."""
+    """Bearer-token RBAC gate with constant-time digest comparison.
 
-    def __init__(self, policies: Sequence[TokenPolicy]) -> None:
+    ``session_resolver`` is an optional callable mapping a raw Bearer
+    token to a :class:`TokenPolicy` (used for account sessions minted by
+    ``scigraph.accounts.AccountStore``). It is consulted only when no
+    static policy matches, so static tokens always win.
+    """
+
+    def __init__(
+        self,
+        policies: Sequence[TokenPolicy],
+        session_resolver: Callable[[str], TokenPolicy | None] | None = None,
+    ) -> None:
         self._policies: tuple[TokenPolicy, ...] = tuple(policies)
-        self.enabled: bool = len(self._policies) > 0
+        self._session_resolver = session_resolver
+        self.enabled: bool = bool(self._policies) or session_resolver is not None
 
     @property
     def policies(self) -> tuple[TokenPolicy, ...]:
@@ -115,6 +126,9 @@ class AuthGate:
         for policy in self._policies:
             if hmac.compare_digest(candidate_digest, policy.token_sha256):
                 matched_policy = policy
+
+        if matched_policy is None and self._session_resolver is not None:
+            matched_policy = self._session_resolver(bearer_value)
 
         if matched_policy is None:
             return AuthDecision(

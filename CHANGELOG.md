@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Demo GIF:** `docs/assets/demo.gif` embedded in the README — real capture of `pipx install axiom-scigraph` → `scigraph demo` → `scigraph status` → HTML report → AXIOM claim-graph and contradiction screens.
+- **Operator-provisioned accounts + session auth (ADR-016):**
+  - `scigraph account {add,list,disable,enable,passwd,remove}` manages users in a JSON store; `scigraph serve --accounts <file>` enables email+password sign-in. Accounts are never self-serve — eval licenses are issued by sales (AXIOM S26 commercial model).
+  - `POST /api/v1/auth/login` (PBKDF2-SHA256 passwords, 10/min/IP rate limit, generic 401s), `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`. Sessions are `sgsess_` bearer tokens (30-day TTL, digest-only storage) resolving through `AuthGate`'s session resolver — all endpoints, RBAC roles, and MCP HTTP transport work unchanged.
+  - AXIOM UI: S26 sign-in card gates the app when `accounts_enabled` + `auth_required` and no token is stored; Settings gains an ACCOUNT panel (identity, role, session expiry, sign-out); empty workspaces show a first-run onboarding panel (ingest → verify → explore).
+  - `serve --org` may now be used without `--workspace-root` to scope auth org matching on standalone stores (`--workspace` still requires a root).
+  - **No payment flow** — pricing is sales-led by design (REQUEST EVAL LICENSE / TALK TO US); no checkout or payment instruments are stored.
+- **Marketing site growth pages (AXIOM S22–S26):** `site/pricing.html` (OPEN/TEAM/ENTERPRISE tiers, eval-license CTAs), `site/methodology.html`, `site/signin.html`, `site/careers.html`, plus nav updates — all in the AXIOM marketing register.
 
 ## [0.1.1] - 2026-12-01
 
