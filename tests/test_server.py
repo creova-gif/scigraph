@@ -154,6 +154,8 @@ def test_app_claims_filtering_and_invalid_direction() -> None:
     payload = json.loads(body)
     assert payload["count"] == 1
     assert payload["claims"][0]["paper_id"] == "paper-a"
+    # TODO-9(a): claim payloads carry the paper's DOI provenance tier.
+    assert payload["claims"][0]["doi_provenance"] == "parsed"
 
     status_bad, _, body_bad = app.handle_request("GET", "/api/v1/claims?direction=sideways")
     assert status_bad == 400

@@ -11,6 +11,7 @@ from evals import (
     run_benchmark_audit,
 )
 from graph import ClaimGraph
+from graph.claim_graph import same_condition
 from ingest import (
     OPEN_ACCESS_5_PDF_LAYOUTS,
     extract_claims_from_paper,
@@ -29,6 +30,7 @@ from scigraph.models import (
     ClaimVerificationResult,
     ComparisonOperator,
     ContradictionKind,
+    ContradictionPair,
     DoiProvenance,
     EdgeRelation,
     EffectDirection,
@@ -362,6 +364,89 @@ def test_exporters_html_explorer_and_cli_integration(tmp_path: Path) -> None:
 
     missing_out = tmp_dir / "missing_dir" / "out.json"
     assert main(["report", "--format", "json", "--output", str(missing_out)]) == 2
+
+
+def _make_claim(
+    claim_id: str,
+    paper_id: str,
+    doi: str,
+    condition: str,
+    direction: EffectDirection,
+) -> ScientificClaim:
+    statement = (
+        f"Under {condition}, CompoundX increased Viability compared with "
+        "control (p = 0.02, n = 100, d = 0.50)."
+    )
+    full_text = f"DOI: {doi}\nResults: {statement}"
+    start = full_text.index(statement)
+    return ScientificClaim(
+        claim_id=claim_id,
+        paper_id=paper_id,
+        doi=doi,
+        claim_tuple=ClaimTuple(
+            intervention="CompoundX",
+            condition=condition,
+            outcome="Viability",
+            direction=direction,
+        ),
+        statistics=StatisticalEvidence(
+            p_operator=ComparisonOperator.EQ,
+            p_value=0.02,
+            p_value_raw="p = 0.02",
+            sample_size=100,
+            sample_size_raw="n = 100",
+            effect_size_raw="d = 0.50",
+        ),
+        evidence_span=EvidenceSpan(
+            section=SectionKind.RESULTS,
+            start_char=start,
+            end_char=start + len(statement),
+            verbatim_text=statement,
+        ),
+    )
+
+
+def test_same_condition_shared_predicate_casefolds_raw_fallback() -> None:
+    # Canonical keys decide when both normalize.
+    assert same_condition("high", "high", "a", "b") is True
+    assert same_condition("high", "hypoxia", "a", "a") is False
+    # Empty canonical keys (un-normalizable) fall back to raw compare,
+    # now casefolded + stripped — previously byte-exact.
+    assert same_condition("", "", "  High  ", "high") is True
+    assert same_condition("", "", "High", "Hypoxia") is False
+    # One-sided empty key also falls back to raw compare.
+    assert same_condition("", "high", "High", "high") is True
+
+
+def test_propose_experiments_branches_on_contradiction_kind() -> None:
+    # Two claims whose raw conditions normalize equal but whose pair is
+    # classified CONDITION_DEPENDENT_DIVERGENCE must get the divergence
+    # arm — detection's canonical-key verdict is authoritative (TODO-11h).
+    ca = _make_claim(
+        "c1", "p1", "10.1234/x.1", "Normoxia ", EffectDirection.INCREASES
+    )
+    cb = _make_claim(
+        "c2", "p2", "10.1234/x.2", "normoxia", EffectDirection.DECREASES
+    )
+    pair = ContradictionPair(
+        contradiction_id="contra-t",
+        claim_a=ca,
+        claim_b=cb,
+        kind=ContradictionKind.CONDITION_DEPENDENT_DIVERGENCE,
+        unsat_constraints=("u1", "u2"),
+        discriminating_factor="d",
+    )
+    (exp,) = propose_falsifiable_experiments((pair,))
+    assert "Condition modifier" in exp.hypothesis
+    assert exp.stratified_conditions == ("Normoxia ", "normoxia")
+
+    # A DIRECT_DIRECTION_CONFLICT pair on the same claims takes the
+    # powered-replication arm regardless of raw-string differences.
+    pair_direct = pair.model_copy(
+        update={"kind": ContradictionKind.DIRECT_DIRECTION_CONFLICT}
+    )
+    (exp_direct,) = propose_falsifiable_experiments((pair_direct,))
+    assert "powered replication" in exp_direct.stratified_conditions[1]
 
 
 def test_verify_paper_claims_provenance_gate_matrix() -> None:

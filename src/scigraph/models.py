@@ -27,6 +27,11 @@ DOI_PATTERN = re.compile(r"^10\.\d{4,9}/[-._;()/:A-Za-z0-9]+$")
 DOI_SEARCH_PATTERN = re.compile(r"(?<![\w.+-])10\.\d{4,9}/[-._;()/:A-Za-z0-9]+")
 # Trailing prose punctuation never counts as part of an attested DOI —
 # "doi: 10.x/y." at sentence end still attests 10.x/y.
+# Known edge (TODO-10a): a *registered* DOI genuinely ending in one of
+# these chars (SICI-style "10.x/foo(1)") is truncated at prose-capture.
+# Internally consistent — it still attests PARSED — but a structured
+# record declaring the canonical untruncated form won't match and
+# demotes to RECORD_DECLARED (fail-closed).
 _DOI_TRAILING_PROSE = ".,;:)]}"
 
 

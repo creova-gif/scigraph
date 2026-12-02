@@ -372,6 +372,16 @@ class WorkspaceManager:
         consensus flips on topics touched by this batch are computed inside
         the workspace lock but only dispatched after it is released.
 
+        Re-ingest semantics (TODO-9b): a paper that fails the admit gate
+        on re-ingestion mutates NOTHING — its previously stored row and
+        verified claims remain untouched, still self-consistent against the
+        old ``full_text``. The rejection is visible in
+        ``IngestSummary.reports`` (``admitted=False``) and the audit
+        ``rejected`` status; it is deliberately not silent cleanup, since
+        evicting verified claims on a transient extraction failure would be
+        worse. Callers wanting replacement must submit a version that
+        passes verification or remove the paper explicitly.
+
         EXP-A: ``claim_extractor`` injects an LLM/provider proposer upstream
         of the mandatory verbatim gate. Providers with ``egress_class``
         ``"external"`` require the workspace's recorded D12 opt-in
@@ -1785,6 +1795,9 @@ class WorkspaceManager:
         # Windows); on case-sensitive filesystems it errs toward refusing.
         root_cf = str(resolved_root).casefold().rstrip("/")
         out_cf = str(resolved_out).casefold()
+        # TODO-10c: degenerate roots ("/", drive roots) make the prefix
+        # check match everything or nothing; unreachable on the supported
+        # POSIX-only platform where root_dir is a real directory.
         if out_cf == root_cf or out_cf.startswith(root_cf + os.sep):
             raise ValueError(
                 "Export output_dir must be outside the workspace root directory"
