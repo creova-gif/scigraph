@@ -1,7 +1,6 @@
 import http.client
 import json
 import urllib.error
-import urllib.parse
 import urllib.request
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -12,7 +11,7 @@ from pydantic import BaseModel, ConfigDict
 from scigraph.models import ContradictionPair, EffectDirection
 from scigraph.net_guard import (
     NoRedirectHandler,
-    assert_public_dns_resolution,
+    build_pinned_https_opener,
     validate_public_https_url,
 )
 from scigraph.watch import ConsensusFlip, TopicWatch
@@ -27,7 +26,7 @@ AlertEventType = Literal[
 WebhookSender = Callable[[str, bytes], int]
 
 _NoRedirectHandler = NoRedirectHandler
-_assert_public_dns_resolution = assert_public_dns_resolution
+_build_pinned_opener = build_pinned_https_opener
 
 
 class AlertPayload(BaseModel):
@@ -151,6 +150,10 @@ def dispatch_webhook_alert(
     Never raises: URL validation, DNS resolution, and transport failures all
     return ``(False, status, message)`` so callers can dispatch post-commit
     without exception risk. Non-2xx HTTP responses return ``(False, code, ...)``.
+
+    ``sender`` is a test seam only: an injected sender receives the validated
+    URL and skips the DNS layer entirely. Production callers must leave it
+    ``None`` so the default path applies connect-time DNS pinning.
     """
     try:
         validated_url = _validate_https_webhook_url(webhook_url)
@@ -168,19 +171,14 @@ def dispatch_webhook_alert(
             message = f"Webhook returned HTTP {status}"
             return (ok, status, message)
 
-        hostname = urllib.parse.urlsplit(validated_url).hostname
-        if not hostname:
-            raise ValueError("URL must include a non-empty hostname")
-        _assert_public_dns_resolution(hostname)
-
+        # Connect-time DNS pinning: the opener dials only the IPs validated
+        # above, so a rebind between check and connect cannot redirect us.
+        opener, pinned_url = _build_pinned_opener(validated_url, label="webhook URL")
         request = urllib.request.Request(
-            validated_url,
+            pinned_url,
             data=body,
             headers={"Content-Type": "application/json"},
             method="POST",
-        )
-        opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}), _NoRedirectHandler
         )
         try:
             with opener.open(request, timeout=timeout) as response:

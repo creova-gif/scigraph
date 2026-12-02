@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`verify --all` removed:** it was a no-op alias of the default (verify already runs all 30 benchmark papers when `--paper-id`/`--input` are omitted).
 - **Perf-test flake gate:** wall-clock assertions in `test_scale_perf.py`/`test_exporters_perf.py` are opt-in via `SCIGRAPH_PERF_ASSERTS=1`; functional assertions always run.
 - **`accounts.json` permissions:** the account store is chmod'd `0600` on POSIX after every write.
+- **Connect-time DNS pinning (TODO-4):** connector fetches and webhook dispatch now resolve the host once and dial only the validated public IPs via `net_guard.build_pinned_https_opener` — `Host` header, TLS SNI, and cert checks keep the original hostname while a DNS rebind between check and connect can no longer redirect traffic to a private address.
 
 ## [0.2.0] - 2026-12-02
 

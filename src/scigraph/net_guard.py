@@ -1,14 +1,18 @@
+import functools
+import http.client
 import ipaddress
 import socket
 import urllib.parse
 import urllib.request
 from http.client import HTTPMessage
-from typing import IO
+from typing import IO, Any, cast
 
 __all__ = [
     "NoRedirectHandler",
     "assert_public_dns_resolution",
+    "build_pinned_https_opener",
     "is_non_public_ip",
+    "resolve_public_ips",
     "validate_public_https_url",
 ]
 
@@ -44,8 +48,13 @@ def is_non_public_ip(ip_str: str) -> bool:
     )
 
 
-def assert_public_dns_resolution(hostname: str) -> None:
-    """Resolve hostname via DNS and verify every returned IP address is public."""
+def resolve_public_ips(hostname: str) -> tuple[str, ...]:
+    """Resolve ``hostname`` and return its deduplicated IPs.
+
+    Raises ``ValueError`` if resolution fails, yields no addresses, or any
+    returned address is non-public. Callers that connect to the result close
+    the DNS-rebind TOCTOU between validation and connect.
+    """
     try:
         addr_infos = socket.getaddrinfo(hostname, None)
     except OSError as exc:
@@ -54,12 +63,23 @@ def assert_public_dns_resolution(hostname: str) -> None:
     if not addr_infos:
         raise ValueError(f"DNS resolution returned no addresses for hostname {hostname!r}")
 
+    ips: list[str] = []
+    seen: set[str] = set()
     for info in addr_infos:
         raw_ip = str(info[4][0]).split("%", 1)[0]
         if is_non_public_ip(raw_ip):
             raise ValueError(
                 f"Refusing hostname {hostname!r} resolving to non-public IP {raw_ip!r}"
             )
+        if raw_ip not in seen:
+            seen.add(raw_ip)
+            ips.append(raw_ip)
+    return tuple(ips)
+
+
+def assert_public_dns_resolution(hostname: str) -> None:
+    """Resolve hostname via DNS and verify every returned IP address is public."""
+    resolve_public_ips(hostname)
 
 
 def validate_public_https_url(url: str, *, label: str = "URL") -> str:
@@ -87,3 +107,76 @@ def validate_public_https_url(url: str, *, label: str = "URL") -> str:
         raise ValueError(f"Refusing non-public IP literal in {label}: {hostname!r}")
 
     return url
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection that dials pre-validated IPs while preserving the
+    original hostname for the ``Host`` header, TLS SNI, and certificate
+    hostname verification — closing the DNS-rebind TOCTOU window."""
+
+    def __init__(self, *args: Any, pinned_ips: tuple[str, ...], **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._pinned_ips = pinned_ips
+
+    def connect(self) -> None:
+        # stdlib internals (source_address/_tunnel_*/_context) are private in
+        # typeshed but stable across CPython 3.12+.
+        raw = cast(Any, self)
+        sock: socket.socket | None = None
+        last_exc: OSError | None = None
+        for ip in self._pinned_ips:
+            try:
+                sock = socket.create_connection(
+                    (ip, self.port), self.timeout, raw.source_address
+                )
+                break
+            except OSError as exc:
+                last_exc = exc
+        if sock is None:
+            if last_exc is not None:
+                raise last_exc
+            raise OSError("no pinned IP addresses available")
+        if raw._tunnel_host:
+            self.sock = sock
+            raw._tunnel()
+            server_hostname = raw._tunnel_host
+        else:
+            server_hostname = self.host
+        self.sock = raw._context.wrap_socket(sock, server_hostname=server_hostname)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    """HTTPS handler whose connections dial only the resolved, validated IPs."""
+
+    def __init__(self, pinned_ips: tuple[str, ...], **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._pinned_ips = pinned_ips
+
+    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(
+            functools.partial(_PinnedHTTPSConnection, pinned_ips=self._pinned_ips),
+            req,
+            context=cast(Any, self)._context,
+        )
+
+
+def build_pinned_https_opener(
+    url: str, *, label: str = "URL"
+) -> tuple[urllib.request.OpenerDirector, str]:
+    """Validate ``url``, resolve its host once, and return ``(opener, url)``.
+
+    The opener's HTTPS connections dial only the IPs returned by that single
+    resolution (all verified public), so a DNS answer cannot change between
+    validation and connect. Proxies stay disabled and redirects stay blocked.
+    """
+    validated_url = validate_public_https_url(url, label=label)
+    hostname = urllib.parse.urlsplit(validated_url).hostname
+    if not hostname:
+        raise ValueError(f"{label} must include a non-empty hostname")
+    pinned_ips = resolve_public_ips(hostname)
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        NoRedirectHandler,
+        _PinnedHTTPSHandler(pinned_ips),
+    )
+    return opener, validated_url
