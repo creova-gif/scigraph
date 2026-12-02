@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **PyPI distribution rename (TODO-1 resolved):** the installable distribution is now `axiom-scigraph` (avoids confusion with Springer Nature's SciGraph knowledge-graph product). The `scigraph` console script, import package, and all CLI/API surfaces are unchanged. Extras are now `axiom-scigraph[mcp]` and `axiom-scigraph[llm]`; install docs updated across README, `site/`, SECURITY.md, and error hints.
+
 ### Added
 
 - **AXIOM branded product UI (ADR-015):**
@@ -26,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `scigraph watch <dir>` — stdlib polling watcher (`src/scigraph/dirwatch.py`) that re-ingests dropped `.json`/`.pdf`/`.csv`/`.tsv`/`.xml` files into a workspace once their size/mtime signature stabilizes; `--once`, `--interval`, `--json`, graceful Ctrl-C.
   - `scigraph status` — read-only health dashboard (`src/scigraph/status.py`) over a workspace root or standalone store: papers/claims/edges, schema version, watch registry count, audit health incl. torn-line count, last ingest timestamp.
   - `scigraph report --open` — materialize the HTML report (to `--output` or a temp file) and open it via `webbrowser`, degrading gracefully when no browser is available.
-  - pipx-ready packaging: `[project.urls]`, extra keywords/classifiers, and README `pipx install` docs (distribution name still gated on TODO-1).
+  - pipx-ready packaging: `[project.urls]`, extra keywords/classifiers, and README `pipx install` docs.
   - README CI badge now points at the real GitHub Actions workflow.
 
 ## [0.1.0] - 2026-11-26
@@ -56,9 +60,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Platform Hardening (T3–T13, ADR-007/009):** Canonical topic keys across edges, consensus, contradiction detection, and watch diffs; schema versioning with additive-migration rules (`PRAGMA user_version`); `ingest_papers` reports + summary return; additive audit-event schema (`actor`, `idempotency_key`); webhook transport rescue; workspace backup/SPOF runbook (`docs/ops/workspace-backup.md`); consensus-flip watch diff plumbing (`scigraph.watch`).
 - **Adjudication (EXP-D, ADR-010):** Signature-keyed contradiction adjudication records (`scigraph.adjudication`, `scigraph.signatures`) with append-only fsync JSONL log, atomic split batches, derived supersession, orphan flagging, `adjudicator` ApiRole, REST (`GET`/`POST /api/v1/adjudications`), CLI (`workspace adjudicate`/`adjudications`), explorer badges + audit trail, and MCP tools.
 - **Evidence Weighting (EXP-E):** GRADE-style study-design tiers, recency, and citation weighting in `score_claim_evidence`/`compute_topic_consensus` (`graph.scoring`); `Paper.pub_types`/`cited_by_count` captured from EuropePMC (`ingest.connectors`); deterministic `as_of_year`.
-- **MCP Surface (EXP-F, ADR-011):** Model Context Protocol server exposing 12 tools over `SciGraphApp.handle_request` (identical authz/rate-limit/workspace semantics to REST) via the `scigraph[mcp]` extra — stdio and Streamable HTTP transports, bearer-token resolution, loopback-bind invariant, per-client rate-limit buckets.
+- **MCP Surface (EXP-F, ADR-011):** Model Context Protocol server exposing 12 tools over `SciGraphApp.handle_request` (identical authz/rate-limit/workspace semantics to REST) via the `axiom-scigraph[mcp]` extra — stdio and Streamable HTTP transports, bearer-token resolution, loopback-bind invariant, per-client rate-limit buckets.
 - **Corpus-Scale Ingestion (EXP-C, ADR-012):** Incremental claim/edge persistence with single-transaction batch commits (claims + edges + resume cursor), paginated connector cursors with resumable `ingest_state`, per-source rate politeness, canonical-DOI dedup with supersede semantics, schema v2 additive migration, and memory-bounded ingest that never hydrates the full corpus.
-- **LLM Claim Extraction (EXP-A, ADR-013):** Injectable `ClaimExtractor` provider seam (`scigraph[llm]` extra, local-model option, per-run budget caps, recorded fixtures), strengthened verbatim gate with lexical `claim_tuple` field checks against raw evidence spans, deterministic span-offset resolution with `span_ambiguous` → `needs_review.jsonl` staging, content-hash claim IDs, fail-closed per-workspace egress opt-in (D12), and gate reject-rate-by-reason telemetry.
+- **LLM Claim Extraction (EXP-A, ADR-013):** Injectable `ClaimExtractor` provider seam (`axiom-scigraph[llm]` extra, local-model option, per-run budget caps, recorded fixtures), strengthened verbatim gate with lexical `claim_tuple` field checks against raw evidence spans, deterministic span-offset resolution with `span_ambiguous` → `needs_review.jsonl` staging, content-hash claim IDs, fail-closed per-workspace egress opt-in (D12), and gate reject-rate-by-reason telemetry.
 - **Standing Surveillance (EXP-B, ADR-014):** Persisted per-workspace topic-watch registry (`watches.json`) with register/unregister/list across CLI, REST (`/api/v1/watches`), and MCP; `consensus_flip` alerts on direction change or contested↔uncontested transitions keyed by canonical topic; hysteresis + per-watch daily digest cap; uniform post-commit in-lock diff across ingest, removal, verify-persist, connector pulls, and adjudication commits; explorer topic-consensus section with deep-linkable anchors.
 - **Verifier Hardening:** Multi-pass adversarial review of the statistical-evidence gate — fold-compound magnitude detection (stem × separator × suffix matrix with approximator/bound-idiom lookahead), claimed-statistic exemption forgery guard, homoglyph/invisible-character normalization, and a documented residual ledger in `TODOS.md`.
 - **Operations:** `.github/dependabot.yml` (pip + github-actions, weekly).

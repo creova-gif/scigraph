@@ -20,7 +20,7 @@ must never ship corpus text to third parties by default.
 Dependency policy (D10): the interface, fixture provider, span resolution,
 and prompt/parse/repair machinery are stdlib + pydantic only. The concrete
 ``OpenAICompatExtractor`` needs the optional ``openai`` SDK —
-``pip install 'scigraph[llm]'`` — loaded lazily so core installs never pay
+``pip install 'axiom-scigraph[llm]'`` — loaded lazily so core installs never pay
 for it.
 """
 
@@ -51,16 +51,16 @@ EgressClass = Literal["local", "external"]
 """Where proposal text flows: ``local`` stays on-device/loopback; ``external``
 ships corpus spans to a third-party API and requires workspace opt-in (D12)."""
 
-LLM_EXTRA_HINT = "pip install 'scigraph[llm]'"
+LLM_EXTRA_HINT = "pip install 'axiom-scigraph[llm]'"
 """Install hint embedded in the ImportError raised when the SDK is absent."""
 
 
 class LlmExtraMissingError(ImportError):
-    """Raised when the optional ``openai`` SDK (``scigraph[llm]``) is absent."""
+    """Raised when the optional ``openai`` SDK (``axiom-scigraph[llm]``) is absent."""
 
 
 def require_llm_sdk() -> ModuleType:
-    """Import the ``openai`` SDK or raise ImportError naming ``scigraph[llm]``."""
+    """Import the ``openai`` SDK or raise ImportError naming ``axiom-scigraph[llm]``."""
     try:
         return importlib.import_module("openai")
     except ImportError as exc:
@@ -452,7 +452,7 @@ class OpenAICompatExtractor(JsonChatExtractor):
     ``base_url`` unset or non-loopback -> ``egress_class="external"`` and the
     URL must pass ``net_guard.validate_public_https_url``; a loopback
     ``base_url`` (e.g. ``http://localhost:11434/v1``) is ``local`` and needs
-    no opt-in. Requires the ``scigraph[llm]`` extra (``openai`` SDK).
+    no opt-in. Requires the ``axiom-scigraph[llm]`` extra (``openai`` SDK).
     """
 
     def __init__(

@@ -69,7 +69,7 @@
         <li><strong>Bearer RBAC + anti-eviction rate limiting.</strong> HTTP endpoints enforce Bearer-token role checks and sliding-window rate limits. <span class="mono">scigraph serve</span> refuses non-loopback binds without <span class="mono">--tokens</span> — fail-closed; unauthenticated serving is loopback-only.</li>
         <li><strong>Workspace isolation.</strong> Tenants are scoped by <span class="mono">org_id</span> with canonicalized path-traversal checks; all file I/O stays confined to the workspace root (<span class="mono">scigraph.workspace</span>).</li>
         <li><strong>HMAC-SHA256 provenance.</strong> Graph artifacts, audit records, and manifests support HMAC-SHA256 integrity signing and verification (<span class="mono">scigraph.provenance</span>).</li>
-        <li><strong>MCP transport auth boundary.</strong> The optional <span class="mono">scigraph[mcp]</span> surface reuses the same <span class="mono">AuthGate</span>/<span class="mono">TokenPolicy</span> as REST; stdio is a documented local trust boundary, streamable HTTP requires per-call Bearer auth, and non-loopback binds without tokens are refused (ADR-011).</li>
+        <li><strong>MCP transport auth boundary.</strong> The optional <span class="mono">axiom-scigraph[mcp]</span> surface reuses the same <span class="mono">AuthGate</span>/<span class="mono">TokenPolicy</span> as REST; stdio is a documented local trust boundary, streamable HTTP requires per-call Bearer auth, and non-loopback binds without tokens are refused (ADR-011).</li>
       </ul>
     </div>
 

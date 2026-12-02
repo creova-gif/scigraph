@@ -3,7 +3,7 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "scigraph"
+name = "axiom-scigraph"
 version = "0.1.0"
 description = "SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine"
 readme = "README.md"
@@ -26,9 +26,9 @@ classifiers = [
     "Topic :: Scientific/Engineering",
 ]
 requires-python = ">=3.12"
-# NOTE: the PyPI *distribution name* is still gated on the TODO-1 naming
-# decision; the `scigraph` console script below is what makes `pipx install`
-# work from this repo today.
+# PyPI distribution name decided in TODO-1: `axiom-scigraph` (the `scigraph`
+# name was avoided to prevent confusion with Springer Nature's SciGraph
+# knowledge-graph product). The `scigraph` console script below is unchanged.
 dependencies = [
     "pydantic>=2.9",
 ]

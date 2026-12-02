@@ -76,8 +76,7 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 
 # Or install standalone with pipx (exposes the `scigraph` console script)
-pipx install "git+https://github.com/creova-gif/scigraph"
-# Once the PyPI name is decided (see TODOS.md TODO-1): pipx install scigraph
+pipx install axiom-scigraph
 ```
 
 ### Configuration (`scigraph.toml`)
@@ -195,7 +194,7 @@ scigraph serve --store scigraph.db --host 127.0.0.1 --port 8765
 SciGraph exposes an [MCP](https://modelcontextprotocol.io) tool surface so agents can call verify/query/report/adjudicate natively. It adapts the same `SciGraphApp` dispatch as the REST server — identical authz and validation — and requires the optional extra:
 
 ```bash
-pip install 'scigraph[mcp]'   # core install stays stdlib + pydantic only
+pip install 'axiom-scigraph[mcp]'   # core install stays stdlib + pydantic only
 ```
 
 ```bash
