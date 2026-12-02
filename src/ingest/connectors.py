@@ -2,7 +2,6 @@ import json
 import re
 import time
 import urllib.parse
-import urllib.request
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -10,7 +9,7 @@ from dataclasses import dataclass
 from scigraph.models import DOI_PATTERN, DoiProvenance, Paper, PaperSection, SectionKind
 from scigraph.net_guard import (
     NoRedirectHandler,
-    assert_public_dns_resolution,
+    build_pinned_https_opener,
     validate_public_https_url,
 )
 
@@ -83,21 +82,17 @@ def _parse_cited_by_count(raw: object) -> int | None:
     return None
 
 _NoRedirectHandler = NoRedirectHandler
-_assert_public_dns_resolution = assert_public_dns_resolution
 _validate_https_url = validate_public_https_url
+_build_pinned_opener = build_pinned_https_opener
 
 
 def default_https_fetcher(url: str, timeout: float = 15.0) -> bytes:
-    """Fetch HTTPS response bytes with SSRF validation and bounded size."""
-    validated_url = validate_public_https_url(url)
-    hostname = urllib.parse.urlsplit(validated_url).hostname
-    if not hostname:
-        raise ValueError("URL must include a non-empty hostname")
-    assert_public_dns_resolution(hostname)
+    """Fetch HTTPS response bytes with SSRF validation and bounded size.
 
-    opener = urllib.request.build_opener(
-        urllib.request.ProxyHandler({}), NoRedirectHandler
-    )
+    DNS is resolved once and the connection is pinned to the validated IPs,
+    closing the DNS-rebind TOCTOU between check and connect.
+    """
+    opener, validated_url = _build_pinned_opener(url)
     with opener.open(validated_url, timeout=timeout) as response:
         data = response.read(MAX_RESPONSE_BYTES + 1)
     if not isinstance(data, bytes):

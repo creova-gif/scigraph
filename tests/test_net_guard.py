@@ -1,14 +1,20 @@
 import io
 import socket
+import ssl
 import urllib.request
 from http.client import HTTPMessage
+from typing import Any, cast
 
 import pytest
 
 from scigraph.net_guard import (
     NoRedirectHandler,
+    _PinnedHTTPSConnection,
+    _PinnedHTTPSHandler,
     assert_public_dns_resolution,
+    build_pinned_https_opener,
     is_non_public_ip,
+    resolve_public_ips,
     validate_public_https_url,
 )
 
@@ -167,6 +173,142 @@ def test_assert_public_dns_resolution_handles_oserror(
     monkeypatch.setattr(socket, "getaddrinfo", failing_getaddrinfo)
     with pytest.raises(ValueError, match="DNS resolution failed"):
         assert_public_dns_resolution("missing.example.org")
+
+
+def test_resolve_public_ips_dedupes_and_preserves_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_getaddrinfo(host: str, port: object) -> _AddrInfoList:
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 0)),
+        ]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+    assert resolve_public_ips("example.org") == ("93.184.216.34", "8.8.8.8")
+
+
+def test_build_pinned_https_opener_pins_validated_ips(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_getaddrinfo(host: str, port: object) -> _AddrInfoList:
+        assert host == "example.org"
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 0)),
+        ]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+    opener, validated_url = build_pinned_https_opener(
+        "https://example.org/path?q=1"
+    )
+    assert validated_url == "https://example.org/path?q=1"
+    pinned_handlers = [
+        h
+        for h in cast(Any, opener).handlers
+        if isinstance(h, _PinnedHTTPSHandler)
+    ]
+    assert len(pinned_handlers) == 1
+    assert pinned_handlers[0]._pinned_ips == ("93.184.216.34", "8.8.8.8")
+
+
+def test_build_pinned_https_opener_rejects_private_resolution(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_getaddrinfo(host: str, port: object) -> _AddrInfoList:
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 0))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+    with pytest.raises(ValueError, match="non-public IP"):
+        build_pinned_https_opener("https://rebind.example.org/")
+
+
+class _RecordingSSLContext:
+    """Duck-typed SSLContext stand-in that records wrap_socket calls."""
+
+    def __init__(self) -> None:
+        self.server_hostname: str | None = None
+        self.sock: object | None = None
+
+    def wrap_socket(self, sock: socket.socket, server_hostname: str | None = None) -> object:
+        self.server_hostname = server_hostname
+        self.sock = sock
+        return sock
+
+
+def test_pinned_https_connection_dials_ip_but_keeps_hostname_sni(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dialed: list[tuple[object, ...]] = []
+    fake_sock = object()
+
+    def fake_create_connection(
+        address: object, timeout: object, source_address: object
+    ) -> object:
+        dialed.append((address, timeout, source_address))
+        return fake_sock
+
+    monkeypatch.setattr(socket, "create_connection", fake_create_connection)
+    ctx = _RecordingSSLContext()
+    conn = _PinnedHTTPSConnection(
+        "pinned-test.example",
+        443,
+        timeout=5.0,
+        context=cast(ssl.SSLContext, ctx),
+        pinned_ips=("93.184.216.34", "8.8.8.8"),
+    )
+    conn.connect()
+
+    assert dialed == [(("93.184.216.34", 443), 5.0, None)]
+    assert ctx.server_hostname == "pinned-test.example"
+    assert conn.sock is fake_sock
+    assert conn.host == "pinned-test.example"
+
+
+def test_pinned_https_connection_falls_back_to_next_pinned_ip(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dialed: list[object] = []
+
+    def fake_create_connection(
+        address: object, timeout: object, source_address: object
+    ) -> object:
+        dialed.append(address)
+        if address[0] == "93.184.216.34":  # type: ignore[index]
+            raise OSError("connect failed")
+        return object()
+
+    monkeypatch.setattr(socket, "create_connection", fake_create_connection)
+    conn = _PinnedHTTPSConnection(
+        "fallback.example",
+        443,
+        timeout=5.0,
+        context=cast(ssl.SSLContext, _RecordingSSLContext()),
+        pinned_ips=("93.184.216.34", "8.8.8.8"),
+    )
+    conn.connect()
+    assert dialed == [("93.184.216.34", 443), ("8.8.8.8", 443)]
+
+
+def test_pinned_https_connection_raises_last_error_when_all_fail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_create_connection(
+        address: object, timeout: object, source_address: object
+    ) -> object:
+        raise OSError(f"cannot reach {address}")
+
+    monkeypatch.setattr(socket, "create_connection", fake_create_connection)
+    conn = _PinnedHTTPSConnection(
+        "dead.example",
+        443,
+        timeout=5.0,
+        context=cast(ssl.SSLContext, _RecordingSSLContext()),
+        pinned_ips=("93.184.216.34",),
+    )
+    with pytest.raises(OSError, match="cannot reach"):
+        conn.connect()
 
 
 @pytest.mark.parametrize("status_code", [301, 302, 307, 308])

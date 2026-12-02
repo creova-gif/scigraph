@@ -28,8 +28,9 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Priority:** P3 — follow-up.
 - **Depends on / blocked by:** nothing; independent of expansion sequence.
 
-## TODO-4: SSRF connect-time resolution pinning (DNS-rebind TOCTOU)
+## TODO-4: SSRF connect-time resolution pinning (DNS-rebind TOCTOU) — RESOLVED
 
+- **Resolution:** `net_guard.build_pinned_https_opener` validates the URL, resolves the host once via `resolve_public_ips` (every answer verified public), and returns an opener whose `_PinnedHTTPSHandler`/`_PinnedHTTPSConnection` dial only those validated IPs — `Host` header, TLS SNI, and certificate hostname checks all still use the original hostname, and all resolved IPs are tried in order. Both fetch paths (`connectors.default_https_fetcher`, `alerts.dispatch_webhook_alert` default sender) now use it; proxies stay disabled and redirects stay blocked. The injected-`sender` path remains a documented test seam that skips DNS by design (production callers leave it `None`).
 - **What:** `net_guard.assert_public_dns_resolution` validates resolved IPs, but `urllib` re-resolves the hostname at connect time in `connectors.default_https_fetcher` and `alerts.dispatch_webhook_alert` — a DNS-rebinding answer between check and connect can point at a private IP. Also audit the injected-`sender` path in `dispatch_webhook_alert`, which skips the DNS layer entirely (test seam; production senders should be wrapped by the guarded default).
 - **Why:** Residual after the proxy-env bypass fix (ProxyHandler({}) now disables env proxies); documented TOCTOU in ADR-004/005. Bounded: connectors hardcode arxiv/europepmc; webhook URLs are operator-supplied.
 - **Context:** Ship-pass-1 findings (adversarial F2, red-team alerts.py:108, batched-security net_guard:47). Fix = connect to the validated IP (pinned resolver / URL rewrite with Host+SNI preserved) or a resolver-pinning opener.
