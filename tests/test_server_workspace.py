@@ -347,16 +347,22 @@ def test_audit_endpoint_returns_events_with_filters_and_auth(tmp_path: Path) -> 
     gate = AuthGate(
         [
             TokenPolicy(
+                token_sha256=hash_bearer_token("audit-adjudicator"),
+                org_id="org-audit",
+                role="adjudicator",
+                label="audit-adjudicator",
+            ),
+            TokenPolicy(
                 token_sha256=hash_bearer_token("audit-reader"),
                 org_id="org-audit",
                 role="reader",
                 label="audit-reader",
             ),
             TokenPolicy(
-                token_sha256=hash_bearer_token("other-org-reader"),
+                token_sha256=hash_bearer_token("other-org-adjudicator"),
                 org_id="org-other",
-                role="reader",
-                label="other-org-reader",
+                role="adjudicator",
+                label="other-org-adjudicator",
             ),
         ]
     )
@@ -367,11 +373,20 @@ def test_audit_endpoint_returns_events_with_filters_and_auth(tmp_path: Path) -> 
         workspace_id="ws-audit",
     )
 
+    # 403 for reader role (audit reads require adjudicator+)
+    reader_audit_status, _, reader_audit_body = app.handle_request(
+        "GET",
+        "/api/v1/audit",
+        incoming_header="Bearer audit-reader",
+    )
+    assert reader_audit_status == 403
+    assert "error" in json.loads(reader_audit_body)
+
     # 200 all events
     status_all, ctype_all, body_all = app.handle_request(
         "GET",
         "/api/v1/audit",
-        incoming_header="Bearer audit-reader",
+        incoming_header="Bearer audit-adjudicator",
     )
     assert status_all == 200
     assert ctype_all == "application/json"
@@ -382,7 +397,7 @@ def test_audit_endpoint_returns_events_with_filters_and_auth(tmp_path: Path) -> 
     status_ingest, _, body_ingest = app.handle_request(
         "GET",
         "/api/v1/audit?action=ingest",
-        incoming_header="Bearer audit-reader",
+        incoming_header="Bearer audit-adjudicator",
     )
     assert status_ingest == 200
     ingest_events = json.loads(body_ingest)["events"]
@@ -393,7 +408,7 @@ def test_audit_endpoint_returns_events_with_filters_and_auth(tmp_path: Path) -> 
     status_limit, _, body_limit = app.handle_request(
         "GET",
         "/api/v1/audit?limit=1",
-        incoming_header="Bearer audit-reader",
+        incoming_header="Bearer audit-adjudicator",
     )
     assert status_limit == 200
     limit_events = json.loads(body_limit)["events"]
@@ -404,7 +419,7 @@ def test_audit_endpoint_returns_events_with_filters_and_auth(tmp_path: Path) -> 
     status_cross, _, body_cross = app.handle_request(
         "GET",
         "/api/v1/audit",
-        incoming_header="Bearer other-org-reader",
+        incoming_header="Bearer other-org-adjudicator",
     )
     assert status_cross == 403
     assert "org_id" in json.loads(body_cross)["error"]
@@ -419,7 +434,7 @@ def test_audit_endpoint_returns_events_with_filters_and_auth(tmp_path: Path) -> 
         bad_status, _, bad_body = app.handle_request(
             "GET",
             bad_target,
-            incoming_header="Bearer audit-reader",
+            incoming_header="Bearer audit-adjudicator",
         )
         assert bad_status == 400
         assert "error" in json.loads(bad_body)
@@ -495,6 +510,12 @@ def test_delete_paper_endpoint_auth_routing_and_persistence(tmp_path: Path) -> N
                 org_id="org-del",
                 role="reader",
                 label="del-reader",
+            ),
+            TokenPolicy(
+                token_sha256=hash_bearer_token("del-adjudicator"),
+                org_id="org-del",
+                role="adjudicator",
+                label="del-adjudicator",
             ),
             TokenPolicy(
                 token_sha256=hash_bearer_token("other-ingestor"),
@@ -589,10 +610,19 @@ def test_delete_paper_endpoint_auth_routing_and_persistence(tmp_path: Path) -> N
     reloaded = wm.load_graph("org-del", "ws-del")
     assert [p.paper_id for p in reloaded.papers] == ["paper-del-2"]
 
-    audit_status, _, audit_body = app.handle_request(
+    # Reader role is denied audit reads
+    denied_status, _, denied_body = app.handle_request(
         "GET",
         "/api/v1/audit?action=remove",
         incoming_header="Bearer del-reader",
+    )
+    assert denied_status == 403
+    assert "error" in json.loads(denied_body)
+
+    audit_status, _, audit_body = app.handle_request(
+        "GET",
+        "/api/v1/audit?action=remove",
+        incoming_header="Bearer del-adjudicator",
     )
     assert audit_status == 200
     remove_events = json.loads(audit_body)["events"]

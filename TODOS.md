@@ -56,13 +56,9 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Priority:** P2.
 - **Depends on / blocked by:** none.
 
-## TODO-7: Dead CLI/config surface audit
+## TODO-7: Dead CLI/config surface audit — RESOLVED
 
-- **What:** `--all` on `scigraph verify` parsed but unused; `provenance`/`export-bundle` HMAC key paths unreachable from CLI; `/metrics` + `/openapi.json` remain unauthenticated when AuthGate is configured (confirm intent — mild info disclosure). Also: `AuthGate.authorize` is last-match-wins on duplicate token_sha256; `/api/v1/audit` needs only `reader` (admin role unused); `scigraph alert` webhook_url in argv leaks to shell history/process list — prefer env/file input. Wall-clock perf assertions in test_scale_perf.py:92 + test_exporters_perf.py:192-233 will flake on loaded CI — gate behind an opt-in marker.
-- **Why:** Ship-pass-1 informational cluster (adversarial F8/F9, targeted a/b/e, batched-testing). Each is small; batch them.
-- **Effort estimate:** human S / CC S.
-- **Priority:** P3.
-- **Depends on / blocked by:** none.
+- **Resolution:** `verify --all` removed (it was a documented no-op alias of the default); `--hmac-key` (env:VAR/file:PATH spec, literals rejected) wired into `provenance build|verify` and `workspace export-bundle`; `/metrics` now requires a token when AuthGate is enabled while `/openapi.json` stays intentionally public (published API contract); `AuthGate` rejects duplicate `token_sha256` digests at construction; `/api/v1/audit` requires `adjudicator`; `--webhook-url` on `alert` and `workspace watch add` accepts `env:`/`file:` indirection; wall-clock perf asserts in test_scale_perf.py/test_exporters_perf.py are opt-in via `SCIGRAPH_PERF_ASSERTS=1`.
 
 ## TODO-8: Design-doc residue (exploratory artifacts)
 
@@ -93,7 +89,7 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 
 ## TODO-11: Adversarial-pass deferred findings (Step 11, F5-F13)
 
-- **What:** (a) `record_event` call sites inside `_workspace_lock` raise post-commit → committed mutation reported as failure, retried ops hit inconsistent state; divergent from the dispatcher's never-propagate contract (workspace.py). (b) `AuthGate.enabled` is a writable attribute — post-bind swap voids the loopback invariant; make it a derived property (security.py). (c) First-DOI-token capture can adopt a cited/reference DOI as self-identity; prefer `DOI:`-labeled occurrence (corpus_loader.py). (d) Slow-drip request bodies pin handler threads — needs an overall request deadline, not per-read (server.py; relate to TODO-6). (e) `read_audit_log` corrupt-line failure maps to HTTP 400 not 500 (server.py; relates to TODO-5). (f) Export manifest `audit_chain_head` excludes the export event itself — verifier replaying live log sees mismatch; correct-by-construction but undocumented (workspace.py). (g) init_workspace check-then-create TOCTOU (workspace.py).
+- **What:** ~~(a)–(g)~~ — RESOLVED: (a) all post-commit `record_event` sites inside `_workspace_lock` now use `_committed_event` (audit failure warns, never reports a committed mutation as failed); (b) `AuthGate.enabled` is a derived read-only property; (c) `_extract_self_doi` prefers `DOI:`-labeled/`doi.org` occurrences over first-token capture; (d) `BODY_READ_DEADLINE_SECONDS` bounds the whole request-body read (slow-drip no longer pins handler threads); (e) moot — TODO-5 tolerant reads mean corrupt lines never reach the HTTP mapping (remaining `ValueError` is client-input `limit`, correctly 400); (f) documented — manifest `audit_chain_head` covers the log at bundle creation; verify against bundled `audit.jsonl`, not the live log; (g) `init_workspace` re-checks `workspace.json` inside `_workspace_lock` (flock-serialized, single winner).
 - **Why:** Ship Step-11 adversarial findings F5-F13; MEDIUM/LOW, none blocking after F1-F4 fixes.
 - **Context:** src/scigraph/workspace.py, src/scigraph/server.py, src/scigraph/security.py, src/ingest/corpus_loader.py.
 - **Effort estimate:** human M / CC M.

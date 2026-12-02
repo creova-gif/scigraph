@@ -4,6 +4,7 @@ import argparse
 import getpass
 import http.client
 import json
+import os
 import sqlite3
 import sys
 import tempfile
@@ -119,6 +120,42 @@ def _load_graph_from_store(store_path: Path) -> ClaimGraph:
         f"Unsupported store extension {store_path.suffix!r} for {store_path}; "
         "expected .json, .db, .sqlite, or .sqlite3"
     )
+
+
+def _resolve_secret_spec(spec: str, *, kind: str) -> str:
+    """Resolve ``env:VAR`` / ``file:PATH`` indirection for CLI secret args.
+
+    Keeps credential-bearing values (webhook URLs with embedded tokens, HMAC
+    keys) out of argv, shell history, and ``ps`` output. Plain values pass
+    through unchanged for args that are not inherently secret.
+    """
+    if spec.startswith("env:"):
+        var = spec[4:]
+        value = os.environ.get(var, "")
+        if not value:
+            raise ValueError(f"{kind}: environment variable {var!r} is unset or empty")
+        return value
+    if spec.startswith("file:"):
+        file_path = Path(spec[5:])
+        try:
+            value = file_path.read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise ValueError(f"{kind}: cannot read {file_path}: {exc}") from exc
+        if not value:
+            raise ValueError(f"{kind}: file {file_path} is empty")
+        return value
+    return spec
+
+
+def _resolve_hmac_key(spec: str | None) -> bytes | None:
+    """Resolve a ``--hmac-key`` spec to key bytes; literals are rejected."""
+    if spec is None:
+        return None
+    if not spec.startswith(("env:", "file:")):
+        raise ValueError(
+            "--hmac-key requires env:VAR or file:PATH so the key stays out of argv"
+        )
+    return _resolve_secret_spec(spec, kind="--hmac-key").encode("utf-8")
 
 
 def _load_audit_events(audit_log: str | None) -> list[AuditEvent]:
@@ -754,6 +791,7 @@ def _cmd_workspace(args: argparse.Namespace) -> int:
                 org_id=org_id,
                 workspace_id=workspace_id,
                 output_dir=output_dir,
+                hmac_key=_resolve_hmac_key(getattr(args, "hmac_key", None)),
             )
             if as_json:
                 sys.stdout.write(
@@ -864,7 +902,9 @@ def _cmd_workspace(args: argparse.Namespace) -> int:
                     workspace_id=workspace_id,
                     intervention=str(args.intervention),
                     outcome=str(args.outcome),
-                    webhook_url=str(args.webhook_url),
+                    webhook_url=_resolve_secret_spec(
+                        str(args.webhook_url), kind="--webhook-url"
+                    ),
                     watch_id=(
                         str(args.watch_id) if getattr(args, "watch_id", None) else None
                     ),
@@ -989,8 +1029,11 @@ def _cmd_provenance(args: argparse.Namespace) -> int:
     try:
         graph = _load_graph_from_store(Path(str(args.store)))
         audit_events = _load_audit_events(args.audit_log)
+        hmac_key = _resolve_hmac_key(getattr(args, "hmac_key", None))
         if action == "build":
-            manifest = build_provenance_manifest(graph, audit_events=audit_events)
+            manifest = build_provenance_manifest(
+                graph, audit_events=audit_events, hmac_key=hmac_key
+            )
             output_path = Path(str(args.output))
             _atomic_write_text(
                 output_path,
@@ -1007,6 +1050,7 @@ def _cmd_provenance(args: argparse.Namespace) -> int:
                 graph,
                 manifest,
                 audit_events=audit_events,
+                hmac_key=hmac_key,
             )
             if bool(args.json):
                 payload = {"intact": intact, "reasons": list(reasons)}
@@ -1123,9 +1167,14 @@ def _cmd_alert(store: str, webhook_url: str | None, as_json: bool) -> int:
     payload = build_alert_payload(detect_contradictions(graph))
     if webhook_url is not None:
         try:
+            resolved_url = _resolve_secret_spec(webhook_url, kind="--webhook-url")
+        except ValueError as exc:
+            sys.stderr.write(f"{exc}\n")
+            return 2
+        try:
             ok, status, message = _resolve_cli_attr(
                 "dispatch_webhook_alert", dispatch_webhook_alert
-            )(webhook_url, payload)
+            )(resolved_url, payload)
         except ValueError as exc:
             sys.stderr.write(f"Alert webhook rejected: {exc}\n")
             return 2

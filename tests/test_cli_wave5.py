@@ -371,3 +371,122 @@ def test_fetch_cli_rescues_rate_limit_error(
     captured = capsys.readouterr()
     assert rc == 2
     assert "Failed to fetch from 'arxiv'" in captured.err
+
+
+def test_provenance_hmac_key_env_spec_roundtrip(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    corpus = _write_corpus(tmp_path / "corpus.json", [_make_sample_paper()])
+    store_path = tmp_path / "graph.json"
+    assert main(["ingest", str(corpus), "--store", str(store_path)]) == 0
+    capsys.readouterr()
+
+    manifest_path = tmp_path / "signed-manifest.json"
+    monkeypatch.setenv("SG_TEST_HMAC_KEY", "unit-test-hmac-key")
+    rc_build = main(
+        [
+            "provenance",
+            "build",
+            "--store",
+            str(store_path),
+            "--output",
+            str(manifest_path),
+            "--hmac-key",
+            "env:SG_TEST_HMAC_KEY",
+        ]
+    )
+    capsys.readouterr()
+    assert rc_build == 0
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["signature_hmac_sha256"]
+
+    # Same key verifies; missing key reports hmac_key_required.
+    rc_verify = main(
+        [
+            "provenance",
+            "verify",
+            "--store",
+            str(store_path),
+            "--manifest",
+            str(manifest_path),
+            "--hmac-key",
+            "env:SG_TEST_HMAC_KEY",
+        ]
+    )
+    capsys.readouterr()
+    assert rc_verify == 0
+
+    rc_no_key = main(
+        [
+            "provenance",
+            "verify",
+            "--store",
+            str(store_path),
+            "--manifest",
+            str(manifest_path),
+        ]
+    )
+    capsys.readouterr()
+    assert rc_no_key == 1
+
+    # Literal keys are rejected so they cannot leak via argv.
+    rc_literal = main(
+        [
+            "provenance",
+            "build",
+            "--store",
+            str(store_path),
+            "--output",
+            str(tmp_path / "m2.json"),
+            "--hmac-key",
+            "literal-key-in-argv",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc_literal == 2
+    assert "env:VAR or file:PATH" in captured.err
+
+    # Unset env reference fails cleanly.
+    rc_unset = main(
+        [
+            "provenance",
+            "build",
+            "--store",
+            str(store_path),
+            "--output",
+            str(tmp_path / "m3.json"),
+            "--hmac-key",
+            "env:SG_TEST_HMAC_UNSET",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc_unset == 2
+    assert "unset or empty" in captured.err
+
+
+def test_alert_webhook_url_env_spec_resolution(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    corpus = _write_corpus(tmp_path / "corpus.json", [_make_sample_paper()])
+    store_path = tmp_path / "graph.json"
+    assert main(["ingest", str(corpus), "--store", str(store_path)]) == 0
+    capsys.readouterr()
+
+    # env: spec with unset variable → clean CLI error before dispatch.
+    monkeypatch.delenv("SG_TEST_WEBHOOK", raising=False)
+    rc = main(
+        [
+            "alert",
+            "--store",
+            str(store_path),
+            "--webhook-url",
+            "env:SG_TEST_WEBHOOK",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert "unset or empty" in captured.err

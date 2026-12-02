@@ -102,7 +102,6 @@ def build_parser() -> argparse.ArgumentParser:
     verify_group.add_argument(
         "--paper-id", type=str, default=None, help="Verify one benchmark paper."
     )
-    verify_group.add_argument("--all", action="store_true", help="Verify all 30 benchmark papers.")
     verify_group.add_argument(
         "--input",
         type=str,
@@ -403,6 +402,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Emit ProvenanceManifest as JSON.",
     )
+    ws_export.add_argument(
+        "--hmac-key",
+        type=str,
+        default=None,
+        metavar="SPEC",
+        help="HMAC-SHA256 key spec (env:VAR or file:PATH) to sign the manifest.",
+    )
 
     ws_remove = ws_sub.add_parser(
         "remove-paper",
@@ -484,7 +490,10 @@ def build_parser() -> argparse.ArgumentParser:
     ws_watch_add.add_argument("--intervention", type=str, required=True, help="Intervention text.")
     ws_watch_add.add_argument("--outcome", type=str, required=True, help="Outcome text.")
     ws_watch_add.add_argument(
-        "--webhook-url", type=str, required=True, help="Public HTTPS webhook URL."
+        "--webhook-url",
+        type=str,
+        required=True,
+        help="Public HTTPS webhook URL (accepts env:VAR or file:PATH).",
     )
     ws_watch_add.add_argument(
         "--watch-id", type=str, default=None, help="Optional watch id (auto-generated)."
@@ -573,6 +582,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional audit.jsonl path to chain into the manifest.",
     )
+    prov_build.add_argument(
+        "--hmac-key",
+        type=str,
+        default=None,
+        metavar="SPEC",
+        help="HMAC-SHA256 key spec (env:VAR or file:PATH) to sign the manifest.",
+    )
 
     prov_verify = prov_sub.add_parser(
         "verify",
@@ -600,6 +616,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--json",
         action="store_true",
         help="Emit verification result as JSON.",
+    )
+    prov_verify.add_argument(
+        "--hmac-key",
+        type=str,
+        default=None,
+        metavar="SPEC",
+        help="HMAC-SHA256 key spec (env:VAR or file:PATH) to verify the signature.",
     )
 
     pipe_p = sub.add_parser(
@@ -690,7 +713,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--webhook-url",
         type=str,
         default=None,
-        help="Optional HTTPS webhook URL to POST the alert payload.",
+        help="Optional HTTPS webhook URL to POST the alert payload "
+        "(accepts env:VAR or file:PATH to keep secrets out of argv).",
     )
     alert_p.add_argument(
         "--json",

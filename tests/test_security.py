@@ -346,3 +346,24 @@ def test_rate_limiter_cap_retry_after_uses_newest_timestamp_in_bucket() -> None:
     # At t=18.0, c1 is completely expired and swept, admitting c2
     clock.advance(8.0)
     assert limiter.check("c2") == (True, 0.0)
+
+
+def test_auth_gate_rejects_duplicate_token_digests() -> None:
+    digest = hash_bearer_token("shared-token")
+    with pytest.raises(ValueError, match="Duplicate token_sha256"):
+        AuthGate(
+            [
+                TokenPolicy(
+                    token_sha256=digest,
+                    org_id="org-1",
+                    role="reader",
+                    label="first",
+                ),
+                TokenPolicy(
+                    token_sha256=digest,
+                    org_id="org-1",
+                    role="admin",
+                    label="second",
+                ),
+            ]
+        )
