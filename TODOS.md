@@ -2,17 +2,9 @@
 
 Deferred items from plan reviews. Each entry carries enough context to pick up cold.
 
-## TODO-1: Decide PyPI package name before first external release
+## TODO-1: ~~Decide PyPI package name before first external release~~ — RESOLVED
 
-- **What:** Decide the PyPI/import name for the package before the first external release (TASKS.md:17).
-- **Why:** `scigraph` collides with Springer Nature's established SciGraph brand (scholarly linked-data platform). Publishing under a colliding name invites confusion and rename churn after adoption.
-- **Pros:** Naming decided deliberately rather than by collision fallback; keeps `pyscigraph` and alternatives on the table while release timing is unknown.
-- **Cons:** Deferred branding decisions tend to stay deferred until renames get expensive.
-- **Context:** `pyproject.toml` currently names the project `scigraph`. `pyscigraph` exists on PyPI as a distinct package. Surfaced by outside-voice review of `docs/plans/2026-11-28-scigraph-ceo-plan.md`.
-- **Update (delight scan):** packaging is now pipx-ready — `[project.scripts]` console entry, `[project.urls]`, classifiers/keywords, and README `pipx install` docs landed. Nothing was published; the *name* decision still gates any PyPI release.
-- **Effort estimate:** human S / CC S.
-- **Priority:** P1 — blocks publish, not development.
-- **Depends on / blocked by:** nothing; must resolve before TASKS.md:17 external release.
+- **Resolution:** Distribution name is **`axiom-scigraph`** (free on PyPI as of 2026-…; `scigraph` also free but avoided to prevent confusion with Springer Nature's SciGraph knowledge-graph product). Console script remains `scigraph`; extras are `axiom-scigraph[mcp]` / `axiom-scigraph[llm]`. `pyproject.toml`, README, `site/`, SECURITY.md, and user-facing extra hints updated.
 
 ## TODO-2: Incremental upsert save path for large corpora
 

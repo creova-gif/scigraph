@@ -10,7 +10,7 @@ Dependency policy (D10 / ADR-007 carve-out): the core install stays
 stdlib + pydantic. The official ``mcp`` SDK (modelcontextprotocol/
 python-sdk) is an optional extra::
 
-    pip install 'scigraph[mcp]'
+    pip install 'axiom-scigraph[mcp]'
 
 Every entry point that needs the SDK calls :func:`require_mcp_sdk`, which
 raises :class:`ImportError` naming the extra when it is absent. Everything
@@ -64,7 +64,7 @@ from urllib.parse import quote, urlencode
 from scigraph.security import ApiRole, TokenPolicy, hash_bearer_token
 from scigraph.server import SciGraphApp, _is_loopback_host
 
-MCP_EXTRA_HINT = "pip install 'scigraph[mcp]'"
+MCP_EXTRA_HINT = "pip install 'axiom-scigraph[mcp]'"
 """Install hint embedded in the ImportError raised when the SDK is absent."""
 
 BEARER_TOKEN_ENV = "SCIGRAPH_MCP_BEARER_TOKEN"
@@ -106,7 +106,7 @@ def _import_mcp_module(name: str) -> ModuleType:
 
 
 def require_mcp_sdk() -> None:
-    """Import the MCP SDK or raise ImportError naming the ``scigraph[mcp]`` extra."""
+    """Import the MCP SDK or raise ImportError naming the ``axiom-scigraph[mcp]`` extra."""
     _import_mcp_module("mcp.server")
     _import_mcp_module("mcp.types")
 

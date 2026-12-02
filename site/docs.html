@@ -39,9 +39,9 @@
 
     <h2 id="install" style="margin-top:40px">Install</h2>
     <pre class="term"><span class="d"># pipx (recommended — exposes the `scigraph` console script)</span>
-pipx install "git+https://github.com/creova-gif/scigraph"
+pipx install axiom-scigraph
 
-<span class="d"># or with uv, from a clone</span>
+<span class="d"># or from a clone</span>
 uv sync --extra dev
 
 <span class="d"># or pip in a virtualenv</span>
@@ -89,7 +89,7 @@ pip install -e ".[dev]"</pre>
       <div class="cmd"><span class="n">scigraph config</span><span class="d">Inspect active <span class="mono">scigraph.toml</span> configuration</span><span class="o">CONFIG</span></div>
       <div class="cmd"><span class="n">scigraph workspace</span><span class="d">init / ingest / audit / export-bundle / remove-paper / adjudicate</span><span class="o">TENANCY</span></div>
       <div class="cmd"><span class="n">scigraph serve</span><span class="d">Local HTTP + OpenAPI 3.1.0 server (see below)</span><span class="o">SERVE</span></div>
-      <div class="cmd"><span class="n">scigraph mcp</span><span class="d">MCP tool surface over the same dispatch as REST (extra: <span class="mono">scigraph[mcp]</span>)</span><span class="o">MCP</span></div>
+      <div class="cmd"><span class="n">scigraph mcp</span><span class="d">MCP tool surface over the same dispatch as REST (extra: <span class="mono">axiom-scigraph[mcp]</span>)</span><span class="o">MCP</span></div>
     </div>
 
     <h2 style="margin-top:48px">Local server &amp; API</h2>

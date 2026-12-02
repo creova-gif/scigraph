@@ -683,7 +683,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     mcp_p = sub.add_parser(
         "mcp",
-        help="Serve the SciGraph MCP tool surface (requires the 'scigraph[mcp]' extra).",
+        help="Serve the SciGraph MCP tool surface (requires the 'axiom-scigraph[mcp]' extra).",
     )
     mcp_p.add_argument(
         "--transport",
