@@ -168,14 +168,9 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Priority:** P2 — golden fixtures gate the first paid model evaluation.
 - **Depends on / blocked by:** none for fixtures; live-transport test needs a chosen model/base_url.
 
-## TODO-14: Demo GIF for README
+## TODO-14: ~~Demo GIF for README~~ — RESOLVED
 
-- **What:** Record a short terminal/browser capture of `scigraph demo` → `scigraph report --open` → `scigraph status` for the README quickstart.
-- **Why:** Delight-scan item 6 in `docs/plans/2026-11-28-scigraph-ceo-plan.md`; a GIF needs real screen capture which can't be produced deterministically in CI.
-- **Context:** All other delight-scan items shipped (demo/watch/status/report --open/pipx metadata/CI badge). Residual is cosmetic.
-- **Effort estimate:** human XS.
-- **Priority:** P3.
-- **Depends on / blocked by:** nothing.
+- **Resolution:** `docs/assets/demo.gif` (21s, 960px) embedded in README — real captures: `pipx install axiom-scigraph`, `scigraph demo`, `scigraph status`, generated HTML report, and the AXIOM claim-graph + contradiction screens served from the demo workspace. Terminal frames rendered as styled HTML screenshotted via headless Chrome; UI frames are real `scigraph serve` screenshots.
 
 ## TODO-15: AXIOM UI residuals — marketing surfaces, report-template tokens, benchmark depth, PROPOSED components
 
