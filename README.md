@@ -1,9 +1,16 @@
-# SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine
+<p align="center">
+  <img src="docs/design/brand/lockup-horizontal.svg" alt="SciGraph — scigraph[I×C×O]" width="360">
+</p>
+
+<h1 align="center">SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine</h1>
+
+<p align="center">
+  <a href="https://pypi.org/project/axiom-scigraph/"><img src="https://img.shields.io/pypi/v/axiom-scigraph.svg" alt="PyPI"></a>
+</p>
 
 [![CI](https://github.com/creova-gif/scigraph/actions/workflows/ci.yml/badge.svg)](https://github.com/creova-gif/scigraph/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](pyproject.toml)
-[![Version](https://img.shields.io/badge/Version-0.1.1-informational.svg)](pyproject.toml)
 [![Type Checked: mypy --strict](https://img.shields.io/badge/Type%20Checked-mypy%20--strict-blueviolet.svg)](pyproject.toml)
 
 SciGraph ingests multi-column scientific PDFs, structured JSON, CSV/TSV screening tables, and PubMed XML corpora, extracts typed `(Intervention, Condition, Outcome)` claim tuples with verbatim evidence spans, verifies that every quote, p-value, and sample size exists verbatim in the source text (and that a parsed-text DOI appears verbatim, where the DOI came from the text rather than connector metadata), and resolves cross-paper contradictions into falsifiable experiments through a symbolic constraint solver.
