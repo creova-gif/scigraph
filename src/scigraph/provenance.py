@@ -154,7 +154,13 @@ def verify_provenance_manifest(
     audit_events: Sequence[AuditEvent] = (),
     hmac_key: bytes | None = None,
 ) -> tuple[bool, tuple[str, ...]]:
-    """Verify graph hashes, audit chain head, and optional HMAC-SHA256 signature."""
+    """Verify graph hashes, audit chain head, and optional HMAC-SHA256 signature.
+
+    ``audit_events`` must be the same snapshot the manifest was built
+    from (e.g. a bundle's ``audit.jsonl``). A live log that has since
+    gained events — including the ``export`` event appended after bundle
+    creation — legitimately fails the chain-head check.
+    """
     if hmac_key is not None and len(hmac_key) == 0:
         raise ValueError("hmac_key must not be empty")
 

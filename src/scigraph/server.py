@@ -54,6 +54,10 @@ from solver.prioritizer import prioritize_experiments
 from solver.symbolic import detect_contradictions, propose_falsifiable_experiments
 
 MAX_REQUEST_BYTES = 2 * 1024 * 1024
+# Overall deadline for reading one request body. The socket timeout is
+# per-read, so a client dripping bytes just under it could pin a handler
+# thread indefinitely; this bounds the whole body read instead.
+BODY_READ_DEADLINE_SECONDS = 30.0
 _API_VERSION = "0.1.0"
 _SQLITE_SUFFIXES = frozenset({".db", ".sqlite", ".sqlite3"})
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
@@ -709,11 +713,17 @@ class SciGraphApp:
         gated_page = path in _AUTH_GATED_PAGES and not (
             path == "/" and self.account_store is not None
         )
+        # /metrics exposes operational internals (request/error counts) —
+        # gate it like an API route when auth is configured. /openapi.json
+        # stays public: it is the published API contract, not telemetry.
+        auth_gated_path = (
+            path.startswith("/api/") or gated_page or path == "/metrics"
+        )
         if (
             self.auth_gate is not None
             and self.auth_gate.enabled
             and not auth_exempt
-            and (path.startswith("/api/") or gated_page)
+            and auth_gated_path
         ):
             requires_ingestor = (
                 (path == "/api/v1/verify" and method == "POST")
@@ -722,6 +732,7 @@ class SciGraphApp:
             requires_adjudicator = (
                 (path == "/api/v1/adjudications" and method == "POST")
                 or (path == "/api/v1/needs-review/resolve" and method == "POST")
+                or path == "/api/v1/audit"
             )
             requires_admin = (
                 (path == "/api/v1/watches" and method == "POST")
@@ -2141,14 +2152,9 @@ def create_http_server(
 
             if content_length > MAX_REQUEST_BYTES:
                 if content_length <= MAX_REQUEST_BYTES * 2:
-                    remaining = content_length
-                    try:
-                        while remaining > 0:
-                            chunk = self.rfile.read(min(remaining, 65536))
-                            if not chunk:
-                                break
-                            remaining -= len(chunk)
-                    except TimeoutError:
+                    # Drain the announced body so keep-alive framing stays
+                    # intact; bounded by the same overall deadline.
+                    if not self._read_body_bounded(content_length):
                         self._send_transport_error(
                             HTTPStatus.REQUEST_TIMEOUT,
                             "Request body read timed out",
@@ -2160,9 +2166,8 @@ def create_http_server(
                 )
                 return
 
-            try:
-                body = self.rfile.read(content_length) if content_length > 0 else b""
-            except TimeoutError:
+            body = self._read_body_bounded(content_length) if content_length > 0 else b""
+            if body is None:
                 self._send_transport_error(
                     HTTPStatus.REQUEST_TIMEOUT,
                     "Request body read timed out",
@@ -2183,6 +2188,29 @@ def create_http_server(
                 allow=resp.allow,
                 content_length=resp.content_length,
             )
+
+        def _read_body_bounded(self, content_length: int) -> bytes | None:
+            """Read up to ``content_length`` bytes under an overall deadline.
+
+            Returns the bytes read (possibly fewer on EOF) or ``None`` when
+            the deadline or socket timeout expires first. Drained bytes are
+            discarded — callers only need the framing consumed.
+            """
+            deadline = time.monotonic() + BODY_READ_DEADLINE_SECONDS
+            chunks: list[bytes] = []
+            remaining = content_length
+            while remaining > 0:
+                if time.monotonic() >= deadline:
+                    return None
+                try:
+                    chunk = self.rfile.read(min(remaining, 65536))
+                except TimeoutError:
+                    return None
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                remaining -= len(chunk)
+            return b"".join(chunks)
 
         def _write_response(
             self,

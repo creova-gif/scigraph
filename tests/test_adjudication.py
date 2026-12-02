@@ -630,11 +630,17 @@ def test_server_adjudication_endpoints_and_rbac(tmp_path: Path) -> None:
     assert views[-1]["effective"] is True
     assert views[0]["superseded"] is True
 
-    # Actor label lands on the audit event.
-    status, _, audit_body = app.handle_request(
+    # Audit reads require adjudicator+ (compliance surface, not reader).
+    status, _, _ = app.handle_request(
         "GET",
         "/api/v1/audit?action=adjudicate",
         incoming_header=f"Bearer {tokens['reader']}",
+    )
+    assert status == 403
+    status, _, audit_body = app.handle_request(
+        "GET",
+        "/api/v1/audit?action=adjudicate",
+        incoming_header=f"Bearer {tokens['adjudicator']}",
     )
     assert status == 200
     events = json.loads(audit_body)["events"]

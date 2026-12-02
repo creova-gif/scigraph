@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -1155,3 +1156,31 @@ def test_needs_review_resolve_and_queue_retention(
     kept = review_path.read_text(encoding="utf-8").splitlines()
     assert len(kept) == 2
     assert json.loads(kept[-1])["claim_id"] == "k4"
+
+
+def test_init_workspace_concurrent_race_single_winner(tmp_path: Path) -> None:
+    """Two threads racing init_workspace: exactly one wins, loser gets FileExistsError."""
+    manager = WorkspaceManager(tmp_path / "ws-root")
+    results: list[str] = []
+    errors: list[BaseException] = []
+
+    def _init() -> None:
+        try:
+            manager.init_workspace("org-race", "ws-race", "Race WS")
+            results.append("ok")
+        except FileExistsError:
+            results.append("exists")
+        except BaseException as exc:  # noqa: BLE001 - surface unexpected errors
+            errors.append(exc)
+
+    threads = [threading.Thread(target=_init) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=10)
+
+    assert not errors
+    assert sorted(results) == ["exists", "exists", "exists", "ok"]
+    # Workspace is fully usable afterwards.
+    config = manager.get_workspace("org-race", "ws-race")
+    assert config.name == "Race WS"

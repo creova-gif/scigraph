@@ -308,3 +308,64 @@ def test_http_server_forwards_auth_and_rate_limits() -> None:
         status, _, body = _http_request(f"{base_url}/health")
         assert status == 429
         assert json.loads(body)["error"] == "rate_limit_exceeded"
+
+
+def test_metrics_gated_and_openapi_public_when_auth_enabled() -> None:
+    gate, reader_token, _ = _make_auth_gate()
+    app = SciGraphApp(_build_populated_graph(), auth_gate=gate)
+
+    # /metrics exposes operational internals — requires a token now.
+    m_unauth, _, m_unauth_body = app.handle_request("GET", "/metrics")
+    assert m_unauth == 401
+    assert "error" in json.loads(m_unauth_body)
+
+    m_reader, m_ctype, m_body = app.handle_request(
+        "GET", "/metrics", incoming_header=f"Bearer {reader_token}"
+    )
+    assert m_reader == 200
+    assert "text/plain" in m_ctype
+    assert "scigraph_requests_total" in m_body
+
+    # /openapi.json is the published API contract — intentionally public.
+    spec_status, _, spec_body = app.handle_request("GET", "/openapi.json")
+    assert spec_status == 200
+    assert "openapi" in json.loads(spec_body)
+
+
+def test_audit_endpoint_requires_adjudicator_role() -> None:
+    reader_tok = "audit-reader"
+    adjudicator_tok = "audit-adjudicator"
+    gate = AuthGate(
+        [
+            TokenPolicy(
+                token_sha256=hash_bearer_token(reader_tok),
+                org_id="org-1",
+                role="reader",
+                label="reader",
+            ),
+            TokenPolicy(
+                token_sha256=hash_bearer_token(adjudicator_tok),
+                org_id="org-1",
+                role="adjudicator",
+                label="adjudicator",
+            ),
+        ]
+    )
+    app = SciGraphApp(_build_populated_graph(), auth_gate=gate)
+
+    r_unauth, _, _ = app.handle_request("GET", "/api/v1/audit")
+    assert r_unauth == 401
+
+    r_reader, _, _ = app.handle_request(
+        "GET", "/api/v1/audit", incoming_header=f"Bearer {reader_tok}"
+    )
+    assert r_reader == 403
+
+    r_adj, _, body = app.handle_request(
+        "GET", "/api/v1/audit", incoming_header=f"Bearer {adjudicator_tok}"
+    )
+    # 200 with events list, or 400 when no workspace is bound — either way
+    # the role gate passed (not 401/403).
+    assert r_adj in (200, 400)
+    if r_adj == 200:
+        assert "events" in json.loads(body)

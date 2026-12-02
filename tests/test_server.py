@@ -606,7 +606,9 @@ def test_http_server_post_rejects_unauth_and_rate_limit_before_reading_body() ->
     unauth_resp, unauth_reads = _run_raw_post(unauth_app)
     assert "401 Unauthorized" in unauth_resp
     assert unauth_reads == 0
-    _, _, unauth_metrics_body = unauth_app.handle_request("GET", "/metrics")
+    _, _, unauth_metrics_body = unauth_app.handle_request(
+        "GET", "/metrics", incoming_header="Bearer valid-ingestor"
+    )
     unauth_metrics = _parse_prometheus_metrics(unauth_metrics_body)
     assert unauth_metrics["scigraph_requests_total"] == "1"
     assert unauth_metrics["scigraph_errors_total"] == "1"
@@ -622,7 +624,12 @@ def test_http_server_post_rejects_unauth_and_rate_limit_before_reading_body() ->
     rate_resp, rate_reads = _run_raw_post(limited_app, auth_header="Bearer valid-ingestor")
     assert "429 Too Many Requests" in rate_resp
     assert rate_reads == 0
-    _, _, rate_metrics_body = limited_app.handle_request("GET", "/metrics", remote_addr="scraper")
+    _, _, rate_metrics_body = limited_app.handle_request(
+        "GET",
+        "/metrics",
+        incoming_header="Bearer valid-ingestor",
+        remote_addr="scraper",
+    )
     rate_metrics = _parse_prometheus_metrics(rate_metrics_body)
     assert rate_metrics["scigraph_requests_total"] == "2"
     assert rate_metrics["scigraph_errors_total"] == "1"

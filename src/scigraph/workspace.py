@@ -268,32 +268,37 @@ class WorkspaceManager:
         """Initialize a new tenant workspace with config, SQLite store, and audit log."""
         ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
         config_path = ws_dir / "workspace.json"
-        if config_path.exists():
-            raise FileExistsError(f"Workspace already exists: {org_id}/{workspace_id}")
-
-        config = WorkspaceConfig(
-            org_id=org_id,
-            workspace_id=workspace_id,
-            name=name,
-            created_at_utc=datetime.now(UTC).isoformat(),
-        )
+        # Serialize init under the workspace flock: the existence check must
+        # be re-done inside the lock or two racers both pass it (TOCTOU).
         ws_dir.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(
-            config_path,
-            config.model_dump_json(indent=2) + "\n",
-            prefix=f".{config_path.name}.",
-            create_parents=True,
-        )
-        GraphSQLiteStore(ws_dir / "graph.db")
-        self.record_event(
-            org_id=org_id,
-            workspace_id=workspace_id,
-            action="init",
-            paper_count=0,
-            claim_count=0,
-            status="ok",
-            detail=f"Initialized workspace '{name}'",
-        )
+        with _workspace_lock(ws_dir):
+            if config_path.exists():
+                raise FileExistsError(
+                    f"Workspace already exists: {org_id}/{workspace_id}"
+                )
+
+            config = WorkspaceConfig(
+                org_id=org_id,
+                workspace_id=workspace_id,
+                name=name,
+                created_at_utc=datetime.now(UTC).isoformat(),
+            )
+            atomic_write_text(
+                config_path,
+                config.model_dump_json(indent=2) + "\n",
+                prefix=f".{config_path.name}.",
+                create_parents=True,
+            )
+            GraphSQLiteStore(ws_dir / "graph.db")
+            self._committed_event(
+                org_id=org_id,
+                workspace_id=workspace_id,
+                action="init",
+                paper_count=0,
+                claim_count=0,
+                status="ok",
+                detail=f"Initialized workspace '{name}'",
+            )
         return config
 
     def get_workspace(self, org_id: str, workspace_id: str) -> WorkspaceConfig:
@@ -592,7 +597,7 @@ class WorkspaceManager:
                         )
             except ValueError as exc:
                 try:
-                    self.record_event(
+                    self._committed_event(
                         org_id=org_id,
                         workspace_id=workspace_id,
                         action="ingest",
@@ -646,7 +651,7 @@ class WorkspaceManager:
                     f"{reason}={count}"
                     for reason, count in sorted(reject_hist.items())
                 )
-            self.record_event(
+            self._committed_event(
                 org_id=org_id,
                 workspace_id=workspace_id,
                 action="ingest",
@@ -667,7 +672,7 @@ class WorkspaceManager:
                     ),
                 )
                 self._trim_jsonl_tail(review_path)
-                self.record_event(
+                self._committed_event(
                     org_id=org_id,
                     workspace_id=workspace_id,
                     action="needs_review",
@@ -754,7 +759,7 @@ class WorkspaceManager:
         paper_count, claim_count, _ = GraphSQLiteStore(
             ws_dir / "graph.db"
         ).counts()
-        self.record_event(
+        self._committed_event(
             org_id=org_id,
             workspace_id=workspace_id,
             action="egress_opt_in",
@@ -826,7 +831,7 @@ class WorkspaceManager:
         paper_count, claim_count, _ = GraphSQLiteStore(
             ws_dir / "graph.db"
         ).counts()
-        self.record_event(
+        self._committed_event(
             org_id=org_id,
             workspace_id=workspace_id,
             action="watch_register",
@@ -862,7 +867,7 @@ class WorkspaceManager:
         paper_count, claim_count, _ = GraphSQLiteStore(
             ws_dir / "graph.db"
         ).counts()
-        self.record_event(
+        self._committed_event(
             org_id=org_id,
             workspace_id=workspace_id,
             action="watch_unregister",
@@ -997,7 +1002,7 @@ class WorkspaceManager:
             removed_claims = graph.remove_paper(paper_id)
             store.save_graph(graph)
             flips = run_watch_diff(graph, before, touched, dismissed=read_model)
-            self.record_event(
+            self._committed_event(
                 org_id=org_id,
                 workspace_id=workspace_id,
                 action="remove",
@@ -1212,7 +1217,7 @@ class WorkspaceManager:
                     detail += f" ({len(canonical_splits)} condition verdict(s))"
                 if note:
                     detail += f" — {note}"
-                self.record_event(
+                self._committed_event(
                     org_id=org_id,
                     workspace_id=workspace_id,
                     action="adjudicate",
@@ -1342,21 +1347,15 @@ class WorkspaceManager:
         claim_count: int,
         status: AuditStatus,
     ) -> None:
-        try:
-            self.record_event(
-                org_id=org_id,
-                workspace_id=workspace_id,
-                action=action,
-                paper_count=paper_count,
-                claim_count=claim_count,
-                status=status,
-                detail=detail,
-            )
-        except Exception as audit_exc:
-            safe_warn(
-                f"Could not record {action} audit event: {audit_exc}",
-                stacklevel=4,
-            )
+        self._committed_event(
+            org_id=org_id,
+            workspace_id=workspace_id,
+            action=action,
+            paper_count=paper_count,
+            claim_count=claim_count,
+            status=status,
+            detail=detail,
+        )
 
     def _audit_watch_failure(
         self,
@@ -1469,6 +1468,42 @@ class WorkspaceManager:
         audit_path = ws_dir / "audit.jsonl"
         append_jsonl(audit_path, event.model_dump_json())
         return event
+
+    def _committed_event(
+        self,
+        org_id: str,
+        workspace_id: str,
+        *,
+        action: WorkspaceAction,
+        paper_count: int,
+        claim_count: int,
+        status: AuditStatus,
+        detail: str,
+        actor: str | None = None,
+    ) -> None:
+        """Audit write for an already-committed mutation.
+
+        The mutation has landed; an audit-append failure must not propagate
+        and report the committed op as failed (retries would hit
+        inconsistent state). Warn instead — same contract as the watch
+        audit helpers.
+        """
+        try:
+            self.record_event(
+                org_id=org_id,
+                workspace_id=workspace_id,
+                action=action,
+                paper_count=paper_count,
+                claim_count=claim_count,
+                status=status,
+                detail=detail,
+                actor=actor,
+            )
+        except Exception as audit_exc:
+            safe_warn(
+                f"Could not record {action} audit event: {audit_exc}",
+                stacklevel=4,
+            )
 
     @staticmethod
     def _parse_jsonl(
@@ -1706,7 +1741,7 @@ class WorkspaceManager:
         resolutions_path = ws_dir / "needs_review_resolutions.jsonl"
         append_jsonl(resolutions_path, resolution.model_dump_json())
         self._trim_jsonl_tail(resolutions_path)
-        self.record_event(
+        self._committed_event(
             org_id=org_id,
             workspace_id=workspace_id,
             action="needs_review_resolve",
@@ -1726,7 +1761,14 @@ class WorkspaceManager:
         *,
         hmac_key: bytes | None = None,
     ) -> ProvenanceManifest:
-        """Export an atomic compliance bundle (graph, provenance, workspace config, audit log)."""
+        """Export an atomic compliance bundle (graph, provenance, workspace config, audit log).
+
+        ``audit_chain_head_sha256`` covers the audit log as of bundle
+        creation: the ``export`` event is recorded after the manifest is
+        built, so it is intentionally excluded. Verify bundles against the
+        bundled ``audit.jsonl`` snapshot — replaying the live workspace log
+        reports ``audit_chain_head_mismatch`` once that event lands.
+        """
         # Inline import avoids circular dependency: scigraph.provenance imports AuditEvent here.
         from scigraph.provenance import build_provenance_manifest
 
@@ -1792,7 +1834,7 @@ class WorkspaceManager:
                     create_parents=True,
                 )
 
-            self.record_event(
+            self._committed_event(
                 org_id=org_id,
                 workspace_id=workspace_id,
                 action="export",

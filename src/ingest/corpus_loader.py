@@ -18,6 +18,24 @@ from scigraph.models import (
 
 _FALLBACK_STEM_SANITIZE = re.compile(r"[^-._;()/:A-Za-z0-9]")
 
+# A DOI introduced by an explicit label (``DOI: 10.x/y``, ``doi.org/10.x/y``)
+# is the paper's self-identity; a bare first-match may be a cited work.
+_DOI_LABEL_PATTERN = re.compile(
+    r"(?i)\bdoi\b[\s:：.\-–—]{0,8}"
+    r"(?:https?://(?:dx\.)?doi\.org/)?"
+    r"(?P<doi>10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)"
+)
+
+
+def _extract_self_doi(full_text: str) -> str:
+    """Prefer a ``DOI:``-labeled occurrence over the first DOI token found."""
+    stripped = strip_format_chars(full_text)
+    labeled = _DOI_LABEL_PATTERN.search(stripped)
+    if labeled is not None:
+        return clean_doi_token(labeled.group("doi"))
+    match = DOI_SEARCH_PATTERN.search(stripped)
+    return clean_doi_token(match.group(0)) if match is not None else ""
+
 
 def _load_papers_from_json(
     path: Path, *, trust_connector_provenance: bool = False
@@ -75,8 +93,7 @@ def _load_paper_from_pdf(path: Path) -> Paper:
     pdf_bytes = path.read_bytes()
     full_text = extract_text_from_pdf_bytes(pdf_bytes)
 
-    doi_match = DOI_SEARCH_PATTERN.search(strip_format_chars(full_text))
-    doi = clean_doi_token(doi_match.group(0)) if doi_match is not None else ""
+    doi = _extract_self_doi(full_text)
     if DOI_PATTERN.match(doi):
         doi_provenance = DoiProvenance.PARSED
     else:

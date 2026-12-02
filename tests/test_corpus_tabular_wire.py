@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from ingest.corpus_loader import load_papers_from_path
+from ingest.corpus_loader import _extract_self_doi, load_papers_from_path
 
 
 def _sample_pubmed_xml(*, pmid: str, doi: str, title: str, abstract: str) -> bytes:
@@ -147,3 +147,24 @@ def test_load_papers_from_path_mixed_directory(tmp_path: Path) -> None:
     bad_file.write_text("not a corpus", encoding="utf-8")
     with pytest.raises(ValueError, match="Unsupported corpus file extension"):
         load_papers_from_path(bad_file)
+
+
+def test_extract_self_doi_prefers_labeled_occurrence() -> None:
+    # A cited/reference DOI appears first; the paper's own DOI is labeled.
+    text = (
+        "As shown previously (10.9999/cited.001), we report new results. "
+        "DOI: 10.1234/self.777\n"
+        "References: 10.8888/other.002"
+    )
+    assert _extract_self_doi(text) == "10.1234/self.777"
+
+    # doi.org URL form is also recognized as self-identity.
+    text_url = "See https://doi.org/10.1234/self.888 for this work."
+    assert _extract_self_doi(text_url) == "10.1234/self.888"
+
+    # No label → first DOI token wins (previous behavior).
+    text_bare = "Related work: 10.1111/first.1 and 10.2222/second.2"
+    assert _extract_self_doi(text_bare) == "10.1111/first.1"
+
+    # No DOI at all → empty string.
+    assert _extract_self_doi("no identifiers here") == ""

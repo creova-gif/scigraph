@@ -77,8 +77,20 @@ class AuthGate:
         session_resolver: Callable[[str], TokenPolicy | None] | None = None,
     ) -> None:
         self._policies: tuple[TokenPolicy, ...] = tuple(policies)
+        seen_digests: set[str] = set()
+        for policy in self._policies:
+            if policy.token_sha256 in seen_digests:
+                raise ValueError(
+                    "Duplicate token_sha256 in AuthGate policies; "
+                    "last-match-wins would make the effective role ambiguous"
+                )
+            seen_digests.add(policy.token_sha256)
         self._session_resolver = session_resolver
-        self.enabled: bool = bool(self._policies) or session_resolver is not None
+
+    @property
+    def enabled(self) -> bool:
+        """Whether any auth mechanism is configured; derived so it cannot be mutated post-bind."""
+        return bool(self._policies) or self._session_resolver is not None
 
     @property
     def policies(self) -> tuple[TokenPolicy, ...]:
