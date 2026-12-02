@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **DOI provenance on claim responses (TODO-9a):** `GET /api/v1/claims` now stamps each claim with its paper's `doi_provenance` tier, so consumers can distinguish connector-trusted identity from record-declared/fabricated without a second lookup.
+
+### Fixed
+
+- **Experiment/kind consistency (TODO-11h):** `same_condition` is now a single shared predicate (canonical keys decide; raw fallback casefolds+strips) used by both edge building and contradiction detection, and `propose_falsifiable_experiments` branches on `ContradictionPair.kind` instead of re-normalizing raw condition strings — experiment arms can no longer disagree with the detected contradiction kind.
+
+### Documentation
+
+- **TODO-9b:** documented that a paper failing the admit gate on re-ingest mutates nothing — the last-admitted row and verified claims stay self-consistent (visible via `IngestSummary.reports` + audit `rejected` status).
+- **TODO-9d:** SECURITY.md now notes `_is_loopback_host` name-trusts `localhost` (poisoned local resolver = local-admin precondition; pin `127.0.0.1`/`::1` for unauthenticated binds).
+- **TODO-10:** edge-semantics trade-offs documented at the code sites — DOI trailing-punct truncation (models.py), `""` un-normalizable condition keys (claim_graph.py `same_condition`), export-root degenerate cases (workspace.py).
+
 ## [0.3.0] - 2026-12-02
 
 ### Added

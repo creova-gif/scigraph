@@ -1494,11 +1494,23 @@ class SciGraphApp:
                 effect_direction=effect_direction,
                 paper_id=_first_param(params, "paper_id"),
             )
+            # TODO-9(a): surface the paper's DOI provenance tier on each
+            # claim so consumers can distinguish connector-trusted identity
+            # from record-declared/fabricated without a second lookup.
+            provenance = {
+                paper.paper_id: paper.doi_provenance
+                for paper in self.graph.papers
+            }
+        payloads = []
+        for claim in matched:
+            dumped = claim.model_dump(mode="json")
+            dumped["doi_provenance"] = provenance.get(claim.paper_id)
+            payloads.append(dumped)
         return _json_response(
             HTTPStatus.OK,
             {
-                "count": len(matched),
-                "claims": [claim.model_dump(mode="json") for claim in matched],
+                "count": len(payloads),
+                "claims": payloads,
             },
         )
 

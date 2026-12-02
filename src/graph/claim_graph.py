@@ -98,6 +98,25 @@ class TopicKeyer:
         )
 
 
+def same_condition(
+    cond_key_a: str,
+    cond_key_b: str,
+    raw_a: str,
+    raw_b: str,
+) -> bool:
+    """Single same-condition predicate shared by edge building and
+    contradiction detection.
+
+    Canonical keys decide when both sides normalize; otherwise the raw
+    surface forms compare case-insensitively on stripped text. Distinct
+    un-normalizable conditions both map to ``""`` (TODO-10(b)) — the raw
+    fallback keeps spellings like ``"  High  "`` vs ``"high"`` together.
+    """
+    if cond_key_a and cond_key_b:
+        return cond_key_a == cond_key_b
+    return raw_a.strip().casefold() == raw_b.strip().casefold()
+
+
 def topic_edges_for_claims(
     claims: Sequence[ScientificClaim],
     topic_key: tuple[str, str],
@@ -119,12 +138,12 @@ def topic_edges_for_claims(
         dir_a = claim_a.claim_tuple.direction
         dir_b = claim_b.claim_tuple.direction
 
-        same_condition = (
-            cond_a == cond_b
-            if cond_a and cond_b
-            else claim_a.claim_tuple.condition == claim_b.claim_tuple.condition
-        )
-        if same_condition:
+        if same_condition(
+            cond_a,
+            cond_b,
+            claim_a.claim_tuple.condition,
+            claim_b.claim_tuple.condition,
+        ):
             if dir_a == dir_b:
                 relation = (
                     EdgeRelation.REPLICATES

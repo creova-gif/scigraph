@@ -5,7 +5,7 @@ from itertools import combinations
 from typing import assert_never
 
 from graph.canonicalizer import EntityCanonicalizer
-from graph.claim_graph import ClaimGraph
+from graph.claim_graph import ClaimGraph, same_condition
 from scigraph.models import (
     ContradictionKind,
     ContradictionPair,
@@ -150,12 +150,12 @@ def detect_contradictions(graph: ClaimGraph) -> tuple[ContradictionPair, ...]:
             )
 
             unsat: tuple[str, ...]
-            same_condition = (
-                cond_a == cond_b
-                if cond_a and cond_b
-                else claim_a.claim_tuple.condition == claim_b.claim_tuple.condition
-            )
-            if same_condition:
+            if same_condition(
+                cond_a,
+                cond_b,
+                claim_a.claim_tuple.condition,
+                claim_b.claim_tuple.condition,
+            ):
                 if val_a != 0 and val_b != 0:
                     kind = ContradictionKind.DIRECT_DIRECTION_CONFLICT
                     discriminating = (
@@ -219,7 +219,10 @@ def propose_falsifiable_experiments(
 
         cond_a = ca.claim_tuple.condition
         cond_b = cb.claim_tuple.condition
-        if _normalize_entity(cond_a) == _normalize_entity(cond_b):
+        # ``kind`` already encodes the canonical-key same-condition verdict
+        # from ``detect_contradictions`` — re-deriving it here from raw
+        # strings disagreed with detection (TODO-11(h)).
+        if pair.kind is not ContradictionKind.CONDITION_DEPENDENT_DIVERGENCE:
             arms = (
                 f"{cond_a} vs {ca.claim_tuple.comparator}",
                 f"{cond_b} vs {cb.claim_tuple.comparator} (powered replication)",
