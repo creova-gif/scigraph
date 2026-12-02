@@ -28,8 +28,10 @@ no build step, no external JS. Only external dependency: Google Fonts
 
 ## Open items needing human input
 
-- **Hosting decision** — GitHub Pages vs elsewhere; `og:image` is a relative
-  `assets/og-card.svg` and must be rewritten to an absolute URL at deploy time.
+- ~~**Hosting decision**~~ — RESOLVED: GitHub Pages via `.github/workflows/pages.yaml`
+  (Actions-based deploy on `site/**` changes to main). Live at
+  https://creova-gif.github.io/scigraph/ . `og:image` now points at the absolute
+  `assets/og-card.png` (rasterized 1200×630; SVG kept as source).
 - **Legal text** — `legal.html` is a draft placeholder; real terms/privacy/DPA
   need counsel before any commercial surface ships.
 - **Contact endpoint** — no public email exists; contact form routes to GitHub
