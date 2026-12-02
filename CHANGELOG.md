@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Experiment/kind consistency (TODO-11h):** `same_condition` is now a single shared predicate (canonical keys decide; raw fallback casefolds+strips) used by both edge building and contradiction detection, and `propose_falsifiable_experiments` branches on `ContradictionPair.kind` instead of re-normalizing raw condition strings — experiment arms can no longer disagree with the detected contradiction kind.
+- **DOI attestation case-insensitivity (TODO-11k):** `doi_is_verbatim` now compares casefolded — DOIs are case-insensitive per the DOI handbook, so canonical-case records attest lowercase prose instead of demoting to `RECORD_DECLARED`.
+- **Satisfiability/detection symmetry (TODO-11l):** `check_claim_set_satisfiability` now includes claims whose condition fails canonicalization (raw strip/casefold fallback key, matching `same_condition`) instead of skipping them — the UNSAT check sees the same claim set `detect_contradictions` compares.
+- **`from_dict` DOI re-attestation (TODO-11j):** claim re-verification on graph load now attests each paper's DOI once per paper (`paper_doi_verbatim` seam on `verify_claim_verbatim`) instead of once per claim — O(papers × full_text) instead of O(claims × full_text).
 
 ### Documentation
 

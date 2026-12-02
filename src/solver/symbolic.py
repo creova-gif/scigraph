@@ -96,13 +96,20 @@ def check_claim_set_satisfiability(
 
     for claim in claims:
         ct = claim.claim_tuple
-        key = (
-            _normalize_entity(canon.canonicalize_text(ct.intervention, "intervention")),
-            _normalize_entity(canon.canonicalize_text(ct.condition, "condition")),
-            _normalize_entity(canon.canonicalize_text(ct.outcome, "outcome")),
-        )
-        if not all(key):
+        # Inclusion mirrors ``detect_contradictions``: intervention and
+        # outcome canonical keys must normalize, but a claim whose condition
+        # fails canonicalization still participates — its condition key falls
+        # back to the same raw strip/casefold form ``same_condition`` uses,
+        # so satisfiability and contradiction detection see the same claim
+        # set (TODO-11(l)).
+        i_key = _normalize_entity(canon.canonicalize_text(ct.intervention, "intervention"))
+        o_key = _normalize_entity(canon.canonicalize_text(ct.outcome, "outcome"))
+        if not (i_key and o_key):
             continue
+        c_key = _normalize_entity(canon.canonicalize_text(ct.condition, "condition"))
+        if not c_key:
+            c_key = ct.condition.strip().casefold()
+        key = (i_key, c_key, o_key)
         val = direction_to_symbolic_int(claim.claim_tuple.direction)
         if key not in assignments:
             assignments[key] = (val, claim)

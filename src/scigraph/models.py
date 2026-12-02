@@ -102,7 +102,9 @@ def doi_is_verbatim(doi: str, text: str) -> bool:
                     continue
             else:
                 continue
-        if match.group(0).rstrip(_DOI_TRAILING_PROSE) == doi:
+        # DOIs are case-insensitive per the DOI handbook — a record
+        # declaring canonical case still attests lowercase prose (TODO-11k).
+        if match.group(0).rstrip(_DOI_TRAILING_PROSE).casefold() == doi.casefold():
             return True
     return False
 
