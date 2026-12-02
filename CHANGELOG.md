@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-01
+
 ### Changed
 
-- **PyPI distribution rename (TODO-1 resolved):** the installable distribution is now `axiom-scigraph` (avoids confusion with Springer Nature's SciGraph knowledge-graph product). The `scigraph` console script, import package, and all CLI/API surfaces are unchanged. Extras are now `axiom-scigraph[mcp]` and `axiom-scigraph[llm]`; install docs updated across README, `site/`, SECURITY.md, and error hints.
+- **PyPI distribution name:** the installable distribution is `axiom-scigraph` (avoids confusion with Springer Nature's SciGraph knowledge-graph product). The `scigraph` console script, import package, and all CLI/API surfaces are unchanged. Extras are `axiom-scigraph[mcp]` and `axiom-scigraph[llm]`; install docs live across README, `site/`, and SECURITY.md.
 
 ### Added
 
@@ -32,11 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `scigraph report --open` — materialize the HTML report (to `--output` or a temp file) and open it via `webbrowser`, degrading gracefully when no browser is available.
   - pipx-ready packaging: `[project.urls]`, extra keywords/classifiers, and README `pipx install` docs.
   - README CI badge now points at the real GitHub Actions workflow.
-
-## [0.1.0] - 2026-11-26
-
-### Added
-
 - **Wave 1 — Core Claim Graph & Symbolic Contradiction Engine (ADR-001):**
   - Typed claim tuples and strict Pydantic v2 domain models (`scigraph.models`).
   - Verbatim evidence verification (`ingest.verifier`), claim graph (`graph.claim_graph`), symbolic contradiction solver (`solver.symbolic`), and 30-paper benchmark (`evals.benchmark`).
