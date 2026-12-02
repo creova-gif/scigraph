@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "axiom-scigraph"
-version = "0.3.0"
+version = "0.3.1"
 description = "SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine"
 readme = "README.md"
 license = {text = "MIT"}
