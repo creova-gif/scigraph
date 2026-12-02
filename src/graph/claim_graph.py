@@ -18,6 +18,7 @@ from scigraph.models import (
     Paper,
     ScientificClaim,
     _normalize_entity,
+    doi_is_verbatim,
     rederive_untrusted_doi_provenance,
 )
 
@@ -473,13 +474,23 @@ class ClaimGraph:
             if claim.claim_id in graph._claims:
                 raise ValueError(f"Duplicate claim_id '{claim.claim_id}' in payload")
             graph._claims[claim.claim_id] = claim
+        # The DOI attestation scan is O(full_text) per call but identical
+        # for every claim on a paper (claim.doi == paper.doi is required to
+        # reach the attestation branch), so attest once per paper.
+        doi_attested: dict[str, bool] = {}
         for claim in graph._claims.values():
             joined_paper = graph._papers.get(claim.paper_id)
             if joined_paper is None:
                 raise ValueError(
                     f"Claim '{claim.claim_id}' references unknown paper_id '{claim.paper_id}'"
                 )
-            result = verify_claim_verbatim(joined_paper, claim)
+            attested = doi_attested.get(joined_paper.paper_id)
+            if attested is None and joined_paper.doi_provenance is DoiProvenance.PARSED:
+                attested = doi_is_verbatim(joined_paper.doi, joined_paper.full_text)
+            doi_attested[joined_paper.paper_id] = attested if attested is not None else False
+            result = verify_claim_verbatim(
+                joined_paper, claim, paper_doi_verbatim=attested
+            )
             if not result.verified:
                 reasons = ", ".join(r.value for r in result.failures)
                 raise ValueError(

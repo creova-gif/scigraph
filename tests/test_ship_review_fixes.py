@@ -3781,3 +3781,54 @@ def test_boundary_fold_compound_mixed_separator_suffix_lookahead() -> None:
         "n = 10 double folded < two domains, p < 0.051.",
     ):
         _boundary_fail(text, "fold-compound-mixed-sep")
+
+
+def test_doi_verbatim_is_case_insensitive() -> None:
+    # protects=DOI identity: DOIs are case-insensitive per the DOI handbook —
+    # a canonical-case record must attest lowercase prose (TODO-11k).
+    assert doi_is_verbatim("10.1234/AbC", "see 10.1234/aBc. Results follow.")
+    assert doi_is_verbatim("10.1234/ABC", "doi:10.1234/abc")
+    # Case folding must not weaken token boundaries.
+    assert not doi_is_verbatim("10.1234/a", "See 10.1234/ABC.")
+
+
+def test_verify_claim_verbatim_honors_precomputed_doi_attestation() -> None:
+    # protects=from_dict batch seam: paper_doi_verbatim lets batch callers
+    # attest once per paper; the override must be honored exactly (TODO-11j).
+    paper = _text_paper(
+        "p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051 overall."
+    ).model_copy(update={"doi_provenance": DoiProvenance.PARSED})
+    claim = _claim_for_text(
+        paper, "c-ok", p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100
+    )
+    assert verify_claim_verbatim(paper, claim).verified
+    assert verify_claim_verbatim(paper, claim, paper_doi_verbatim=True).verified
+    res = verify_claim_verbatim(paper, claim, paper_doi_verbatim=False)
+    assert not res.verified
+    assert VerificationFailureReason.DOI_NOT_VERBATIM_IN_SOURCE in res.failures
+
+
+def test_satisfiability_includes_empty_condition_canonical_claims() -> None:
+    # protects=kind/UNSAT symmetry: claims whose condition canonicalizes to ""
+    # must still enter the satisfiability check — same raw condition +
+    # opposite directions is UNSAT, matching detect_contradictions (TODO-11l).
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051 overall.")
+    claim_a = _claim_for_text(
+        paper, "c-a", condition="🧪",
+        p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100,
+    )
+    claim_b = _claim_for_text(
+        paper, "c-b", condition="🧪", direction=EffectDirection.INCREASES,
+        p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100,
+    )
+    satisfiable, unsat_core = check_claim_set_satisfiability((claim_a, claim_b))
+    assert not satisfiable and unsat_core
+
+    # Different raw conditions that both canonicalize to "" stay satisfiable —
+    # the raw fallback keeps them distinct, matching CONDITION_DEPENDENT_DIVERGENCE.
+    claim_c = _claim_for_text(
+        paper, "c-c", condition="🧫", direction=EffectDirection.INCREASES,
+        p_raw="p < 0.051", p_value=0.051, n_raw="n = 100", n=100,
+    )
+    satisfiable, _ = check_claim_set_satisfiability((claim_a, claim_c))
+    assert satisfiable

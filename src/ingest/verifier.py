@@ -687,7 +687,21 @@ def _tuple_field_failures(claim: ScientificClaim) -> list[VerificationFailureRea
     return failures
 
 
-def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerificationResult:
+def verify_claim_verbatim(
+    paper: Paper,
+    claim: ScientificClaim,
+    *,
+    paper_doi_verbatim: bool | None = None,
+) -> ClaimVerificationResult:
+    """Verify a claim against its paper's full text.
+
+    ``paper_doi_verbatim`` is an optional precomputed
+    ``doi_is_verbatim(paper.doi, paper.full_text)`` for batch callers that
+    re-verify many claims per paper (``ClaimGraph.from_dict``): the DOI
+    scan is O(full_text) and its result is identical for every claim on
+    the paper, since ``claim.doi == paper.doi`` is required to reach the
+    attestation branch. ``None`` computes it per call as before.
+    """
     failures: list[VerificationFailureReason] = []
 
     if claim.paper_id != paper.paper_id:
@@ -698,9 +712,10 @@ def verify_claim_verbatim(paper: Paper, claim: ScientificClaim) -> ClaimVerifica
 
     if claim.doi != paper.doi:
         failures.append(VerificationFailureReason.DOI_NOT_VERBATIM_IN_SOURCE)
-    elif (
-        paper.doi_provenance is DoiProvenance.PARSED
-        and not doi_is_verbatim(claim.doi, paper.full_text)
+    elif paper.doi_provenance is DoiProvenance.PARSED and not (
+        doi_is_verbatim(claim.doi, paper.full_text)
+        if paper_doi_verbatim is None
+        else paper_doi_verbatim
     ):
         failures.append(VerificationFailureReason.DOI_NOT_VERBATIM_IN_SOURCE)
 
