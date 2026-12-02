@@ -1,5 +1,8 @@
 import argparse
+import importlib.metadata
+import tomllib
 from collections.abc import Sequence
+from pathlib import Path
 from typing import get_args
 
 from ingest.connectors import (  # noqa: F401 - re-exported for test monkeypatching
@@ -62,12 +65,32 @@ _PIPELINE_FORMATS: tuple[OutputFormat, ...] = (
 )
 
 
+def _resolve_version() -> str:
+    """Return the distribution version.
+
+    Installed packages resolve via importlib.metadata; a source checkout
+    (tests run with pythonpath=src, no dist-info) falls back to reading
+    pyproject.toml so `scigraph --version` never drifts from the release
+    version by hand.
+    """
+    try:
+        return importlib.metadata.version("axiom-scigraph")
+    except importlib.metadata.PackageNotFoundError:
+        pass
+    pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
+    try:
+        data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+        return str(data["project"]["version"])
+    except (OSError, KeyError, tomllib.TOMLDecodeError):
+        return "0.0.0+unknown"
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="scigraph",
         description="SciGraph Neuro-Symbolic Scientific Discovery & Reasoning CLI",
     )
-    parser.add_argument("--version", action="version", version="scigraph 0.1.0")
+    parser.add_argument("--version", action="version", version=f"scigraph {_resolve_version()}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     bench_p = sub.add_parser("benchmark", help="Run the 30-paper benchmark evaluation.")
