@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **DOI provenance on claim responses (TODO-9a):** `GET /api/v1/claims` now stamps each claim with its paper's `doi_provenance` tier, so consumers can distinguish connector-trusted identity from record-declared/fabricated without a second lookup.
+- **Outlined brand assets (AXIOM v1.0):** all brand SVGs (`wordmark`, `wordmark-extended`, lockups, marks, `og-card`, `social-preview`, `github-avatar`) now use vector paths generated from Space Grotesk 700 / IBM Plex Mono / Archivo Black instead of `<text>` elements — logos render identically everywhere including `<img>` contexts where webfonts can't load. New assets: `wordmark-on-ink.svg` (inkfield variant), `mark-claim-glyph.svg`, `mark-verified.svg`. `og-card.png` regenerated; Space Grotesk 700 added to font loads.
 
 ### Fixed
 
