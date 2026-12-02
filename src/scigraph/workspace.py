@@ -10,9 +10,9 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from graph.claim_graph import (
     ClaimGraph,
@@ -45,11 +45,13 @@ from scigraph.alerts import (
     dispatch_webhook_alert,
 )
 from scigraph.diff import live_contradiction_signatures
-from scigraph.io_utils import atomic_write_text, safe_warn
+from scigraph.io_utils import append_jsonl, atomic_write_text, safe_warn
 from scigraph.models import (
     EvidenceEdge,
     Paper,
     PaperVerificationReport,
+    ReviewResolution,
+    ReviewResolutionStatus,
     ReviewStagingItem,
     ScientificClaim,
 )
@@ -93,11 +95,22 @@ WorkspaceAction = Literal[
     "dispatch_failed",
     "adjudicate",
     "needs_review",
+    "needs_review_resolve",
     "egress_opt_in",
 ]
 AuditStatus = Literal["ok", "rejected", "error"]
 
 _SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
+
+_ModelT = TypeVar("_ModelT", bound=BaseModel)
+
+# Retention bound for the EXP-A staging queue and its resolution log —
+# operational state, trimmed to the newest lines past the cap.
+_REVIEW_QUEUE_MAX_LINES = 10_000
+_REVIEW_QUEUE_KEEP_LINES = 5_000
+
+# Backward-seek chunk size for ``read_audit_log`` tail reads.
+_AUDIT_TAIL_CHUNK_SIZE = 65_536
 
 
 def _validate_slug(value: str, field_name: str) -> str:
@@ -647,11 +660,13 @@ class WorkspaceManager:
                 # could not place (absent/ambiguous verbatim span). Additive
                 # surface — NOT part of EXP-D's signature-keyed adjudication.
                 review_path = ws_dir / "needs_review.jsonl"
-                with review_path.open("a", encoding="utf-8") as handle:
-                    for item in staged_items:
-                        handle.write(item.model_dump_json() + "\n")
-                    handle.flush()
-                    os.fsync(handle.fileno())
+                append_jsonl(
+                    review_path,
+                    "".join(
+                        item.model_dump_json() + "\n" for item in staged_items
+                    ),
+                )
+                self._trim_jsonl_tail(review_path)
                 self.record_event(
                     org_id=org_id,
                     workspace_id=workspace_id,
@@ -1452,11 +1467,94 @@ class WorkspaceManager:
             actor=actor,
         )
         audit_path = ws_dir / "audit.jsonl"
-        with audit_path.open("a", encoding="utf-8") as handle:
-            handle.write(event.model_dump_json() + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
+        append_jsonl(audit_path, event.model_dump_json())
         return event
+
+    @staticmethod
+    def _parse_jsonl(
+        lines: Iterator[bytes], model: type[_ModelT]
+    ) -> tuple[list[_ModelT], int]:
+        """Validate raw JSONL lines into ``model``; skip+count malformed.
+
+        Malformed lines (torn appends, corrupt bytes) are skipped and
+        counted rather than failing the whole read — ``scigraph status``
+        surfaces the same count via ``torn_audit_lines``.
+        """
+        items: list[_ModelT] = []
+        malformed = 0
+        for raw in lines:
+            stripped = raw.strip()
+            if not stripped:
+                continue
+            try:
+                items.append(
+                    model.model_validate_json(stripped.decode("utf-8"))
+                )
+            except (UnicodeDecodeError, ValidationError):
+                malformed += 1
+        return items, malformed
+
+    @staticmethod
+    def _trim_jsonl_tail(path: Path) -> None:
+        """Bound an append-only staging/resolution JSONL to newest lines.
+
+        Queue files are operational state, not the audit trail (audit
+        events live in ``audit.jsonl`` and are never trimmed). When the
+        file exceeds ``_REVIEW_QUEUE_MAX_LINES`` it is atomically rewritten
+        keeping the newest ``_REVIEW_QUEUE_KEEP_LINES``.
+        """
+        try:
+            lines = path.read_bytes().splitlines(keepends=True)
+        except OSError:
+            return
+        if len(lines) <= _REVIEW_QUEUE_MAX_LINES:
+            return
+        kept = b"".join(lines[-_REVIEW_QUEUE_KEEP_LINES:])
+        atomic_write_text(path, kept.decode("utf-8", errors="replace"))
+
+    @staticmethod
+    def _read_audit_log_tail(
+        audit_path: Path, limit: int
+    ) -> tuple[list[AuditEvent], int]:
+        """Last ``limit`` valid AuditEvents via backward chunked seeks.
+
+        Reads only the file tail (newest-first validation) instead of the
+        whole log. Events are returned oldest→newest. Only used when no
+        action filter is set — filtered reads must scan every line anyway.
+        """
+        chunk_size = _AUDIT_TAIL_CHUNK_SIZE
+        size = audit_path.stat().st_size
+        pos = size
+        buf = b""
+        events: list[AuditEvent] = []
+        malformed = 0
+        with audit_path.open("rb") as handle:
+            while pos > 0 and len(events) < limit:
+                read_size = min(chunk_size, pos)
+                pos -= read_size
+                handle.seek(pos)
+                buf = handle.read(read_size) + buf
+                parts = buf.split(b"\n")
+                # parts[0] may be a mid-line fragment unless we reached BOF;
+                # carry it for the next (earlier) chunk. The last element is
+                # the file's unterminated tail line — a valid candidate.
+                buf = parts.pop(0) if pos > 0 else b""
+                for raw in reversed(parts):
+                    stripped = raw.strip()
+                    if not stripped:
+                        continue
+                    try:
+                        events.append(
+                            AuditEvent.model_validate_json(
+                                stripped.decode("utf-8")
+                            )
+                        )
+                    except (UnicodeDecodeError, ValidationError):
+                        malformed += 1
+                    if len(events) >= limit:
+                        break
+        events.reverse()
+        return events, malformed
 
     def read_audit_log(
         self,
@@ -1466,7 +1564,13 @@ class WorkspaceManager:
         action: WorkspaceAction | None = None,
         limit: int | None = None,
     ) -> list[AuditEvent]:
-        """Read AuditEvent entries from the workspace's audit.jsonl file."""
+        """Read AuditEvent entries from the workspace's audit.jsonl file.
+
+        With ``limit`` and no ``action`` filter this reads only the file
+        tail via backward seeks. Malformed lines are skipped and surfaced
+        via ``safe_warn`` (and counted by ``scigraph status``) rather than
+        failing the read — a torn append must not wedge the audit trail.
+        """
         if limit is not None and limit < 1:
             raise ValueError("limit must be >= 1")
         self.get_workspace(org_id, workspace_id)
@@ -1475,11 +1579,15 @@ class WorkspaceManager:
         if not audit_path.exists():
             return []
 
-        events: list[AuditEvent] = []
-        for line in audit_path.read_text(encoding="utf-8").splitlines():
-            stripped = line.strip()
-            if stripped:
-                events.append(AuditEvent.model_validate_json(stripped))
+        if action is None and limit is not None:
+            events, malformed = self._read_audit_log_tail(audit_path, limit)
+        else:
+            with audit_path.open("rb") as handle:
+                events, malformed = self._parse_jsonl(handle, AuditEvent)
+        if malformed:
+            safe_warn(
+                f"audit log {audit_path}: skipped {malformed} malformed line(s)"
+            )
         if action is not None:
             events = [event for event in events if event.action == action]
         if limit is not None:
@@ -1492,15 +1600,17 @@ class WorkspaceManager:
         workspace_id: str,
         *,
         limit: int | None = None,
+        include_resolved: bool = False,
     ) -> list[ReviewStagingItem]:
         """Read staged ReviewStagingItems from ``needs_review.jsonl``.
 
         The file is append-only and written by ``ingest_papers`` when a
-        provider proposal fails deterministic span resolution (EXP-A). This
-        is a read-only consumer — there is deliberately no resolve/rotate
-        path yet (TODO-13/15 residual). A missing file reads as an empty
-        queue; a malformed line raises ``ValidationError`` like the audit
-        reader.
+        provider proposal fails deterministic span resolution (EXP-A).
+        Items with a matching ``ReviewResolution`` in
+        ``needs_review_resolutions.jsonl`` are excluded unless
+        ``include_resolved`` is set — the default view is the pending
+        queue. A missing file reads as an empty queue; malformed lines are
+        skipped and surfaced via ``safe_warn`` like the audit reader.
         """
         if limit is not None and limit < 1:
             raise ValueError("limit must be >= 1")
@@ -1510,14 +1620,103 @@ class WorkspaceManager:
         if not review_path.exists():
             return []
 
-        items: list[ReviewStagingItem] = []
-        for line in review_path.read_text(encoding="utf-8").splitlines():
-            stripped = line.strip()
-            if stripped:
-                items.append(ReviewStagingItem.model_validate_json(stripped))
+        with review_path.open("rb") as handle:
+            items, malformed = self._parse_jsonl(handle, ReviewStagingItem)
+        if malformed:
+            safe_warn(
+                f"needs-review queue {review_path}: skipped "
+                f"{malformed} malformed line(s)"
+            )
+        if not include_resolved:
+            resolved = self._review_resolutions(ws_dir)
+            if resolved:
+                items = [
+                    item
+                    for item in items
+                    if (item.paper_id, item.claim_id) not in resolved
+                ]
         if limit is not None:
             items = items[-limit:]
         return items
+
+    @staticmethod
+    def _review_resolutions(ws_dir: Path) -> dict[tuple[str, str], ReviewResolution]:
+        """Latest resolution per (paper_id, claim_id) from the resolution log."""
+        resolutions_path = ws_dir / "needs_review_resolutions.jsonl"
+        if not resolutions_path.exists():
+            return {}
+        with resolutions_path.open("rb") as handle:
+            records, _ = WorkspaceManager._parse_jsonl(handle, ReviewResolution)
+        resolved: dict[tuple[str, str], ReviewResolution] = {}
+        for record in records:
+            resolved[(record.paper_id, record.claim_id)] = record
+        return resolved
+
+    def resolve_needs_review(
+        self,
+        org_id: str,
+        workspace_id: str,
+        *,
+        paper_id: str,
+        claim_id: str,
+        status: ReviewResolutionStatus,
+        note: str = "",
+        actor: str | None = None,
+    ) -> tuple[ReviewResolution, bool]:
+        """Record an operator triage decision for a staged review item.
+
+        Appends to ``needs_review_resolutions.jsonl`` (the staging file
+        itself stays append-only). Returns ``(resolution, created)`` —
+        ``created=False`` when the item already carries the same status.
+        Raises ``KeyError`` when no staged item matches the key.
+        """
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        if not (ws_dir / "workspace.json").exists():
+            raise FileNotFoundError(
+                f"Workspace not found: {org_id}/{workspace_id}"
+            )
+        review_path = ws_dir / "needs_review.jsonl"
+        staged_keys: set[tuple[str, str]] = set()
+        if review_path.exists():
+            with review_path.open("rb") as handle:
+                staged, _ = self._parse_jsonl(handle, ReviewStagingItem)
+            staged_keys = {(item.paper_id, item.claim_id) for item in staged}
+        key = (paper_id, claim_id)
+        if key not in staged_keys:
+            raise KeyError(
+                f"No staged review item for paper {paper_id!r} "
+                f"claim {claim_id!r}"
+            )
+        resolved = self._review_resolutions(ws_dir)
+        existing = resolved.get(key)
+        if existing is not None and existing.status == status:
+            return existing, False
+
+        resolution = ReviewResolution(
+            resolution_id=f"res-{uuid.uuid4().hex[:12]}",
+            timestamp_utc=datetime.now(UTC).isoformat(),
+            org_id=org_id,
+            workspace_id=workspace_id,
+            paper_id=paper_id,
+            claim_id=claim_id,
+            status=status,
+            note=note,
+            actor=actor,
+        )
+        resolutions_path = ws_dir / "needs_review_resolutions.jsonl"
+        append_jsonl(resolutions_path, resolution.model_dump_json())
+        self._trim_jsonl_tail(resolutions_path)
+        self.record_event(
+            org_id=org_id,
+            workspace_id=workspace_id,
+            action="needs_review_resolve",
+            paper_count=0,
+            claim_count=0,
+            status="ok",
+            detail=f"{paper_id}/{claim_id} -> {status.value}",
+            actor=actor,
+        )
+        return resolution, True
 
     def export_workspace_bundle(
         self,

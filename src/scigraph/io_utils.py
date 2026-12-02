@@ -163,3 +163,26 @@ def atomic_write_text(
         if tmp_name is not None and os.path.exists(tmp_name):
             os.unlink(tmp_name)
         raise
+
+
+def append_jsonl(path: Path, text: str) -> None:
+    """Append JSONL content durably, repairing a torn tail first.
+
+    ``text`` may contain multiple lines; it is written in a single ``write``
+    so multi-record batches keep their append atomicity. If the file exists
+    and does not end with a newline (a crash mid-append left a partial
+    line), a newline is written before the new content so the torn
+    fragment stays a standalone malformed line instead of corrupting the
+    first appended record.
+    """
+    needs_newline = False
+    if path.exists() and path.stat().st_size > 0:
+        with path.open("rb") as probe:
+            probe.seek(-1, os.SEEK_END)
+            needs_newline = probe.read(1) != b"\n"
+    with path.open("a", encoding="utf-8") as handle:
+        if needs_newline:
+            handle.write("\n")
+        handle.write(text if text.endswith("\n") else text + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())

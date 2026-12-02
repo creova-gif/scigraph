@@ -351,6 +351,47 @@ class ReviewStagingItem(BaseModel):
     detail: str = ""
 
 
+class ReviewResolutionStatus(StrEnum):
+    """Operator triage outcome for a staged review item."""
+
+    ACCEPTED = "accepted"
+    DISMISSED = "dismissed"
+
+
+class ReviewResolution(BaseModel):
+    """Triage decision for a staged :class:`ReviewStagingItem`.
+
+    Appended to ``needs_review_resolutions.jsonl`` — the staging file stays
+    append-only; effective resolution state is the newest record per
+    ``(paper_id, claim_id)``. ``accepted`` means a human reviewed the
+    proposal; it does NOT admit the claim into the graph — extraction must
+    be fixed and the paper re-ingested for that.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    resolution_id: str = Field(min_length=1)
+    timestamp_utc: str = Field(min_length=1)
+    org_id: str = Field(min_length=1)
+    workspace_id: str = Field(min_length=1)
+    paper_id: str = Field(min_length=1)
+    claim_id: str = Field(min_length=1)
+    status: ReviewResolutionStatus
+    note: str = ""
+    actor: str | None = None
+
+
+class ReviewResolutionRequest(BaseModel):
+    """POST body for ``/api/v1/needs-review/resolve``."""
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    paper_id: str = Field(min_length=1)
+    claim_id: str = Field(min_length=1)
+    status: ReviewResolutionStatus
+    note: str = ""
+
+
 class ScientificClaim(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
 

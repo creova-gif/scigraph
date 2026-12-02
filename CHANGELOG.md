@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Needs-review resolve endpoint:** `POST /api/v1/needs-review/resolve` records operator triage (`accepted`/`dismissed`) for staged EXP-A proposals into append-only `needs_review_resolutions.jsonl` (newest record per `(paper_id, claim_id)` wins; adjudicator role when auth is enabled). `GET /api/v1/needs-review` now returns the pending queue by default with `?include_resolved=true` for full history, and the S04 panel gained ACCEPT/DISMISS actions.
+- **Review-queue retention bound:** `needs_review.jsonl` and `needs_review_resolutions.jsonl` are tail-trimmed to the newest 5,000 lines past a 10,000-line cap on every append.
+
+### Changed
+
+- **Audit tail reads:** `read_audit_log` uses backward chunked seeks when `limit` is set without an `action` filter — O(tail) instead of O(file) for the common case.
+- **Server compute off the global lock:** `GET /`, `/api/v1/report`, `/api/v1/contradictions`, `/api/v1/consensus`, `/api/v1/prioritize`, and `/api/v1/explorer` now run O(claims²) work on a `ClaimGraph.snapshot()` taken under `SciGraphApp._lock`, so `/health` and cheap endpoints are no longer serialized behind report renders.
+- **Torn-append resilience:** `read_audit_log`, `read_needs_review`, and the resolution log skip malformed JSONL lines (surfaced via `safe_warn` + `scigraph status` torn-line counts) instead of failing the whole read; `io_utils.append_jsonl` repairs a missing trailing newline before appending so the next record can't merge into a torn fragment. Applied to audit, staging, resolution, and adjudication appends.
+- **`accounts.json` permissions:** the account store is chmod'd `0600` on POSIX after every write.
+
 ## [0.2.0] - 2026-12-02
 
 ### Added

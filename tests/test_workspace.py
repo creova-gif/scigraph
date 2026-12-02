@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
 
 import scigraph.workspace as workspace_module
 from graph.claim_graph import ClaimGraph
@@ -973,12 +972,186 @@ def test_read_needs_review_empty_missing_and_unbounded(tmp_path: Path) -> None:
         manager.read_needs_review("org-rv", "ws-nope")
 
 
-def test_read_needs_review_malformed_line_raises(tmp_path: Path) -> None:
+def test_read_needs_review_malformed_line_skipped(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Torn-append tolerance: malformed lines are skipped + surfaced via
+    # safe_warn, matching the audit reader contract.
     manager = WorkspaceManager(tmp_path)
     manager.init_workspace("org-rv", "ws-rv", "Review WS")
     ws_dir = tmp_path / "org-rv" / "ws-rv"
     (ws_dir / "needs_review.jsonl").write_text(
-        _needs_review_line("c1") + "\n{corrupt}\n", encoding="utf-8"
+        _needs_review_line("c1") + "\n{corrupt}\n" + _needs_review_line("c2") + "\n",
+        encoding="utf-8",
     )
-    with pytest.raises(ValidationError):
-        manager.read_needs_review("org-rv", "ws-rv")
+    items = manager.read_needs_review("org-rv", "ws-rv")
+    assert [i.claim_id for i in items] == ["c1", "c2"]
+    capsys.readouterr()
+
+
+def test_read_audit_log_tail_read_matches_full_scan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-tail", "ws-tail", "Tail Workspace")
+    for i in range(30):
+        manager.record_event(
+            org_id="org-tail",
+            workspace_id="ws-tail",
+            action="query",
+            paper_count=0,
+            claim_count=i,
+            status="ok",
+            detail=f"query-{i}",
+        )
+
+    full = manager.read_audit_log("org-tail", "ws-tail")
+    assert len(full) == 31  # init + 30 queries
+    assert manager.read_audit_log("org-tail", "ws-tail", limit=7) == full[-7:]
+    assert manager.read_audit_log("org-tail", "ws-tail", limit=1) == full[-1:]
+    # limit beyond file size returns everything.
+    assert manager.read_audit_log("org-tail", "ws-tail", limit=100) == full
+
+    # Force multi-chunk backward seeks — result must be identical.
+    monkeypatch.setattr(workspace_module, "_AUDIT_TAIL_CHUNK_SIZE", 256)
+    assert manager.read_audit_log("org-tail", "ws-tail", limit=7) == full[-7:]
+    assert manager.read_audit_log("org-tail", "ws-tail", limit=30) == full[-30:]
+
+    # Action filter still takes the full-scan path.
+    manager.record_event(
+        org_id="org-tail",
+        workspace_id="ws-tail",
+        action="export",
+        paper_count=0,
+        claim_count=0,
+        status="ok",
+        detail="export-1",
+    )
+    exports = manager.read_audit_log("org-tail", "ws-tail", action="export")
+    assert [e.detail for e in exports] == ["export-1"]
+
+
+def test_read_audit_log_tolerates_torn_and_malformed_lines(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-torn", "ws-torn", "Torn Workspace")
+    audit_path = tmp_path / "org-torn" / "ws-torn" / "audit.jsonl"
+
+    # Simulate a crash mid-append: partial JSON, no trailing newline.
+    with audit_path.open("ab") as handle:
+        handle.write(b'{"torn": tru')
+    events = manager.read_audit_log("org-torn", "ws-torn")
+    assert [e.action for e in events] == ["init"]
+
+    # The next append repairs the torn tail (append_jsonl writes a
+    # newline first), so e2 lands as its own valid line — only the torn
+    # fragment itself is skipped on read.
+    e2 = manager.record_event(
+        org_id="org-torn",
+        workspace_id="ws-torn",
+        action="query",
+        paper_count=0,
+        claim_count=1,
+        status="ok",
+        detail="after-torn",
+    )
+    events = manager.read_audit_log("org-torn", "ws-torn")
+    assert [e.action for e in events] == ["init", "query"]
+    assert events[-1] == e2
+    capsys.readouterr()  # drain safe_warn stderr noise
+
+
+def test_needs_review_resolve_and_queue_retention(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scigraph.models import ReviewResolutionStatus
+
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-nr", "ws-nr", "Review Workspace")
+    ws_dir = tmp_path / "org-nr" / "ws-nr"
+    review_path = ws_dir / "needs_review.jsonl"
+    review_path.write_text(
+        json.dumps(
+            {
+                "paper_id": "p1",
+                "claim_id": "c1",
+                "reason": "span_not_found",
+                "verbatim_text": "span one",
+                "detail": "",
+            }
+        )
+        + "\n"
+        + json.dumps(
+            {
+                "paper_id": "p1",
+                "claim_id": "c2",
+                "reason": "span_ambiguous",
+                "verbatim_text": "span two",
+                "detail": "",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    pending = manager.read_needs_review("org-nr", "ws-nr")
+    assert [i.claim_id for i in pending] == ["c1", "c2"]
+
+    resolution, created = manager.resolve_needs_review(
+        "org-nr",
+        "ws-nr",
+        paper_id="p1",
+        claim_id="c1",
+        status=ReviewResolutionStatus.ACCEPTED,
+        note="checked",
+        actor="tester",
+    )
+    assert created is True
+    assert resolution.status == ReviewResolutionStatus.ACCEPTED
+
+    pending = manager.read_needs_review("org-nr", "ws-nr")
+    assert [i.claim_id for i in pending] == ["c2"]
+    everything = manager.read_needs_review("org-nr", "ws-nr", include_resolved=True)
+    assert [i.claim_id for i in everything] == ["c1", "c2"]
+
+    # Idempotent same-status resolve returns the existing record.
+    again, created_again = manager.resolve_needs_review(
+        "org-nr",
+        "ws-nr",
+        paper_id="p1",
+        claim_id="c1",
+        status=ReviewResolutionStatus.ACCEPTED,
+    )
+    assert created_again is False
+    assert again.resolution_id == resolution.resolution_id
+
+    with pytest.raises(KeyError, match="No staged review item"):
+        manager.resolve_needs_review(
+            "org-nr",
+            "ws-nr",
+            paper_id="p1",
+            claim_id="missing",
+            status=ReviewResolutionStatus.DISMISSED,
+        )
+
+    events = manager.read_audit_log("org-nr", "ws-nr", action="needs_review_resolve")
+    assert len(events) == 1
+    assert events[0].actor == "tester"
+
+    # Retention bound: over-cap queue trims to the newest keep-lines.
+    monkeypatch.setattr(workspace_module, "_REVIEW_QUEUE_MAX_LINES", 4)
+    monkeypatch.setattr(workspace_module, "_REVIEW_QUEUE_KEEP_LINES", 2)
+    review_path.write_text(
+        "".join(
+            json.dumps({"paper_id": "p", "claim_id": f"k{i}",
+                        "reason": "span_not_found", "verbatim_text": "s",
+                        "detail": ""}) + "\n"
+            for i in range(5)
+        ),
+        encoding="utf-8",
+    )
+    manager._trim_jsonl_tail(review_path)
+    kept = review_path.read_text(encoding="utf-8").splitlines()
+    assert len(kept) == 2
+    assert json.loads(kept[-1])["claim_id"] == "k4"
