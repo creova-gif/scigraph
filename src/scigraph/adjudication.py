@@ -18,7 +18,6 @@ Verdicts:
 
 from __future__ import annotations
 
-import os
 from collections.abc import Collection, Sequence
 from enum import StrEnum
 from pathlib import Path
@@ -26,6 +25,7 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from scigraph.io_utils import append_jsonl
 from scigraph.models import ContradictionPair
 from scigraph.signatures import (
     contradiction_signature_for_pair,
@@ -387,13 +387,10 @@ class AdjudicationLog:
         all lines in a single ``write`` + ``fsync`` keeps the batch atomic with
         respect to the log's append order.
         """
-        payload = "".join(
-            record.model_dump_json() + "\n" for record in records
-        ).encode("utf-8")
-        with self._path.open("ab") as handle:
-            handle.write(payload)
-            handle.flush()
-            os.fsync(handle.fileno())
+        append_jsonl(
+            self._path,
+            "".join(record.model_dump_json() + "\n" for record in records),
+        )
 
     def load_all(self) -> tuple[AdjudicationRecord, ...]:
         """Load every record in append order; missing file yields empty."""

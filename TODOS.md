@@ -17,9 +17,9 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Priority:** P3 — follow-up after EXP-C.
 - **Depends on / blocked by:** EXP-C bounded ingest + claim-ID re-key (content-hash IDs make upsert keys stable); a measured profile showing DELETE-all is the limiter.
 
-## TODO-3: Tail-read for audit log reads
+## TODO-3: Tail-read for audit log reads — RESOLVED
 
-- **What:** Give `read_audit_log` (`src/scigraph/workspace.py:330`) a seek-based tail read instead of whole-file `read_text().splitlines()`.
+- **Resolution:** `read_audit_log` now takes a seek-based tail path (`_read_audit_log_tail`, 64 KiB backward chunks) whenever `limit` is set without an `action` filter — the only case where the newest N events can be found without scanning. Filtered/unbounded reads keep the full-scan path; `export_workspace_bundle` is unaffected (raw file copy).
 - **Why:** audit.jsonl grows one line per event, unbounded; every `limit=N` call currently pays O(file) — read latency and memory grow with workspace age.
 - **Pros:** Simple correctness today; deferral is cheap because call sites pass `limit` already.
 - **Cons:** Tail-seek parsing has edge cases (partial trailing line, multi-byte UTF-8 boundaries); not worth it while files are small.
@@ -38,18 +38,18 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Priority:** P2.
 - **Depends on / blocked by:** none.
 
-## TODO-5: Audit log read resilience vs torn tail lines
+## TODO-5: Audit log read resilience vs torn tail lines — RESOLVED
 
-- **What:** `read_audit_log` (workspace.py) strict-validates every line — one torn append (crash mid-write) makes all subsequent reads raise. Decide the contract: fail-loud is integrity-safe but self-DoSes `/api/v1/audit`; options are skip+surface corrupt tail as a distinct error entry, or quarantine.
+- **Resolution:** Contract decided — tolerant reads. `read_audit_log`, `read_needs_review`, and the resolution log skip malformed lines and surface the count via `safe_warn` (stderr) plus `scigraph status`'s `torn_audit_lines`; a torn append no longer self-DoSes `/api/v1/audit`. Append-side, `io_utils.append_jsonl` repairs a missing trailing newline before writing so the next record never merges into the torn fragment (applied to audit, staging, resolutions, and `adjudications.jsonl` appends).
 - **Why:** Ship-pass-1 red-team finding. Fail-loud is defensible for a tamper-evident trail; needs a design call on availability-vs-integrity.
 - **Context:** Surfaced by ship pass 1 (workspace.py:455).
 - **Effort estimate:** human S / CC S.
 - **Priority:** P3.
 - **Depends on / blocked by:** none.
 
-## TODO-6: Server compute paths outside the global lock
+## TODO-6: Server compute paths outside the global lock — RESOLVED
 
-- **What:** `GET /`, `/api/v1/report`, `/api/v1/prioritize`, `/api/v1/consensus` run O(claims²) `detect_contradictions` + render inside `SciGraphApp._lock`, serializing `/health` under load (liveness probes fail; one request pins the process). Move report/contradiction compute onto a consistent snapshot taken under the lock, then release.
+- **Resolution:** `ClaimGraph.snapshot()` produces a detached graph copy under `SciGraphApp._lock`; report/contradictions/consensus/prioritize/explorer compute now runs on the snapshot outside the lock (models are frozen Pydantic, safe to share read-only). Only quick dict lookups/counts remain under the lock.
 - **Why:** With token auth now required beyond loopback, exposure is reduced but any authenticated client can still pin the server.
 - **Context:** Ship-pass-1 red-team finding (server.py:564). Related: per-read 30s socket timeout allows slow-drip thread pinning; keep-alive 413 path doesn't drain the declared body (misaligned pipelined parse).
 - **Effort estimate:** human M / CC M.
@@ -160,7 +160,7 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Residuals:**
   - **Golden provider fixtures:** `FixtureClaimExtractor` replays recorded proposals but no captured real-model outputs exist yet — the first live-model run should record golden `ClaimProposal` sets over the spike corpus (`tests/fixtures/spike/`) as the pinned-corpus eval baseline.
   - ~~**Live transport untested:**~~ RESOLVED — `OpenAICompatExtractor._complete` now maps transport/SDK failures to `ProviderTransportError` (no repair-retry burn), and stubbed-`_client` tests in `tests/test_providers.py` cover success/transport-error/repair-retry paths with zero network and no `openai` SDK.
-  - **`needs_review.jsonl` has no consumer:** PARTIALLY RESOLVED — `WorkspaceManager.read_needs_review` + `GET /api/v1/needs-review` (reader-gated, `?limit=` tail) and the S04 staged-queue panel now consume it read-only. Still missing: resolve/rotate/retention policy — the queue remains append-only and unbounded.
+  - ~~**`needs_review.jsonl` has no consumer:**~~ RESOLVED — read API + S04 panel + `POST /api/v1/needs-review/resolve` (adjudicator role; `accepted`/`dismissed` recorded in `needs_review_resolutions.jsonl`, effective state = newest record per key, `?include_resolved=true` for history) + retention bound (`_REVIEW_QUEUE_MAX_LINES`/`_KEEP_LINES` tail-trim on both queue files).
   - **Direction lexicon ceiling:** the gate admits only `DIRECTION_VERBS` cue phrasing; novel direction language ("was associated with", "led to") is rejected fail-closed. Extending the lexicon is a reviewed verifier change.
   - **`run_pipeline` has no egress opt-in surface:** external providers are refused there by design; only `WorkspaceManager.ingest_papers` can run third-party extraction.
 - **Context:** Plan EXP-A / D3 / D10 / D12 in `docs/plans/2026-11-28-scigraph-ceo-plan.md`; spike recommendation in `docs/spikes/2026-11-28-admit-rate-spike.md`.
@@ -209,8 +209,7 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
     `--org`/config `default_org`; per-request org routing is deferred.
   - **Session listing/revocation UI:** operators manage sessions via CLI
     (`account disable` revokes all); a per-session admin UI is not built.
-  - **`accounts.json` file permissions:** documented operator
-    responsibility; no permission-bit enforcement in code.
+  - ~~**`accounts.json` file permissions:**~~ RESOLVED — `_persist_locked` enforces `0600` on POSIX after every atomic write.
 - **Context:** `docs/adr/016-accounts-and-sales-led-commercial-surface.md`.
 - **Effort estimate:** human M / CC M total.
 - **Priority:** P3.

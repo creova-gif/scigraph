@@ -266,14 +266,132 @@ def test_needs_review_invalid_params_and_missing_workspace(tmp_path: Path) -> No
         assert status == 400, (bad, status)
         assert "error" in json.loads(body)
 
-    # Malformed staging line surfaces as a client-visible 400, not a 500.
+    # Malformed staging lines are skipped (torn-append tolerance), not fatal.
     ws_dir = tmp_path / "org-rv" / "ws-rv"
-    (ws_dir / "needs_review.jsonl").write_text("{not json}\n", encoding="utf-8")
-    status, _, _ = app.handle_request("GET", "/api/v1/needs-review")
-    assert status == 400
+    (ws_dir / "needs_review.jsonl").write_text(
+        _review_line("p1", "c1", "still readable")
+        + "\n{not json}\n"
+        + _review_line("p1", "c2", "also readable")
+        + "\n",
+        encoding="utf-8",
+    )
+    status, _, body = app.handle_request("GET", "/api/v1/needs-review")
+    assert status == 200
+    assert [i["claim_id"] for i in json.loads(body)["items"]] == ["c1", "c2"]
 
     # Workspace config removed after bind -> 404 (SciGraphApp loads the graph
     # eagerly, so a never-existent workspace cannot be bound at construction).
     (ws_dir / "workspace.json").unlink()
     status, _, _ = app.handle_request("GET", "/api/v1/needs-review")
     assert status == 404
+
+
+def _resolve_body(
+    paper_id: str, claim_id: str, status: str = "accepted", note: str = ""
+) -> bytes:
+    return json.dumps(
+        {
+            "paper_id": paper_id,
+            "claim_id": claim_id,
+            "status": status,
+            "note": note,
+        }
+    ).encode("utf-8")
+
+
+def test_needs_review_resolve_flow(tmp_path: Path) -> None:
+    wm = WorkspaceManager(tmp_path)
+    wm.init_workspace("org-rv", "ws-rv", "Review Workspace")
+    ws_dir = tmp_path / "org-rv" / "ws-rv"
+    (ws_dir / "needs_review.jsonl").write_text(
+        _review_line("p1", "c1", "first staged span")
+        + "\n"
+        + _review_line("p1", "c2", "second staged span")
+        + "\n",
+        encoding="utf-8",
+    )
+    app = SciGraphApp(
+        workspace_manager=wm, org_id="org-rv", workspace_id="ws-rv"
+    )
+
+    # Unknown staged key -> 404.
+    status, _, body = app.handle_request(
+        "POST",
+        "/api/v1/needs-review/resolve",
+        _resolve_body("p1", "nope"),
+    )
+    assert status == 404
+    assert "error" in json.loads(body)
+
+    # Invalid status -> 400.
+    status, _, _ = app.handle_request(
+        "POST",
+        "/api/v1/needs-review/resolve",
+        _resolve_body("p1", "c1", status="bogus"),
+    )
+    assert status == 400
+
+    # GET on the resolve path -> 405.
+    status, _, _ = app.handle_request("GET", "/api/v1/needs-review/resolve")
+    assert status == 405
+
+    # Resolve c1 as accepted.
+    status, _, body = app.handle_request(
+        "POST",
+        "/api/v1/needs-review/resolve",
+        _resolve_body("p1", "c1", "accepted", note="verified manually"),
+    )
+    assert status == 200
+    payload = json.loads(body)
+    assert payload["created"] is True
+    assert payload["resolution"]["status"] == "accepted"
+    assert payload["resolution"]["actor"] == "local"
+
+    # Pending queue drops c1; include_resolved shows both.
+    status, _, body = app.handle_request("GET", "/api/v1/needs-review")
+    assert [i["claim_id"] for i in json.loads(body)["items"]] == ["c2"]
+    status, _, body = app.handle_request(
+        "GET", "/api/v1/needs-review?include_resolved=true"
+    )
+    assert [i["claim_id"] for i in json.loads(body)["items"]] == ["c1", "c2"]
+
+    # Same status again -> idempotent, created=False, no extra audit event.
+    status, _, body = app.handle_request(
+        "POST",
+        "/api/v1/needs-review/resolve",
+        _resolve_body("p1", "c1", "accepted"),
+    )
+    assert status == 200
+    assert json.loads(body)["created"] is False
+
+    # Flip to dismissed -> new resolution record.
+    status, _, body = app.handle_request(
+        "POST",
+        "/api/v1/needs-review/resolve",
+        _resolve_body("p1", "c1", "dismissed"),
+    )
+    assert status == 200
+    assert json.loads(body)["created"] is True
+
+    # c2 remains pending; resolutions file holds c1's history.
+    status, _, body = app.handle_request("GET", "/api/v1/needs-review")
+    assert [i["claim_id"] for i in json.loads(body)["items"]] == ["c2"]
+    resolutions = (ws_dir / "needs_review_resolutions.jsonl").read_text(
+        encoding="utf-8"
+    ).splitlines()
+    assert len(resolutions) == 2
+
+    events = wm.read_audit_log("org-rv", "ws-rv", action="needs_review_resolve")
+    assert len(events) == 2
+    assert events[-1].detail.endswith("-> dismissed")
+
+
+def test_needs_review_resolve_requires_workspace(tmp_path: Path) -> None:
+    app = SciGraphApp()
+    status, _, body = app.handle_request(
+        "POST",
+        "/api/v1/needs-review/resolve",
+        _resolve_body("p1", "c1"),
+    )
+    assert status == 400
+    assert "workspace" in json.loads(body)["error"].lower()

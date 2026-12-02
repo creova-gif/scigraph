@@ -337,38 +337,71 @@
       + SG.honestyLine();
     // Persistent review queue: proposals the deterministic layer could not
     // place (absent/ambiguous verbatim span) staged by workspace ingest.
-    // Read-only — resolve/mutation endpoints are a documented residual.
-    api("/api/v1/needs-review").then(function (resp) {
-      var items = resp.items || [];
-      var host = document.getElementById("sg-vf-staged");
-      document.getElementById("sg-vf-staged-count").textContent = items.length + " STAGED";
-      if (!items.length) {
-        host.innerHTML = SG.emptyState(
-          "No staged proposals — needs_review.jsonl is empty or absent for this workspace."
-        );
-        return;
-      }
-      host.innerHTML = "<ul class='sg-list'>" + items.map(function (it, i) {
-        return "<li><div class='sg-mono-data' style='margin-bottom:4px'>"
-          + SG.accessionCompact("REV", i + 1, "candidate", "staged")
-          + " " + SG.tag(String(it.reason || "?").replace(/_/g, " "), { dashed: true })
-          + " · " + esc(it.paper_id || "?") + " · " + esc(it.claim_id || "")
-          + "</div>"
-          + '<div class="sg-verbatim" style="font-size:11px">' + esc(it.verbatim_text || "") + "</div>"
-          + (it.detail ? '<div class="sg-caption sg-muted" style="margin-top:4px">' + esc(it.detail) + "</div>" : "")
-          + "</li>";
-      }).join("") + "</ul>"
-        + '<p class="sg-caption sg-muted" style="margin-top:10px">Staged items are '
-        + "read-only here — resolution (accept/reject/re-ingest) has no API surface yet.</p>";
-    }).catch(function (err) {
-      var host = document.getElementById("sg-vf-staged");
-      if (host) {
-        host.innerHTML = SG.emptyState(
+    // Operators triage items via POST /api/v1/needs-review/resolve
+    // (adjudicator role when auth is enabled); accepted items still require
+    // an extraction fix + re-ingest before they enter the graph.
+    var stagedHost = document.getElementById("sg-vf-staged");
+    function renderStaged() {
+      return api("/api/v1/needs-review").then(function (resp) {
+        var items = resp.items || [];
+        document.getElementById("sg-vf-staged-count").textContent = items.length + " STAGED";
+        if (!items.length) {
+          stagedHost.innerHTML = SG.emptyState(
+            "No pending staged proposals — needs_review.jsonl is empty, absent, "
+            + "or fully resolved for this workspace."
+          );
+          return;
+        }
+        stagedHost.innerHTML = "<ul class='sg-list'>" + items.map(function (it, i) {
+          var paper = esc(it.paper_id || "");
+          var claim = esc(it.claim_id || "");
+          return "<li><div class='sg-mono-data' style='margin-bottom:4px'>"
+            + SG.accessionCompact("REV", i + 1, "candidate", "staged")
+            + " " + SG.tag(String(it.reason || "?").replace(/_/g, " "), { dashed: true })
+            + " · " + paper + " · " + claim
+            + "</div>"
+            + '<div class="sg-verbatim" style="font-size:11px">' + esc(it.verbatim_text || "") + "</div>"
+            + (it.detail ? '<div class="sg-caption sg-muted" style="margin-top:4px">' + esc(it.detail) + "</div>" : "")
+            + '<div style="margin-top:8px;display:flex;gap:8px">'
+            + '<button class="sg-btn" data-staged-resolve="accepted" data-paper="' + paper
+            + '" data-claim="' + claim + '">ACCEPT</button> '
+            + '<button class="sg-btn" data-staged-resolve="dismissed" data-paper="' + paper
+            + '" data-claim="' + claim + '">DISMISS</button></div>'
+            + "</li>";
+        }).join("") + "</ul>"
+          + '<p class="sg-caption sg-muted" style="margin-top:10px">ACCEPT records human '
+          + "review — the claim still enters the graph only after an extraction fix and "
+          + "re-ingest. DISMISS clears the item from the pending queue.</p>";
+      }).catch(function (err) {
+        stagedHost.innerHTML = SG.emptyState(
           "Staged queue unavailable — workspace not bound or endpoint error (HTTP "
           + (err && err.status ? err.status : "?") + ")."
         );
-      }
+      });
+    }
+    stagedHost.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest
+        ? ev.target.closest("button[data-staged-resolve]")
+        : null;
+      if (!btn || btn.disabled) return;
+      btn.disabled = true;
+      api("/api/v1/needs-review/resolve", {
+        method: "POST",
+        body: JSON.stringify({
+          paper_id: btn.getAttribute("data-paper"),
+          claim_id: btn.getAttribute("data-claim"),
+          status: btn.getAttribute("data-staged-resolve"),
+        }),
+      }).then(function () { return renderStaged(); })
+        .catch(function (err) {
+          btn.disabled = false;
+          var statusEl = document.getElementById("sg-vf-status");
+          if (statusEl) {
+            statusEl.textContent = "resolve failed: " + (err && err.message ? err.message : "error");
+          }
+        });
     });
+    renderStaged();
     var btn = document.getElementById("sg-vf-run");
     var out = document.getElementById("sg-vf-out");
     var status = document.getElementById("sg-vf-status");

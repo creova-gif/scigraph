@@ -197,6 +197,22 @@ class ClaimGraph:
     def edges(self) -> tuple[EvidenceEdge, ...]:
         return tuple(self._edges.values())
 
+    def snapshot(self) -> ClaimGraph:
+        """Consistent read snapshot for out-of-lock compute.
+
+        All stored models are frozen and ``TopicKeyer``/``EntityCanonicalizer``
+        are immutable after construction, so copying the three index dicts
+        yields a stable view at O(n) cost — callers hold their own lock while
+        taking the snapshot, then run O(claims²) analysis without blocking
+        writers or liveness probes.
+        """
+        snap = ClaimGraph.__new__(ClaimGraph)
+        snap._keyer = self._keyer
+        snap._papers = dict(self._papers)
+        snap._claims = dict(self._claims)
+        snap._edges = dict(self._edges)
+        return snap
+
     def _admit_paper(self, paper: Paper) -> None:
         """Register a paper under the same replay guards ``from_dict``
         enforces on load — a write must never persist a state its own

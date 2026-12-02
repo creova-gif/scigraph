@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 import re
 import secrets
 import threading
@@ -191,6 +192,10 @@ class AccountStore:
             + "\n",
             create_parents=True,
         )
+        if os.name == "posix":
+            # The store holds password hashes and session digests; enforce
+            # owner-only reads regardless of umask/tempfile defaults.
+            os.chmod(self._path, 0o600)
 
     # ---------- account management ----------
 

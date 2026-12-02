@@ -41,6 +41,7 @@ from scigraph.models import (
     ContradictionPair,
     EffectDirection,
     Paper,
+    ReviewResolutionRequest,
     rederive_untrusted_doi_provenance,
 )
 from scigraph.security import ApiRole, AuthGate, SlidingWindowRateLimiter, TokenPolicy
@@ -301,6 +302,42 @@ def _build_openapi_spec() -> dict[str, Any]:
                         "200": {"description": "Staged review items"},
                         "400": {"description": "Unbound workspace or invalid query parameter"},
                         "404": {"description": "Workspace not found"},
+                    },
+                }
+            },
+            "/api/v1/needs-review/resolve": {
+                "post": {
+                    "summary": (
+                        "Record an operator triage decision (accepted/dismissed) "
+                        "for a staged needs_review item; adjudicator role required "
+                        "when auth is enabled"
+                    ),
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["paper_id", "claim_id", "status"],
+                                    "properties": {
+                                        "paper_id": {"type": "string"},
+                                        "claim_id": {"type": "string"},
+                                        "status": {
+                                            "type": "string",
+                                            "enum": ["accepted", "dismissed"],
+                                        },
+                                        "note": {"type": "string"},
+                                    },
+                                }
+                            }
+                        },
+                    },
+                    "responses": {
+                        "200": {"description": "Resolution recorded"},
+                        "400": {"description": "Invalid payload or unbound workspace"},
+                        "401": {"description": "Missing or invalid credentials"},
+                        "403": {"description": "Insufficient role"},
+                        "404": {"description": "No staged item matches"},
                     },
                 }
             },
@@ -683,7 +720,8 @@ class SciGraphApp:
                 or (path.startswith("/api/v1/papers/") and method == "DELETE")
             )
             requires_adjudicator = (
-                path == "/api/v1/adjudications" and method == "POST"
+                (path == "/api/v1/adjudications" and method == "POST")
+                or (path == "/api/v1/needs-review/resolve" and method == "POST")
             )
             requires_admin = (
                 (path == "/api/v1/watches" and method == "POST")
@@ -823,6 +861,14 @@ class SciGraphApp:
             return self._require_get(
                 method, lambda: self._handle_needs_review(params)
             )
+        if path == "/api/v1/needs-review/resolve":
+            if method != "POST":
+                return _error_response(
+                    HTTPStatus.METHOD_NOT_ALLOWED,
+                    f"Method {method} not allowed",
+                    allow="POST",
+                )
+            return self._handle_needs_review_resolve(body, incoming_header)
         if path == "/api/v1/contradictions":
             return self._require_get(method, lambda: self._handle_contradictions())
         if path == "/api/v1/consensus":
@@ -912,16 +958,26 @@ class SciGraphApp:
             self.org_id, self.workspace_id
         )
 
+    def _graph_snapshot(self) -> ClaimGraph:
+        """Take a consistent graph snapshot under the lock, then release.
+
+        Read handlers snapshot once and run O(claims²) compute outside the
+        lock so a slow report/consensus request cannot pin ``/health`` or
+        serialize writers (TODO-6).
+        """
+        with self._lock:
+            return self.graph.snapshot()
+
     def _detect_visible_contradictions(
-        self,
+        self, graph: ClaimGraph
     ) -> tuple[tuple[ContradictionPair, ...], AdjudicationReadModel | None]:
         """Detected contradictions minus adjudication-dismissed pairs."""
-        contradictions = detect_contradictions(self.graph)
+        contradictions = detect_contradictions(graph)
         read_model = self._adjudication_read_model()
         if read_model is None:
             return contradictions, None
         return (
-            visible_contradiction_pairs(self.graph, contradictions, read_model),
+            visible_contradiction_pairs(graph, contradictions, read_model),
             read_model,
         )
 
@@ -930,26 +986,26 @@ class SciGraphApp:
         # consensus row a consensus_flip alert points at. Keys are
         # canonicalized with the graph's own TopicKeyer so alias surface
         # forms resolve to the same row the alert named.
+        graph = self._graph_snapshot()
         focus_topic: tuple[str, str] | None = None
         raw_intervention = _first_param(params, "intervention")
         raw_outcome = _first_param(params, "outcome")
         if raw_intervention is not None and raw_outcome is not None:
-            intervention_key = self.graph.canonical_topic_key(
+            intervention_key = graph.canonical_topic_key(
                 raw_intervention, "intervention"
             )
-            outcome_key = self.graph.canonical_topic_key(raw_outcome, "outcome")
+            outcome_key = graph.canonical_topic_key(raw_outcome, "outcome")
             if intervention_key and outcome_key:
                 focus_topic = (intervention_key, outcome_key)
-        with self._lock:
-            contradictions, read_model = self._detect_visible_contradictions()
-            experiments = propose_falsifiable_experiments(contradictions)
-            rendered = render_claim_graph_html(
-                self.graph,
-                contradictions,
-                experiments,
-                adjudications=read_model,
-                focus_topic=focus_topic,
-            )
+        contradictions, read_model = self._detect_visible_contradictions(graph)
+        experiments = propose_falsifiable_experiments(contradictions)
+        rendered = render_claim_graph_html(
+            graph,
+            contradictions,
+            experiments,
+            adjudications=read_model,
+            focus_topic=focus_topic,
+        )
         return ServerResponse(
             status=HTTPStatus.OK,
             content_type="text/html; charset=utf-8",
@@ -1227,11 +1283,14 @@ class SciGraphApp:
                     f"Invalid limit {limit_raw!r}; expected an integer >= 1",
                 )
 
+        include_resolved = _first_param(params, "include_resolved") == "true"
+
         try:
             items = self.workspace_manager.read_needs_review(
                 self.org_id,
                 self.workspace_id,
                 limit=limit,
+                include_resolved=include_resolved,
             )
         except FileNotFoundError as exc:
             return _error_response(HTTPStatus.NOT_FOUND, str(exc))
@@ -1246,6 +1305,72 @@ class SciGraphApp:
         return _json_response(
             HTTPStatus.OK,
             {"items": [item.model_dump(mode="json") for item in items]},
+        )
+
+    def _handle_needs_review_resolve(
+        self, body: bytes, incoming_header: str | None
+    ) -> ServerResponse:
+        """Record an operator triage decision for a staged review item."""
+        if (
+            self.workspace_manager is None
+            or self.org_id is None
+            or self.workspace_id is None
+        ):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                "Cannot resolve review items without a configured workspace",
+            )
+        if len(body) > MAX_REQUEST_BYTES:
+            return _error_response(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                f"Request body exceeds {MAX_REQUEST_BYTES} bytes",
+            )
+        try:
+            decoded = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, f"Invalid JSON payload: {exc}")
+        try:
+            request = ReviewResolutionRequest.model_validate(decoded, strict=False)
+        except ValidationError as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, f"Review resolution error: {exc}")
+
+        # The pre-body guard already enforced the adjudicator role; re-check
+        # here to recover the token label for audit attribution.
+        actor = "local"
+        if self.auth_gate is not None and self.auth_gate.enabled:
+            decision = self.auth_gate.authorize(incoming_header, "adjudicator")
+            if not decision.allowed:
+                return _error_response(decision.status_code, decision.reason)
+            if decision.label:
+                actor = decision.label
+
+        with self._lock:
+            try:
+                resolution, created = self.workspace_manager.resolve_needs_review(
+                    self.org_id,
+                    self.workspace_id,
+                    paper_id=request.paper_id,
+                    claim_id=request.claim_id,
+                    status=request.status,
+                    note=request.note,
+                    actor=actor,
+                )
+            except KeyError as exc:
+                return _error_response(HTTPStatus.NOT_FOUND, str(exc))
+            except FileNotFoundError as exc:
+                return _error_response(HTTPStatus.NOT_FOUND, str(exc))
+            except (OSError, sqlite3.Error) as exc:
+                return _error_response(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    f"Workspace persistence error: {exc}",
+                )
+
+        return _json_response(
+            HTTPStatus.OK,
+            {
+                "created": created,
+                "resolution": resolution.model_dump(mode="json"),
+            },
         )
 
     def _handle_health(self) -> ServerResponse:
@@ -1367,8 +1492,8 @@ class SciGraphApp:
         )
 
     def _handle_contradictions(self) -> ServerResponse:
-        with self._lock:
-            contradictions, read_model = self._detect_visible_contradictions()
+        graph = self._graph_snapshot()
+        contradictions, read_model = self._detect_visible_contradictions(graph)
         experiments = propose_falsifiable_experiments(contradictions)
         payloads: list[dict[str, object]] = []
         for pair in contradictions:
@@ -1376,11 +1501,11 @@ class SciGraphApp:
             # Content signature is always exposed so clients (AXIOM UI,
             # adjudication forms) can target POST /api/v1/adjudications.
             payload["signature"] = contradiction_signature_for_pair(
-                self.graph, pair
+                graph, pair
             )
             if read_model is not None:
                 payload["adjudication_status"] = pair_adjudication_status(
-                    read_model, payload["signature"], pair_condition_keys(self.graph, pair)
+                    read_model, payload["signature"], pair_condition_keys(graph, pair)
                 )
             payloads.append(payload)
         return _json_response(
@@ -1392,10 +1517,10 @@ class SciGraphApp:
         )
 
     def _handle_consensus(self) -> ServerResponse:
-        with self._lock:
-            read_model = self._adjudication_read_model()
-            consensus = compute_topic_consensus(self.graph, dismissed=read_model)
-            claim_scores = score_claim_evidence(self.graph, dismissed=read_model)
+        graph = self._graph_snapshot()
+        read_model = self._adjudication_read_model()
+        consensus = compute_topic_consensus(graph, dismissed=read_model)
+        claim_scores = score_claim_evidence(graph, dismissed=read_model)
         return _json_response(
             HTTPStatus.OK,
             {
@@ -1408,10 +1533,10 @@ class SciGraphApp:
         )
 
     def _handle_prioritize(self) -> ServerResponse:
-        with self._lock:
-            contradictions, _ = self._detect_visible_contradictions()
-            experiments = propose_falsifiable_experiments(contradictions)
-            prioritized = prioritize_experiments(self.graph, contradictions, experiments)
+        graph = self._graph_snapshot()
+        contradictions, _ = self._detect_visible_contradictions(graph)
+        experiments = propose_falsifiable_experiments(contradictions)
+        prioritized = prioritize_experiments(graph, contradictions, experiments)
         return _json_response(
             HTTPStatus.OK,
             {
@@ -1421,40 +1546,40 @@ class SciGraphApp:
 
     def _handle_report(self, params: dict[str, list[str]]) -> ServerResponse:
         fmt = (_first_param(params, "format") or "json").lower()
-        with self._lock:
-            contradictions, read_model = self._detect_visible_contradictions()
-            experiments = propose_falsifiable_experiments(contradictions)
-            renderers: dict[str, tuple[str, Callable[[], str]]] = {
-                "json": (
-                    "application/json",
-                    lambda: export_json_bundle(self.graph, contradictions, experiments),
+        graph = self._graph_snapshot()
+        contradictions, read_model = self._detect_visible_contradictions(graph)
+        experiments = propose_falsifiable_experiments(contradictions)
+        renderers: dict[str, tuple[str, Callable[[], str]]] = {
+            "json": (
+                "application/json",
+                lambda: export_json_bundle(graph, contradictions, experiments),
+            ),
+            "markdown": (
+                "text/markdown; charset=utf-8",
+                lambda: render_markdown_report(graph, contradictions, experiments),
+            ),
+            "html": (
+                "text/html; charset=utf-8",
+                lambda: render_claim_graph_html(
+                    graph,
+                    contradictions,
+                    experiments,
+                    adjudications=read_model,
                 ),
-                "markdown": (
-                    "text/markdown; charset=utf-8",
-                    lambda: render_markdown_report(self.graph, contradictions, experiments),
-                ),
-                "html": (
-                    "text/html; charset=utf-8",
-                    lambda: render_claim_graph_html(
-                        self.graph,
-                        contradictions,
-                        experiments,
-                        adjudications=read_model,
-                    ),
-                ),
-                "sarif": (
-                    "application/sarif+json",
-                    lambda: export_sarif_v210(contradictions),
-                ),
-            }
-            entry = renderers.get(fmt)
-            if entry is None:
-                return _error_response(
-                    HTTPStatus.BAD_REQUEST,
-                    f"Unsupported report format {fmt!r}; expected json, markdown, html, or sarif",
-                )
-            content_type, render_fn = entry
-            rendered = render_fn()
+            ),
+            "sarif": (
+                "application/sarif+json",
+                lambda: export_sarif_v210(contradictions),
+            ),
+        }
+        entry = renderers.get(fmt)
+        if entry is None:
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                f"Unsupported report format {fmt!r}; expected json, markdown, html, or sarif",
+            )
+        content_type, render_fn = entry
+        rendered = render_fn()
 
         return ServerResponse(status=HTTPStatus.OK, content_type=content_type, body=rendered)
 
