@@ -1,0 +1,32 @@
+name: Release
+
+# Publishes to PyPI via trusted publishing (OIDC) — no stored token.
+# The pending publisher on PyPI is bound to this workflow filename
+# (`release.yaml`) and the `pypi` GitHub environment.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip && pip install build twine
+      - run: python -m build
+      - run: twine check dist/*
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          attestations: true
