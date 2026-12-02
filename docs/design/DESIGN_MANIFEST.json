@@ -2,112 +2,127 @@
  "manifest": "AXIOM design manifest",
  "version": "1.0",
  "updated": "2026-11-28",
- "paperFile": "https://app.paper.design/file/01M8HV4DQXQQ1TGMG8V6N6WW4A \u2014 'SciGraph \u2014 AXIOM v1.0 Design System', 4 pages / 23 artboards: [p1 Brand&Collateral] Identity Sheet, ID Marks&Lockups, S01 Studio, S02 Library, S06 Specimen, S13 Marketing, S15 Flyer, KIT-01 Print&ID, KIT-02 Backdrops \u00b7 [p2 Design System] DS-01 Tokens&Type, DS-02 Components&Icons, DS-03 Motion&Semantics \u00b7 [p3 Product UI] S03 Inspector, S04 Verify Queue, S05 Graph, S07/S08/S10 Advanced, S09+S11 Benchmarks&Reports, S14 Dev/CLI \u00b7 [p4 Marketing] S17 Pricing, S18 Methodology, KIT-03 Social, KIT-04 Comms Surfaces, KIT-05 Edge&Account",
+ "paperFile": "https://app.paper.design/file/01M8HV4DQXQQ1TGMG8V6N6WW4A — 'SciGraph — AXIOM v1.0 Design System', 4 pages / 23 artboards: [p1 Brand&Collateral] Identity Sheet, ID Marks&Lockups, S01 Studio, S02 Library, S06 Specimen, S13 Marketing, S15 Flyer, KIT-01 Print&ID, KIT-02 Backdrops · [p2 Design System] DS-01 Tokens&Type, DS-02 Components&Icons, DS-03 Motion&Semantics · [p3 Product UI] S03 Inspector, S04 Verify Queue, S05 Graph, S07/S08/S10 Advanced, S09+S11 Benchmarks&Reports, S14 Dev/CLI · [p4 Marketing] S17 Pricing, S18 Methodology, KIT-03 Social, KIT-04 Comms Surfaces, KIT-05 Edge&Account",
  "surfaces": [
   {
    "id": "S01",
    "screen": "Research Studio",
    "mock": "screens/s01-research-studio.html",
-   "artboard": "S01 \u2014 Research Studio",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "S01 — Research Studio",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "src/scigraph/ui/screens.js#screenStudio"
   },
   {
    "id": "S02",
    "screen": "Paper Library + Import",
    "mock": "screens/s02-paper-library.html",
-   "artboard": "S02 \u2014 Paper Library",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "S02 — Paper Library",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "src/scigraph/ui/screens.js#screenLibrary"
   },
   {
    "id": "S03",
    "screen": "Evidence Inspector",
    "mock": "screens/s03-evidence-inspector.html",
-   "artboard": "S03 \u2014 Evidence Inspector (p3)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "S03 — Evidence Inspector (p3)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "src/scigraph/ui/screens.js#screenEvidence"
   },
   {
    "id": "S04",
    "screen": "Verify Queue",
    "mock": "screens/s03-evidence-inspector.html",
-   "artboard": "S04 \u2014 Verify Queue (p3)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "S04 — Verify Queue (p3)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "src/scigraph/ui/screens.js#screenVerify"
   },
   {
    "id": "S05",
    "screen": "Claim Graph",
    "mock": "screens/s05-claim-graph.html",
-   "artboard": "S05 \u2014 Claim Graph (p3)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "S05 — Claim Graph (p3)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "src/scigraph/ui/screens.js#screenGraph"
   },
   {
    "id": "S06",
    "screen": "Contradiction Specimen",
    "mock": "screens/s06-contradiction-specimen.html",
-   "artboard": "S06 \u2014 Contradiction Specimen",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "S06 — Contradiction Specimen",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "src/scigraph/ui/screens.js#screenContradictions"
   },
   {
    "id": "S07",
    "screen": "Reasoning Inspector",
    "mock": "screens/s07-reasoning-inspector.html",
-   "artboard": "S07/S08/S10 \u2014 Advanced Views (p3)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "S07/S08/S10 — Advanced Views (p3)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "src/scigraph/ui/screens.js#screenReasoning"
   },
   {
    "id": "S08",
    "screen": "Experiment Detail",
    "mock": "screens/s08-experiment-detail.html",
-   "artboard": "S07/S08/S10 \u2014 Advanced Views (p3)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "S07/S08/S10 — Advanced Views (p3)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "src/scigraph/ui/screens.js#screenExperiments"
   },
   {
    "id": "S09",
    "screen": "Benchmark Dashboard",
    "mock": "screens/s09-benchmarks.html",
-   "artboard": "S09/S11 \u2014 Benchmarks & Reports (p3)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "S09/S11 — Benchmarks & Reports (p3)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "src/scigraph/ui/screens.js#screenBenchmarks"
   },
   {
    "id": "S10",
    "screen": "Research Gaps",
    "mock": "screens/s07-reasoning-inspector.html",
-   "artboard": "S07/S08/S10 \u2014 Advanced Views (p3)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "S07/S08/S10 — Advanced Views (p3)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "src/scigraph/ui/screens.js#screenGaps"
   },
   {
    "id": "S11",
    "screen": "Outputs / Reports",
    "mock": "screens/s11-outputs-report.html",
-   "artboard": "S09/S11 \u2014 Benchmarks & Reports (p3)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "S09/S11 — Benchmarks & Reports (p3)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "src/scigraph/ui/screens.js#screenOutputs"
   },
   {
    "id": "S13",
    "screen": "Marketing Home",
    "mock": "screens/s13-marketing-home.html",
-   "artboard": "S13 \u2014 Marketing Home",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "S13 — Marketing Home",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "site/index.html"
   },
   {
    "id": "S14",
    "screen": "Developer Docs / CLI",
    "mock": "screens/s14-developer-docs.html",
-   "artboard": "S14 \u2014 Developer / CLI (p3)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "S14 — Developer / CLI (p3)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "site/docs.html"
   },
   {
    "id": "S15",
    "screen": "Sales One-Pager",
    "mock": "screens/s15-sales-onepager.html",
    "artboard": null,
-   "status": "MOCK (collateral)"
+   "status": "MOCK (collateral)",
+   "shipped": null
   },
   {
    "id": "S16",
    "screen": "Email Signature",
    "mock": "screens/s16-email-signature.html",
    "artboard": null,
-   "status": "MOCK (collateral)"
+   "status": "MOCK (collateral)",
+   "shipped": null
   },
   {
    "id": "S17",
@@ -120,148 +135,163 @@
    "id": "ID",
    "screen": "AXIOM Identity Sheet",
    "mock": "axiom-specimen.html + directions/05",
-   "artboard": "AXIOM \u2014 Identity Sheet",
+   "artboard": "AXIOM — Identity Sheet",
    "status": "ARTBOARD"
   },
   {
    "id": "K1",
    "screen": "Print & ID Kit",
    "mock": null,
-   "artboard": "KIT \u2014 Print & ID",
-   "status": "ARTBOARD (cards, badge, letterhead, label, decal)"
+   "artboard": "KIT — Print & ID",
+   "status": "ARTBOARD (cards, badge, letterhead, label, decal)",
+   "shipped": null
   },
   {
    "id": "K2",
    "screen": "Backdrop Drops",
    "mock": null,
-   "artboard": "KIT \u2014 Backdrop Drops",
-   "status": "ARTBOARD (6 wallpaper/pattern drops)"
+   "artboard": "KIT — Backdrop Drops",
+   "status": "ARTBOARD (6 wallpaper/pattern drops)",
+   "shipped": null
   },
   {
    "id": "K3",
    "screen": "Flyer / Poster",
    "mock": "screens/s17-deck-template.html",
-   "artboard": "S15 \u2014 Flyer / Poster",
-   "status": "ARTBOARD (A3 poster, hand-bill, banner, spec card)"
+   "artboard": "S15 — Flyer / Poster",
+   "status": "ARTBOARD (A3 poster, hand-bill, banner, spec card)",
+   "shipped": null
   },
   {
    "id": "S17",
    "screen": "Pricing / Enterprise",
-   "mock": "screens/s17-deck-template.html",
-   "artboard": "S17 \u2014 Pricing / Enterprise (p4)",
-   "status": "MOCK + ARTBOARD"
+   "mock": "site/pricing.html",
+   "artboard": "S17 — Pricing / Enterprise (p4)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "site/pricing.html"
   },
   {
    "id": "DS1",
    "screen": "Tokens & Type",
    "mock": "SCIGRAPH_DESIGN_TOKENS.json",
-   "artboard": "DS \u2014 Tokens & Type (p2)",
+   "artboard": "DS — Tokens & Type (p2)",
    "status": "ARTBOARD"
   },
   {
    "id": "DS2",
    "screen": "Components & Icons",
    "mock": "SCIGRAPH_COMPONENT_REGISTRY.md",
-   "artboard": "DS \u2014 Components & Icons (p2)",
+   "artboard": "DS — Components & Icons (p2)",
    "status": "ARTBOARD"
   },
   {
    "id": "K4",
    "screen": "Social Kit",
    "mock": "brand/og-card.svg",
-   "artboard": "KIT-03 \u2014 Social Kit (p4)",
+   "artboard": "KIT-03 — Social Kit (p4)",
    "status": "ARTBOARD"
   },
   {
    "id": "ID1",
    "screen": "Marks & Lockups",
    "mock": "brand/*.svg",
-   "artboard": "ID \u2014 Marks & Lockups (p1)",
+   "artboard": "ID — Marks & Lockups (p1)",
    "status": "ARTBOARD"
   },
   {
    "id": "DS3",
    "screen": "Motion & Semantics",
    "mock": "SCIGRAPH_MOTION_SYSTEM.md",
-   "artboard": "DS-03 \u2014 Motion & Semantics (p2)",
+   "artboard": "DS-03 — Motion & Semantics (p2)",
    "status": "ARTBOARD"
   },
   {
    "id": "S18",
    "screen": "Trust / Methodology",
-   "mock": "screens/s15-sales-onepager.html",
-   "artboard": "S18 \u2014 Trust / Methodology (p4)",
-   "status": "ARTBOARD"
+   "mock": "site/methodology.html",
+   "artboard": "S18 — Trust / Methodology (p4)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "site/methodology.html"
   },
   {
    "id": "S19",
    "screen": "Changelog / Release register",
    "mock": "screens/s19-changelog.html",
-   "artboard": "KIT-04 \u2014 Comms Surfaces (p4)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "KIT-04 — Comms Surfaces (p4)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "site/changelog.html"
   },
   {
    "id": "S20",
    "screen": "Status page",
    "mock": "screens/s20-status.html",
-   "artboard": "KIT-04 \u2014 Comms Surfaces (p4)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "KIT-04 — Comms Surfaces (p4)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "site/status.html"
   },
   {
    "id": "S21",
    "screen": "Security posture page",
    "mock": "screens/s21-security.html",
-   "artboard": "KIT-04 \u2014 Comms Surfaces (p4)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "KIT-04 — Comms Surfaces (p4)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "site/security.html"
   },
   {
    "id": "S22",
    "screen": "Careers",
    "mock": "screens/s22-careers.html",
-   "artboard": "KIT-05 \u2014 Edge & Account Surfaces (p4)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "KIT-05 — Edge & Account Surfaces (p4)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "site/careers.html"
   },
   {
    "id": "S23",
    "screen": "Contact / Eval-license request",
    "mock": "screens/s23-contact-demo.html",
-   "artboard": "KIT-05 \u2014 Edge & Account Surfaces (p4)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "KIT-05 — Edge & Account Surfaces (p4)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "site/contact.html"
   },
   {
    "id": "S24",
-   "screen": "Legal \u2014 Terms / Privacy / DPA + cookie banner",
+   "screen": "Legal — Terms / Privacy / DPA + cookie banner",
    "mock": "screens/s24-legal.html",
-   "artboard": "KIT-05 \u2014 Edge & Account Surfaces (p4)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "KIT-05 — Edge & Account Surfaces (p4)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "site/legal.html"
   },
   {
    "id": "S25",
    "screen": "404 / broken edge",
    "mock": "screens/s25-404.html",
-   "artboard": "KIT-05 \u2014 Edge & Account Surfaces (p4)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "KIT-05 — Edge & Account Surfaces (p4)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "site/404.html"
   },
   {
    "id": "S26",
-   "screen": "Auth \u2014 hosted workspace sign-in",
+   "screen": "Auth — hosted workspace sign-in",
    "mock": "screens/s26-auth.html",
-   "artboard": "KIT-05 \u2014 Edge & Account Surfaces (p4)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "KIT-05 — Edge & Account Surfaces (p4)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "site/signin.html + app sign-in"
   },
   {
    "id": "S27",
    "screen": "Case study / customer proof",
    "mock": "screens/s27-case-study.html",
-   "artboard": "KIT-05 \u2014 Edge & Account Surfaces (p4)",
-   "status": "MOCK + ARTBOARD"
+   "artboard": "KIT-05 — Edge & Account Surfaces (p4)",
+   "status": "MOCK — unshipped (needs customer proof)",
+   "shipped": null
   },
   {
    "id": "S28",
-   "screen": "Onboarding email \u2014 eval license",
+   "screen": "Onboarding email — eval license",
    "mock": "screens/s28-onboarding-email.html",
-   "artboard": "\u2014",
-   "status": "MOCK"
+   "artboard": "—",
+   "status": "MOCK",
+   "shipped": null
   }
  ],
  "specimens": [
