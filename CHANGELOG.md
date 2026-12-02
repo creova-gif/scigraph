@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Demo GIF:** `docs/assets/demo.gif` embedded in the README — real capture of `pipx install axiom-scigraph` → `scigraph demo` → `scigraph status` → HTML report → AXIOM claim-graph and contradiction screens.
+
 ## [0.1.1] - 2026-12-01
 
 ### Fixed
