@@ -484,3 +484,16 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- auth card (S26 sign-in) + first-run onboarding ---------- */
+.sg-auth-card {
+  max-width: 380px; margin: 48px auto; padding: 28px;
+  border: var(--sg-frame) solid var(--sg-ink); background: var(--sg-paper);
+}
+.sg-onboard-steps { margin: 0; padding-left: 20px; }
+.sg-onboard-steps li { margin-bottom: 12px; font-size: 13px; line-height: 1.6; color: var(--sg-ink-65); }
+.sg-onboard-steps li .mono { color: var(--sg-ink); }
+.sg-onboard-steps code.mono {
+  font-family: var(--sg-font-mono); font-size: 11px;
+  background: var(--sg-well); padding: 1px 4px;
+}

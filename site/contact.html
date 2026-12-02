@@ -26,6 +26,8 @@
     <a href="security.html">SECURITY</a>
     <a href="changelog.html">CHANGELOG</a>
     <a href="status.html">STATUS</a>
+    <a href="pricing.html">PRICING</a>
+    <a href="methodology.html">METHODOLOGY</a>
     <a class="cta" href="#message">CONTACT</a>
   </nav>
 </header>
@@ -44,7 +46,7 @@
           <ul>
             <li><strong>Bug, crash, wrong output:</strong> use the form below or <a href="https://github.com/creova-gif/scigraph/issues/new">open an issue</a> directly. Include <span class="mono">scigraph --version</span>, OS, and repro steps.</li>
             <li><strong>Security vulnerability:</strong> do <em>not</em> use the public issue tracker — file a private report via <a href="https://github.com/creova-gif/scigraph/security/advisories/new">GitHub Security Advisories</a> (<a href="security.html">policy &amp; timeline</a>).</li>
-            <li><strong>Eval / deployment questions:</strong> same issue tracker — label it clearly; there is no sales sequence behind it.</li>
+            <li><strong>Eval / deployment questions:</strong> same issue tracker — label it clearly; there is no sales sequence behind it. For TEAM-tier evaluations, use the <a href="#eval-license">eval license section</a> below.</li>
           </ul>
           <p class="caption">If a public contact address is published later, this page will link it — until then, GitHub issues are the honest channel.</p>
         </div>
@@ -67,12 +69,43 @@
     </div>
   </section>
 
+  <!-- Eval license (S23 · CONTACT/EVAL) -->
+  <section class="section" id="eval-license" aria-labelledby="eval-h">
+    <div class="tag">Eval license — TEAM tier</div>
+    <div class="two-col">
+      <div>
+        <h2 id="eval-h">Request an eval license.</h2>
+        <div class="prose" style="margin-top:20px">
+          <p>TEAM licenses ($2,400/yr — see <a href="pricing.html">pricing</a>) are issued by sales after a scoped evaluation. There is no self-serve checkout and no card form — this site is static and stores nothing.</p>
+          <p>Tell us a little about the work and a human replies within 2 days. No nurture sequence, no drip campaign, no &ldquo;just checking in&rdquo; emails.</p>
+        </div>
+      </div>
+      <div>
+        <form class="form" method="get" action="https://github.com/creova-gif/scigraph/issues/new" aria-label="Open a prefilled eval-license GitHub issue">
+          <input type="hidden" name="title" value="Eval license request — TEAM tier">
+          <div>
+            <label for="ev-body">Evaluation details</label>
+            <textarea id="ev-body" name="body" rows="9" required placeholder="Email:&#10;Team size:&#10;Corpus / scale (papers, GB, ingest rate):&#10;Deployment (hosted / on-prem / air-gap):&#10;What are you verifying?:">Eval license request — TEAM tier
+
+Email:
+Team size:
+Corpus / scale (papers, GB, ingest rate):
+Deployment (hosted / on-prem / air-gap):
+What are you verifying?:</textarea>
+          </div>
+          <button class="cta" type="submit">OPEN EVAL REQUEST &rarr;</button>
+          <span class="small">Same mechanism as the form above: this navigates to github.com with the fields prefilled. Nothing is stored by this site. Prefer email? There is no published address yet — GitHub issues are the channel.</span>
+        </form>
+      </div>
+    </div>
+  </section>
+
 </main>
 
 <footer class="site-footer">
   <span>SCIGRAPH &middot; scigraph[I&times;C&times;O] &middot; MIT licensed</span>
   <span class="honesty">&#9632; VERIFIED SOURCE &ne; SCIENTIFIC TRUTH</span>
-  <span><a href="index.html">home</a><a href="docs.html">docs</a><a href="security.html">security</a><a href="changelog.html">changelog</a><a href="status.html">status</a><a href="legal.html">legal</a></span>
+  <span><a href="index.html">home</a><a href="docs.html">docs</a><a href="security.html">security</a><a href="changelog.html">changelog</a><a href="status.html">status</a><a href="pricing.html">pricing</a><a href="methodology.html">methodology</a><a href="signin.html">sign in</a><a href="careers.html">careers</a><a href="legal.html">legal</a></span>
 </footer>
 </body>
 </html>

@@ -1,6 +1,7 @@
 """Extracted Wave 4-7 CLI subcommand handlers and shared I/O helpers."""
 
 import argparse
+import getpass
 import http.client
 import json
 import sqlite3
@@ -26,6 +27,7 @@ from ingest.extractor import (
     render_blocks_to_pdf_bytes,
 )
 from ingest.verifier import verify_paper_claims
+from scigraph.accounts import AccountStore
 from scigraph.adjudication import AdjudicationVerdict
 from scigraph.alerts import build_alert_payload, dispatch_webhook_alert
 from scigraph.config import load_scigraph_config
@@ -454,6 +456,7 @@ def _cmd_serve(
     port: int | None,
     store: str | None,
     tokens: str | None = None,
+    accounts: str | None = None,
     rate_limit: int | None = None,
     rate_window: float | None = None,
     workspace_root: str | None = None,
@@ -469,11 +472,11 @@ def _cmd_serve(
                 f"Failed to start server: port {resolved_port} out of range (1-65535).\n"
             )
             return 2
-        if tokens is None and not _is_loopback_host(resolved_host):
+        if tokens is None and accounts is None and not _is_loopback_host(resolved_host):
             sys.stderr.write(
                 "Failed to start server: refusing to bind non-loopback host "
-                f"'{resolved_host}' without --tokens (all routes would be "
-                "unauthenticated; see SECURITY.md).\n"
+                f"'{resolved_host}' without --tokens or --accounts (all "
+                "routes would be unauthenticated; see SECURITY.md).\n"
             )
             return 2
         if store is not None and workspace_root is not None:
@@ -487,10 +490,11 @@ def _cmd_serve(
             if store is not None
             else (workspace_root if workspace_root is not None else cfg.workspace_root)
         )
-        if (org is not None or workspace is not None) and resolved_workspace_root is None:
+        if workspace is not None and resolved_workspace_root is None:
             sys.stderr.write(
-                "Failed to start server: --org and --workspace require --workspace-root "
-                "(or workspace_root in config).\n"
+                "Failed to start server: --workspace requires --workspace-root "
+                "(or workspace_root in config). --org may be used alone to "
+                "scope auth org matching on a standalone store.\n"
             )
             return 2
 
@@ -503,8 +507,18 @@ def _cmd_serve(
         resolved_rate_window = cfg.rate_window_seconds if rate_window is None else rate_window
         resolved_org = org if org is not None else cfg.default_org
 
+        account_store: AccountStore | None = None
+        if accounts is not None:
+            account_store = AccountStore(Path(accounts))
+            if not account_store.list_accounts():
+                sys.stderr.write(
+                    f"warning: accounts file '{accounts}' has no accounts — "
+                    "add users with 'scigraph account add' before serving.\n"
+                )
+
         if (
             tokens is None
+            and accounts is None
             and resolved_rate_limit is None
             and resolved_workspace_root is None
         ):
@@ -516,15 +530,22 @@ def _cmd_serve(
             return 0
 
         auth_gate: AuthGate | None = None
-        if tokens is not None:
-            policies = load_token_policies(Path(tokens))
-            if not policies:
+        session_resolver = (
+            account_store.resolve_session_policy
+            if account_store is not None
+            else None
+        )
+        if tokens is not None or session_resolver is not None:
+            policies = (
+                load_token_policies(Path(tokens)) if tokens is not None else ()
+            )
+            if tokens is not None and not policies:
                 sys.stderr.write(
                     f"Failed to start server: token policy file '{tokens}' "
                     "contains no policies.\n"
                 )
                 return 2
-            auth_gate = AuthGate(policies)
+            auth_gate = AuthGate(policies, session_resolver=session_resolver)
         rate_limiter = (
             SlidingWindowRateLimiter(
                 max_requests=resolved_rate_limit,
@@ -546,6 +567,7 @@ def _cmd_serve(
             workspace_manager=workspace_manager,
             org_id=resolved_org,
             workspace_id=workspace,
+            account_store=account_store,
         )
         server = _resolve_cli_attr("create_http_server", create_http_server)(
             resolved_host, resolved_port, app
@@ -1587,3 +1609,92 @@ def _cmd_status(
         f"claims={report.total_claims} edges={report.total_edges}\n"
     )
     return 0
+
+
+def _read_password(args: argparse.Namespace, prompt: str) -> str | None:
+    """Read a password from stdin (--password-stdin) or an interactive prompt."""
+    if getattr(args, "password_stdin", False):
+        line = sys.stdin.readline()
+        if not line:
+            sys.stderr.write("Failed to read password from stdin.\n")
+            return None
+        return line.rstrip("\n")
+    try:
+        first = getpass.getpass(prompt)
+        second = getpass.getpass("Confirm password: ")
+    except (EOFError, KeyboardInterrupt):
+        sys.stderr.write("Password entry aborted.\n")
+        return None
+    if first != second:
+        sys.stderr.write("Passwords do not match.\n")
+        return None
+    return first
+
+
+def _cmd_account(args: argparse.Namespace) -> int:
+    """Manage the operator-provisioned account store."""
+    try:
+        store = AccountStore(Path(args.file))
+        action = args.account_action
+
+        if action == "add":
+            password = _read_password(args, "Password (min 12 chars): ")
+            if password is None:
+                return 2
+            account = store.add_account(
+                args.email,
+                password,
+                role=args.role,
+                org_id=args.org,
+                label=args.label,
+            )
+            sys.stdout.write(
+                f"Created account {account.email} "
+                f"(role={account.role}, org={account.org_id})\n"
+            )
+            return 0
+
+        if action == "list":
+            accounts = store.list_accounts()
+            if not accounts:
+                sys.stdout.write("No accounts.\n")
+                return 0
+            for account in accounts:
+                state = "disabled" if account.disabled else "active"
+                sys.stdout.write(
+                    f"{account.email}  role={account.role}  "
+                    f"org={account.org_id}  {state}  "
+                    f"created={account.created_at}\n"
+                )
+            return 0
+
+        if action == "disable":
+            account = store.set_disabled(args.email, True)
+            sys.stdout.write(f"Disabled {account.email} (sessions revoked).\n")
+            return 0
+
+        if action == "enable":
+            account = store.set_disabled(args.email, False)
+            sys.stdout.write(f"Enabled {account.email}.\n")
+            return 0
+
+        if action == "passwd":
+            password = _read_password(args, "New password (min 12 chars): ")
+            if password is None:
+                return 2
+            store.change_password(args.email, password)
+            sys.stdout.write(
+                f"Password rotated for {args.email} (sessions revoked).\n"
+            )
+            return 0
+
+        if action == "remove":
+            store.remove_account(args.email)
+            sys.stdout.write(f"Removed {args.email} (sessions revoked).\n")
+            return 0
+
+        sys.stderr.write(f"Unknown account action: {action}\n")
+        return 2
+    except (ValueError, OSError) as exc:
+        sys.stderr.write(f"Account command failed: {exc}\n")
+        return 2

@@ -30,6 +30,25 @@ window.SG = (function () {
     // 'token' when a token is stored; 'open' when none (server may still allow).
     return token() ? "token" : "open";
   }
+  function accountsEnabled() {
+    return !!CTX.accounts_enabled;
+  }
+
+  async function login(email, password) {
+    return api("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: email, password: password }),
+    });
+  }
+  async function logout() {
+    try {
+      await api("/api/v1/auth/logout", { method: "POST" });
+    } catch (e) { /* session may already be gone — still clear locally */ }
+    setToken("");
+  }
+  async function me() {
+    return api("/api/v1/auth/me");
+  }
 
   async function api(path, options) {
     const opts = options || {};
@@ -411,6 +430,10 @@ window.SG = (function () {
     token: token,
     setToken: setToken,
     authState: authState,
+    accountsEnabled: accountsEnabled,
+    login: login,
+    logout: logout,
+    me: me,
     absence: absence,
     unmapped: unmapped,
     working: working,

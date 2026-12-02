@@ -176,8 +176,11 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 
 - **What:** ADR-015 shipped the in-app product UI (S01–S12) at `/` with the
   classic explorer preserved at `/classic`. Deferred residuals:
-  - **Marketing surfaces S13+:** homepage, docs, legal, auth, status, etc.
-    are out of scope (C-register + Archivo Black allowed there only).
+  - **Marketing surfaces S13+:** PARTIALLY RESOLVED — `site/` now ships
+    home, docs, security, changelog, status, contact, legal (draft),
+    pricing, methodology, signin, careers, and 404 in the AXIOM
+    marketing register. Remaining: case study S27 (needs customer
+    material), legal text finalization (counsel).
   - ~~**`scigraph report` HTML template:**~~ RESOLVED — `explorer.render_claim_graph_html` now renders on the `--sg-*` AXIOM token layer (light paper theme, honesty line) with all content preserved.
   - ~~**Benchmark depth:**~~ RESOLVED — `GET /api/v1/benchmark/audit` serves the additive audit bundle (per-paper outcomes, per-decoy results, reports) off the same cached run as `/api/v1/benchmark`; S09 renders per-extraction-path breakdown, per-paper outcomes, and retained failure cases.
   - **PROPOSED components:** several registry components ship unregistered
@@ -191,3 +194,25 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Priority:** P2.
 - **Depends on / blocked by:** marketing work needs C-register approval;
   report-template alignment is independent.
+
+## TODO-16: Accounts residuals — ORCID sign-in, password reset UX, multi-org stores
+
+- **What:** ADR-016 shipped operator-provisioned accounts (`scigraph account`,
+  `serve --accounts`, `/api/v1/auth/*`, S26 sign-in, Settings account panel,
+  first-run onboarding). Deferred residuals:
+  - **ORCID sign-in:** S26 shows "CONTINUE WITH ORCID" as a hosted-deployment
+    option; requires an OAuth provider decision + ORCID public API client.
+  - **Self-serve password reset:** reset is operator-mediated via
+    `scigraph account passwd`; an email-based reset flow needs an email
+    dependency the local-first tool does not otherwise have.
+  - **Multi-org account stores:** all accounts share the server's
+    `--org`/config `default_org`; per-request org routing is deferred.
+  - **Session listing/revocation UI:** operators manage sessions via CLI
+    (`account disable` revokes all); a per-session admin UI is not built.
+  - **`accounts.json` file permissions:** documented operator
+    responsibility; no permission-bit enforcement in code.
+- **Context:** `docs/adr/016-accounts-and-sales-led-commercial-surface.md`.
+- **Effort estimate:** human M / CC M total.
+- **Priority:** P3.
+- **Depends on / blocked by:** ORCID needs provider decision; reset flow
+  needs email infrastructure decision.

@@ -15,6 +15,7 @@ from scigraph.alerts import (  # noqa: F401 - re-exported for test monkeypatchin
 from scigraph.cli_handlers import (
     _SQLITE_SUFFIXES,  # noqa: F401 - re-exported for compatibility
     _atomic_write_text,  # noqa: F401 - re-exported for compatibility
+    _cmd_account,
     _cmd_alert,
     _cmd_benchmark,
     _cmd_canonicalize,
@@ -210,6 +211,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional JSON file of Bearer TokenPolicy entries.",
     )
     serve_p.add_argument(
+        "--accounts",
+        type=str,
+        default=None,
+        help="Optional JSON file of operator-provisioned accounts "
+        "(scigraph account add). Enables email+password sign-in sessions.",
+    )
+    serve_p.add_argument(
         "--rate-limit",
         type=int,
         default=None,
@@ -239,6 +247,44 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional workspace ID slug for workspace-backed serving.",
     )
+
+    account_p = sub.add_parser(
+        "account",
+        help="Manage operator-provisioned accounts for 'scigraph serve --accounts'.",
+    )
+    account_sub = account_p.add_subparsers(dest="account_action", required=True)
+    for name, helptext in (
+        ("add", "Create an account (prompts for password unless --password-stdin)."),
+        ("list", "List accounts in the store."),
+        ("disable", "Disable an account and revoke its sessions."),
+        ("enable", "Re-enable a disabled account."),
+        ("passwd", "Rotate an account password (revokes its sessions)."),
+        ("remove", "Delete an account and revoke its sessions."),
+    ):
+        sp = account_sub.add_parser(name, help=helptext)
+        sp.add_argument(
+            "--file",
+            type=str,
+            required=True,
+            help="Accounts JSON file (same path passed to serve --accounts).",
+        )
+        if name != "list":
+            sp.add_argument(
+                "--email", type=str, required=True, help="Account email address."
+            )
+        if name == "add":
+            sp.add_argument("--role", type=str, required=True,
+                            choices=["reader", "ingestor", "adjudicator", "admin"])
+            sp.add_argument("--org", type=str, required=True,
+                            help="Organization ID the account belongs to.")
+            sp.add_argument("--label", type=str, default=None,
+                            help="Display label (default: email).")
+            sp.add_argument("--password-stdin", action="store_true",
+                            help="Read the password from stdin (one line) instead of prompting.")
+        if name == "passwd":
+            sp.add_argument("--password-stdin", action="store_true",
+                            help="Read the new password from stdin (one line) "
+                            "instead of prompting.")
 
     consensus_p = sub.add_parser(
         "consensus",
@@ -930,12 +976,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             port=int(args.port) if args.port is not None else None,
             store=args.store,
             tokens=args.tokens,
+            accounts=args.accounts,
             rate_limit=args.rate_limit,
             rate_window=float(args.rate_window) if args.rate_window is not None else None,
             workspace_root=args.workspace_root,
             org=args.org,
             workspace=args.workspace,
         )
+    if args.command == "account":
+        return _cmd_account(args)
     if args.command == "consensus":
         return _cmd_consensus(
             store=str(args.store),

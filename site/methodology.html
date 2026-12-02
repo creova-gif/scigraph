@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Methodology — scigraph</title>
+<meta name="description" content="What 'verified' means in scigraph — and what it doesn't. Verification binds claims to verbatim source spans and confirms statistics against the paper text. It is not a truth judgment: study quality, replicability, and consensus are outside the verifier's scope by design.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="scigraph — methodology: what verified means">
+<meta property="og:description" content="Verification = quotation + statistics confirmed verbatim — not truth. The six-layer semantics, stated plainly.">
+<meta property="og:image" content="https://creova-gif.github.io/scigraph/assets/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-nav">
+  <a class="brand" href="index.html"><img src="assets/wordmark-extended.svg" alt="scigraph[I×C×O]" width="220" height="28"></a>
+  <nav aria-label="Site">
+    <a href="docs.html">DOCS</a>
+    <a href="security.html">SECURITY</a>
+    <a href="changelog.html">CHANGELOG</a>
+    <a href="status.html">STATUS</a>
+    <a href="pricing.html">PRICING</a>
+    <a href="methodology.html" aria-current="page">METHODOLOGY</a>
+    <a class="cta" href="docs.html#install">INSTALL</a>
+  </nav>
+</header>
+
+<main id="main">
+
+  <section class="hero wrap" aria-label="Methodology">
+    <div class="tag">&#9632; Methodology — what &ldquo;verified&rdquo; means here — and what it doesn&rsquo;t</div>
+    <h1 style="font-size:clamp(28px,3.5vw,40px)">A receipt, not a verdict on truth.</h1>
+    <p class="sub">Every claim scigraph admits carries a verifiable chain back to its source text. This page states exactly what that chain does — and does not — establish.</p>
+  </section>
+
+  <section class="section wrap" aria-labelledby="means-h">
+    <div class="two-col" style="gap:32px">
+      <div class="card" style="padding:28px">
+        <div class="id"><span>VERIFIED MEANS</span><span class="st">&#9632;</span></div>
+        <p style="font-size:13px;line-height:1.9;color:var(--sg-ink-70)">the claim matches its paper, verbatim — quote bound to a span, statistics confirmed against source text, DOI provenance checked, duplicates screened. Verification = quotation + statistics confirmed verbatim — not truth.</p>
+      </div>
+      <div class="card rej" style="padding:28px">
+        <div class="id"><span>VERIFIED DOES NOT MEAN</span><span class="st">&#9633;</span></div>
+        <p style="font-size:13px;line-height:1.9;color:var(--sg-ink-70)">true. Study quality, sample adequacy, replicability, novelty — outside the verifier&rsquo;s scope by design. Consensus scores are evidence-weighted opinions over verified claims, not ground truth.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap" aria-labelledby="ladder-h">
+    <div class="tag">The semantics ladder — six layers, in order</div>
+    <h2 id="ladder-h">Claims carry layers. Verification happens at one of them.</h2>
+    <p class="lede" style="margin-top:16px">A claim is not a single object — it is a stack of increasingly committed representations. Only layer 4 is produced by the deterministic gate; everything above and below it is context, not proof.</p>
+    <div class="ladder" role="list" aria-label="Claim semantics layers">
+      <div class="r" role="listitem"><span class="l">L1 · SOURCE</span><span class="d">paper text — PDF extraction, XML, CSV rows; the only ground the verifier trusts</span><span class="o">RAW TEXT</span></div>
+      <div class="r" role="listitem"><span class="l">L2 · EXTRACTED</span><span class="d">typed claim candidate with a proposed evidence span</span><span class="o">CANDIDATE</span></div>
+      <div class="r" role="listitem"><span class="l">L3 · GATE-CHECKED</span><span class="d">quote, p-value, n, and DOI checked verbatim against L1; failures retained with reasons</span><span class="o">VERDICT</span></div>
+      <div class="r" role="listitem"><span class="l">L4 · VERIFIED / REJECTED</span><span class="d">admitted claim bound to its span — or a first-class rejection record</span><span class="o">ADMITTED &#9633;</span></div>
+      <div class="r" role="listitem"><span class="l">L5 · GRAPH RELATION</span><span class="d">claims linked by typed edges; contradictions isolated as named specimens</span><span class="o">EDGE</span></div>
+      <div class="r" role="listitem"><span class="l">L6 · CONSENSUS</span><span class="d">evidence-weighted aggregate over verified claims — an opinion with receipts, not ground truth</span><span class="o">SCORE</span></div>
+    </div>
+    <div class="strip" role="note">
+      <span>THE GATE ONLY TOUCHES L1&ndash;L4. L5 and L6 inherit its discipline — nothing enters the graph or the consensus unverified.</span>
+      <span class="sig">&#9632; VERIFIED SOURCE &ne; SCIENTIFIC TRUTH</span>
+    </div>
+    <p class="caption" style="margin-top:20px">Deeper detail lives in the <a href="docs.html">docs</a> and the threat model in the <a href="https://github.com/creova-gif/scigraph">repository</a>.</p>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <span>SCIGRAPH &middot; scigraph[I&times;C&times;O] &middot; MIT licensed</span>
+  <span class="honesty">&#9632; VERIFIED SOURCE &ne; SCIENTIFIC TRUTH — the receipt is always attached</span>
+  <span><a href="index.html">home</a><a href="docs.html">docs</a><a href="security.html">security</a><a href="changelog.html">changelog</a><a href="status.html">status</a><a href="pricing.html">pricing</a><a href="signin.html">sign in</a><a href="careers.html">careers</a><a href="contact.html">contact</a><a href="legal.html">legal</a></span>
+</footer>
+</body>
+</html>

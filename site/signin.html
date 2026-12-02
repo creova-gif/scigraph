@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in — scigraph</title>
+<meta name="description" content="scigraph sign-in: hosted workspaces are provisioned under eval license and sign-in happens at your deployment URL — not on this marketing site. Self-hosted deployments use scigraph serve --accounts.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="scigraph — sign in">
+<meta property="og:description" content="No hosted backend on this domain. Sign-in lives in the app at your deployment URL; self-hosted accounts via scigraph serve --accounts.">
+<meta property="og:image" content="https://creova-gif.github.io/scigraph/assets/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-nav">
+  <a class="brand" href="index.html"><img src="assets/wordmark-extended.svg" alt="scigraph[I×C×O]" width="220" height="28"></a>
+  <nav aria-label="Site">
+    <a href="docs.html">DOCS</a>
+    <a href="security.html">SECURITY</a>
+    <a href="changelog.html">CHANGELOG</a>
+    <a href="status.html">STATUS</a>
+    <a href="pricing.html">PRICING</a>
+    <a href="methodology.html">METHODOLOGY</a>
+    <a href="signin.html" aria-current="page">SIGN IN</a>
+  </nav>
+</header>
+
+<main id="main" class="wrap">
+
+  <section class="section" style="border-bottom:none;padding-top:64px" aria-labelledby="si-h">
+    <div class="tag">S26 &middot; Sign in &middot; Hosted workspace</div>
+    <div class="two-col">
+      <div>
+        <h1 id="si-h" style="font-size:clamp(24px,3vw,34px)">Sign in — at your deployment, not ours.</h1>
+        <div class="prose" style="margin-top:20px">
+          <p>This marketing site is fully static: there is no hosted backend, no account database, and nothing here that could authenticate you. The card on the right is the real sign-in surface design — shown honestly, disabled, because the credentials it would check live at <em>your</em> deployment URL.</p>
+          <h2>Where sign-in actually happens</h2>
+          <ul>
+            <li><strong>Hosted workspace (TEAM/ENTERPRISE):</strong> provisioned under eval license. You sign in at the URL we hand you — not on this domain.</li>
+            <li><strong>Self-hosted:</strong> run <span class="mono">scigraph serve --accounts</span> on your own host; accounts and tokens are yours to administer. See the <a href="docs.html">docs</a> for the full flag surface.</li>
+            <li><strong>API token:</strong> every server instance accepts Bearer tokens — scriptable, revocable, no session required.</li>
+          </ul>
+          <p class="caption">Need a hosted workspace? <a href="contact.html#eval-license">Request an eval license</a> — one human reply, no nurture sequence.</p>
+        </div>
+      </div>
+
+      <div>
+        <form class="form auth" aria-label="Sign in — hosted workspace (disabled on this site)">
+          <div class="card-tag">HOSTED WORKSPACE</div>
+          <h2>Sign in</h2>
+          <div>
+            <label for="si-email">Email</label>
+            <input id="si-email" name="email" type="email" autocomplete="username" disabled placeholder="you@institution.edu">
+          </div>
+          <div>
+            <label for="si-pass">Password</label>
+            <input id="si-pass" name="password" type="password" autocomplete="current-password" disabled placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;">
+          </div>
+          <button class="cta" type="button" disabled>SIGN IN &rarr;</button>
+          <a class="alt" href="https://orcid.org/">CONTINUE WITH ORCID</a>
+          <span class="small">DISABLED HERE ON PURPOSE — this domain has no auth backend. Credentials are checked at your deployment URL after eval-license provisioning, or locally via <span class="mono">scigraph serve --accounts</span>. No password is ever sent to this site.</span>
+        </form>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <span>SCIGRAPH &middot; scigraph[I&times;C&times;O] &middot; MIT licensed</span>
+  <span class="honesty">&#9632; VERIFIED SOURCE &ne; SCIENTIFIC TRUTH — and this form verifies nothing</span>
+  <span><a href="index.html">home</a><a href="docs.html">docs</a><a href="security.html">security</a><a href="changelog.html">changelog</a><a href="status.html">status</a><a href="pricing.html">pricing</a><a href="methodology.html">methodology</a><a href="careers.html">careers</a><a href="contact.html">contact</a><a href="legal.html">legal</a></span>
+</footer>
+</body>
+</html>
