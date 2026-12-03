@@ -198,8 +198,13 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **What:** ADR-016 shipped operator-provisioned accounts (`scigraph account`,
   `serve --accounts`, `/api/v1/auth/*`, S26 sign-in, Settings account panel,
   first-run onboarding). Deferred residuals:
-  - **ORCID sign-in:** S26 shows "CONTINUE WITH ORCID" as a hosted-deployment
-    option; requires an OAuth provider decision + ORCID public API client.
+  - ~~**ORCID sign-in:**~~ RESOLVED — OAuth2 authorization-code flow shipped
+    (`/api/v1/auth/orcid/start|callback`, `scigraph.orcid`, config keys
+    `orcid_client_id`/`orcid_client_secret`/`orcid_redirect_uri`/
+    `orcid_member_base_url`/`orcid_public_api_url`). Email-match to
+    provisioned accounts only — no auto-provisioning. Remaining step is
+    operational: register a free ORCID public client and set
+    `orcid_client_id` in `scigraph.toml`.
   - **Self-serve password reset:** reset is operator-mediated via
     `scigraph account passwd`; an email-based reset flow needs an email
     dependency the local-first tool does not otherwise have.

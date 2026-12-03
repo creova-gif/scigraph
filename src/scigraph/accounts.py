@@ -111,6 +111,7 @@ class Account(BaseModel):
     created_at: str
     disabled: bool = False
     workspace_id: str | None = None
+    orcid_id: str | None = None
 
     @field_validator("email")
     @classmethod
@@ -315,24 +316,64 @@ class AccountStore:
             password_ok = verify_password(password, stored_hash)
             if account is None or account.disabled or not password_ok:
                 return None
-            now = _utcnow()
-            # Prune expired sessions so the store stays bounded.
-            for digest, session in list(self._sessions.items()):
-                try:
-                    if _parse_iso(session.expires_at) <= now:
-                        del self._sessions[digest]
-                except ValueError:
+            return self._mint_session_locked(normalized)
+
+    def _mint_session_locked(self, normalized: str) -> str:
+        """Create a session record for an already-validated account email."""
+        now = _utcnow()
+        # Prune expired sessions so the store stays bounded.
+        for digest, session in list(self._sessions.items()):
+            try:
+                if _parse_iso(session.expires_at) <= now:
                     del self._sessions[digest]
-            raw_token = _SESSION_TOKEN_PREFIX + secrets.token_urlsafe(32)
-            digest = hash_bearer_token(raw_token)
-            self._sessions[digest] = SessionRecord(
-                token_sha256=digest,
-                email=normalized,
-                created_at=_iso(now),
-                expires_at=_iso(now + _SESSION_TTL),
+            except ValueError:
+                del self._sessions[digest]
+        raw_token = _SESSION_TOKEN_PREFIX + secrets.token_urlsafe(32)
+        digest = hash_bearer_token(raw_token)
+        self._sessions[digest] = SessionRecord(
+            token_sha256=digest,
+            email=normalized,
+            created_at=_iso(now),
+            expires_at=_iso(now + _SESSION_TTL),
+        )
+        self._persist_locked()
+        return raw_token
+
+    def issue_session_for_email(self, email: str) -> str | None:
+        """Mint a session for an existing enabled account, or None.
+
+        Used after an external identity provider (ORCID) has verified the
+        email; the caller is responsible for having verified it upstream.
+        """
+        try:
+            normalized = normalize_email(email)
+        except ValueError:
+            return None
+        with self._lock:
+            account = self._accounts.get(normalized)
+            if account is None or account.disabled:
+                return None
+            return self._mint_session_locked(normalized)
+
+    def link_orcid_id(self, email: str, orcid_id: str) -> bool:
+        """Record the ORCID iD on an account; first link wins. Returns success."""
+        try:
+            normalized = normalize_email(email)
+        except ValueError:
+            return False
+        with self._lock:
+            account = self._accounts.get(normalized)
+            if account is None:
+                return False
+            if account.orcid_id is not None and account.orcid_id != orcid_id:
+                return False
+            if account.orcid_id == orcid_id:
+                return True
+            self._accounts[normalized] = account.model_copy(
+                update={"orcid_id": orcid_id}
             )
             self._persist_locked()
-            return raw_token
+            return True
 
     def session_info(self, raw_token: str) -> dict[str, object] | None:
         """Public session details for ``/auth/me``, or None if not a session."""
@@ -357,6 +398,7 @@ class AccountStore:
                 "org_id": account.org_id,
                 "workspace_id": account.workspace_id,
                 "label": account.label,
+                "orcid_id": account.orcid_id,
                 "expires_at": session.expires_at,
             }
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **ORCID sign-in (TODO-16):** optional OAuth2 authorization-code flow against ORCID (`/authenticate` scope only). Configure `orcid_client_id` (+ optional `orcid_client_secret`, `orcid_redirect_uri`, sandbox base URLs) in `scigraph.toml` and run `scigraph serve --accounts …` — the sign-in screen then shows a working CONTINUE WITH ORCID button. `GET /api/v1/auth/orcid/start` redirects to ORCID with a single-use, 10-minute state nonce; `GET /api/v1/auth/orcid/callback` exchanges the code, reads ORCID-verified emails from the member record, and email-matches them to operator-provisioned accounts — ORCID never auto-provisions. The matched account's `orcid_id` is recorded on first link; sessions appear in the admin session panel like password logins. All ORCID traffic uses an injectable transport (no new dependencies).
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

@@ -1352,9 +1352,12 @@
       + 'autocomplete="off" placeholder="paste bearer token"></div>'
       + '<button class="sg-btn small solid" type="button" id="sg-login-raw-set">SET TOKEN</button>'
       + '<div id="sg-login-raw-msg" class="sg-caption sg-muted"></div></div>'
-      + '<p class="sg-caption sg-muted" style="margin-top:16px">'
-      + "CONTINUE WITH ORCID — available on hosted deployments issued under "
-      + "eval license. Eval licenses are issued via sales, not self-serve.</p>"
+      + (SG.CTX.orcid_enabled
+        ? '<div style="margin-top:16px"><a class="sg-btn small" '
+          + 'href="/api/v1/auth/orcid/start">CONTINUE WITH ORCID</a></div>'
+        : '<p class="sg-caption sg-muted" style="margin-top:16px">'
+          + "CONTINUE WITH ORCID — available on hosted deployments issued under "
+          + "eval license. Eval licenses are issued via sales, not self-serve.</p>")
       + '<div id="sg-login-msg" class="sg-caption" role="alert" '
       + 'style="margin-top:8px;color:var(--sg-fail,#b3261e)"></div>'
       + "</div>";

@@ -60,6 +60,7 @@ from scigraph.models import (
     Paper,
     PaperVerificationReport,
 )
+from scigraph.orcid import OrcidClient, OrcidConfig
 from scigraph.pipeline import OutputFormat, PipelineConfig, run_pipeline
 from scigraph.provenance import (
     ProvenanceManifest,
@@ -571,6 +572,30 @@ def _cmd_serve(
                     "add users with 'scigraph account add' before serving.\n"
                 )
 
+        orcid_client: OrcidClient | None = None
+        if cfg.orcid_client_id is not None:
+            if account_store is None:
+                sys.stderr.write(
+                    "warning: orcid_client_id configured but --accounts not "
+                    "given — ORCID sign-in disabled.\n"
+                )
+            else:
+                orcid_client = OrcidClient(
+                    OrcidConfig(
+                        client_id=cfg.orcid_client_id,
+                        client_secret=cfg.orcid_client_secret,
+                        redirect_uri=(
+                            cfg.orcid_redirect_uri
+                            or (
+                                f"http://{resolved_host}:{resolved_port}"
+                                "/api/v1/auth/orcid/callback"
+                            )
+                        ),
+                        member_base_url=cfg.orcid_member_base_url,
+                        public_api_url=cfg.orcid_public_api_url,
+                    )
+                )
+
         if (
             tokens is None
             and accounts is None
@@ -623,6 +648,7 @@ def _cmd_serve(
             org_id=resolved_org,
             workspace_id=workspace,
             account_store=account_store,
+            orcid_client=orcid_client,
         )
         server = _resolve_cli_attr("create_http_server", create_http_server)(
             resolved_host, resolved_port, app
