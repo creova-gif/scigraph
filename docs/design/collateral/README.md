@@ -1,7 +1,8 @@
-# AXIOM v1.0 Collateral — KIT-01 + KIT-02
+# AXIOM v1.0 Collateral — KIT-01 + KIT-02 + S15 + KIT-03
 
 Print-ready SVGs generated from the Paper file
-`01M8HV4DQXQQ1TGMG8V6N6WW4A` (artboards KIT-01 `6Z-0`, KIT-02 `83-0`).
+`01M8HV4DQXQQ1TGMG8V6N6WW4A` (artboards KIT-01 `6Z-0`, KIT-02 `83-0`,
+S15 flyer/poster on p1, KIT-03 social kit `IW-0` on p4).
 All text is outlined vector paths — files render identically in print,
 `<img>`, and PDF pipelines without font dependencies.
 
@@ -28,6 +29,26 @@ All text is outlined vector paths — files render identically in print,
 | `backdrop-d-phosphor-moment.svg` | One signal ■ in dim field — verified node |
 | `backdrop-e-accession-register.svg` | CLM/PPR/CONTRA register lines — docs/footers |
 | `backdrop-f-x-node-tile.svg` | ╲■╱ ×-node — avatars/social tiles |
+
+## S15 — Flyer / Poster / Banner / Spec card (C-register)
+
+| File | Size | Use |
+|---|---|---|
+| `poster-a3.svg` | 1122×1587 (A3 portrait) | Wall poster |
+| `hand-bill.svg` | 480×672 (5×7in) | Hand-bill / flyer |
+| `banner-2x1m.svg` | 2000×1000 | Conference banner |
+| `spec-card.svg` | 480×768 (5×8in handout) | "What verification means here" leave-behind |
+
+## KIT-03 — Social Kit
+
+| File | Size | Use |
+|---|---|---|
+| `social-avatar.svg` | 400×400 | Profile avatar (×-node mark on ink) |
+| `social-banner.svg` | 1500×500 | Profile/page header banner |
+| `social-launch-card.svg` | 1080×1080 | Square launch post (bench numbers) |
+
+The OG/social-preview card (1200×630) already ships as
+`docs/design/brand/og-card.svg` + `site/assets/og-card.png`.
 
 ## Regenerating
 
