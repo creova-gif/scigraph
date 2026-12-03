@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
 ### Added
 
 - **Routed multi-org serving (ADR-018):** `scigraph serve --workspace-root R --tokens|--accounts` without `--org`/`--workspace` now serves multiple tenants from one process — each request resolves its `(org_id, workspace_id)` scope from token claims, graphs lazy-load through `WorkspaceManager` into a bounded LRU cache (32), and tenant scope can never come from client parameters. `TokenPolicy` (static `--tokens`) and `Account` (`scigraph account add --workspace`) carry an optional `workspace_id`; org-scoped tokens in routed mode get `403 workspace_scope_required`, unknown workspaces `404`. Bound single-workspace serving is unchanged; `/api/v1/auth/me` and login responses report `workspace_id`; app shell reports `mode: "routed"`.
