@@ -205,8 +205,10 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
     dependency the local-first tool does not otherwise have.
   - **Multi-org account stores:** all accounts share the server's
     `--org`/config `default_org`; per-request org routing is deferred.
-  - **Session listing/revocation UI:** operators manage sessions via CLI
-    (`account disable` revokes all); a per-session admin UI is not built.
+  - ~~**Session listing/revocation UI:**~~ RESOLVED — `GET /api/v1/auth/sessions`
+    + `POST /api/v1/auth/sessions/revoke` (admin role; session id is the
+    one-way token digest) with an ACTIVE SESSIONS panel + revoke buttons in
+    S12 Settings for admin accounts.
   - ~~**`accounts.json` file permissions:**~~ RESOLVED — `_persist_locked` enforces `0600` on POSIX after every atomic write.
 - **Context:** `docs/adr/016-accounts-and-sales-led-commercial-surface.md`.
 - **Effort estimate:** human M / CC M total.

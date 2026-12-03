@@ -133,6 +133,28 @@ class TestAccountStore:
         assert store.revoke_session(token)
         assert not store.revoke_session("sgsess_not-a-real-token")
 
+    def test_list_and_revoke_sessions_by_id(self, tmp_path: Path) -> None:
+        store = _store(tmp_path)
+        token = store.authenticate("alice@example.edu", _PASSWORD)
+        assert token is not None
+        sessions = store.list_sessions()
+        assert len(sessions) == 1
+        entry = sessions[0]
+        assert entry["email"] == "alice@example.edu"
+        assert entry["revoked"] is False
+        # The exposed id is the digest — never the raw token.
+        assert entry["session_id"] != token
+        assert str(entry["session_id"]) in (tmp_path / "accounts.json").read_text()
+
+        # Revoke by id kills the session; second revoke is a no-op.
+        assert store.revoke_session_by_id(str(entry["session_id"]))
+        assert store.session_info(token) is None
+        assert not store.revoke_session_by_id(str(entry["session_id"]))
+        assert not store.revoke_session_by_id("0" * 64)
+        # Revoked sessions are hidden by default, visible on request.
+        assert store.list_sessions() == []
+        assert len(store.list_sessions(include_revoked=True)) == 1
+
     def test_persistence_round_trip(self, tmp_path: Path) -> None:
         path = tmp_path / "accounts.json"
         store = AccountStore(path)
@@ -285,6 +307,89 @@ class TestAuthEndpoints:
         )
         assert status == 403
         assert "org_id" in json.loads(body)["error"]
+
+    def test_session_admin_endpoints(self, tmp_path: Path) -> None:
+        store = AccountStore(tmp_path / "accounts.json")
+        store.add_account(
+            "admin@example.edu", _PASSWORD, role="admin",
+            org_id="demo-org", iterations=1_000,
+        )
+        store.add_account(
+            "alice@example.edu", _PASSWORD, role="reader",
+            org_id="demo-org", iterations=1_000,
+        )
+        gate = AuthGate((), session_resolver=store.resolve_session_policy)
+        app = SciGraphApp(auth_gate=gate, org_id="demo-org", account_store=store)
+
+        def login(email: str) -> str:
+            status, _, body = app.handle_request(
+                "POST", "/api/v1/auth/login",
+                json.dumps({"email": email, "password": _PASSWORD}).encode(),
+            )
+            assert status == 200
+            return str(json.loads(body)["token"])
+
+        admin_token = login("admin@example.edu")
+        reader_token = login("alice@example.edu")
+
+        # Admin lists sessions.
+        status, _, body = app.handle_request(
+            "GET", "/api/v1/auth/sessions",
+            incoming_header=f"Bearer {admin_token}",
+        )
+        assert status == 200
+        sessions = json.loads(body)["sessions"]
+        assert len(sessions) == 2
+        alice_session = next(s for s in sessions if s["email"] == "alice@example.edu")
+
+        # Reader role is denied.
+        status, _, _ = app.handle_request(
+            "GET", "/api/v1/auth/sessions",
+            incoming_header=f"Bearer {reader_token}",
+        )
+        assert status == 403
+
+        # Admin revokes alice's session by id.
+        status, _, body = app.handle_request(
+            "POST", "/api/v1/auth/sessions/revoke",
+            json.dumps({"session_id": alice_session["session_id"]}).encode(),
+            incoming_header=f"Bearer {admin_token}",
+        )
+        assert status == 200
+        assert json.loads(body)["revoked"] is True
+
+        # Alice's token is dead; admin's still works.
+        status, _, _ = app.handle_request(
+            "GET", "/api/v1/auth/me",
+            incoming_header=f"Bearer {reader_token}",
+        )
+        assert status == 401
+        status, _, _ = app.handle_request(
+            "GET", "/api/v1/auth/sessions",
+            incoming_header=f"Bearer {admin_token}",
+        )
+        assert status == 200
+
+        # Bad bodies and unknown ids fail closed.
+        for bad in (b"not json", b"{}", b'{"session_id": 1}'):
+            status, _, _ = app.handle_request(
+                "POST", "/api/v1/auth/sessions/revoke", bad,
+                incoming_header=f"Bearer {admin_token}",
+            )
+            assert status == 400
+        status, _, _ = app.handle_request(
+            "POST", "/api/v1/auth/sessions/revoke",
+            json.dumps({"session_id": "0" * 64}).encode(),
+            incoming_header=f"Bearer {admin_token}",
+        )
+        assert status == 400
+
+        # GET on the revoke path is a method error, not a dispatch.
+        status, _, _ = app.handle_request(
+            "GET", "/api/v1/auth/sessions/revoke",
+            incoming_header=f"Bearer {admin_token}",
+        )
+        assert status == 405
 
     def test_auth_endpoints_require_accounts(self) -> None:
         # Without an AccountStore the auth routes don't exist at all.

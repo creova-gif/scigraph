@@ -837,6 +837,8 @@ class SciGraphApp:
             requires_admin = (
                 (path == "/api/v1/watches" and method == "POST")
                 or (path.startswith("/api/v1/watches/") and method == "DELETE")
+                or path == "/api/v1/auth/sessions"
+                or path == "/api/v1/auth/sessions/revoke"
             )
             required_role: ApiRole = (
                 "admin"
@@ -958,6 +960,18 @@ class SciGraphApp:
             return self._require_get(
                 method, lambda: self._handle_auth_me(incoming_header)
             )
+        if path == "/api/v1/auth/sessions":
+            return self._require_get(
+                method, lambda: self._handle_auth_sessions()
+            )
+        if path == "/api/v1/auth/sessions/revoke":
+            if method != "POST":
+                return _error_response(
+                    HTTPStatus.METHOD_NOT_ALLOWED,
+                    f"Method {method} not allowed",
+                    allow="POST",
+                )
+            return self._handle_auth_sessions_revoke(body)
         if path == "/api/v1/papers":
             return self._require_get(method, lambda: self._handle_papers(params))
         if path == "/api/v1/claims":
@@ -1356,6 +1370,46 @@ class SciGraphApp:
                 },
             )
         return _error_response(HTTPStatus.UNAUTHORIZED, "invalid Bearer token")
+
+    def _handle_auth_sessions(self) -> ServerResponse:
+        store = self.account_store
+        if store is None:
+            return _error_response(
+                HTTPStatus.NOT_FOUND, "Account auth is not enabled on this server"
+            )
+        return _json_response(
+            HTTPStatus.OK, {"sessions": store.list_sessions()}
+        )
+
+    def _handle_auth_sessions_revoke(self, body: bytes) -> ServerResponse:
+        store = self.account_store
+        if store is None:
+            return _error_response(
+                HTTPStatus.NOT_FOUND, "Account auth is not enabled on this server"
+            )
+        if len(body) > MAX_REQUEST_BYTES:
+            return _error_response(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                f"Request body exceeds {MAX_REQUEST_BYTES} bytes",
+            )
+        try:
+            decoded = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, f"Invalid JSON payload: {exc}")
+        if not isinstance(decoded, dict):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST, "Request body must be a JSON object"
+            )
+        session_id = decoded.get("session_id")
+        if not isinstance(session_id, str) or not session_id:
+            return _error_response(
+                HTTPStatus.BAD_REQUEST, "Request body must contain 'session_id' string"
+            )
+        if not store.revoke_session_by_id(session_id):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST, "unknown or already-revoked session"
+            )
+        return _json_response(HTTPStatus.OK, {"revoked": True})
 
     def _benchmark_audit(self) -> dict[str, Any]:
         """Run the deterministic 30-paper audit once; cache the JSON payload.
