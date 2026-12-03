@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 
 from scigraph.accounts import AccountStore, hash_password, verify_password
-from scigraph.security import AuthGate
-from scigraph.server import SciGraphApp
+from scigraph.security import AuthGate, TokenPolicy, hash_bearer_token
+from scigraph.server import _REQUEST_SCOPE, SciGraphApp
+from scigraph.workspace import WorkspaceManager
 
 _PASSWORD = "correct-horse-battery"
 
@@ -401,6 +402,156 @@ class TestAuthEndpoints:
         ):
             status, _, _ = app.handle_request(method, path, b"{}")
             assert status == 404
+
+
+def _routed_app(tmp_path: Path) -> tuple[SciGraphApp, AccountStore]:
+    """Two-tenant routed server: org-a/ws-1 and org-b/ws-2 (ADR-018)."""
+    wm = WorkspaceManager(tmp_path / "wsroot")
+    wm.init_workspace("org-a", "ws-1", "A one")
+    wm.init_workspace("org-b", "ws-2", "B two")
+    store = AccountStore(tmp_path / "accounts.json")
+    store.add_account(
+        "a@x.edu", _PASSWORD, role="adjudicator",
+        org_id="org-a", workspace_id="ws-1", iterations=1_000,
+    )
+    store.add_account(
+        "b@x.edu", _PASSWORD, role="adjudicator",
+        org_id="org-b", workspace_id="ws-2", iterations=1_000,
+    )
+    store.add_account(
+        "orgonly@x.edu", _PASSWORD, role="admin",
+        org_id="org-a", iterations=1_000,
+    )
+    gate = AuthGate((), session_resolver=store.resolve_session_policy)
+    app = SciGraphApp(auth_gate=gate, workspace_manager=wm, account_store=store)
+    return app, store
+
+
+def _login_as(app: SciGraphApp, email: str) -> str:
+    status, _, body = app.handle_request(
+        "POST", "/api/v1/auth/login",
+        json.dumps({"email": email, "password": _PASSWORD}).encode(),
+    )
+    assert status == 200
+    return str(json.loads(body)["token"])
+
+
+class TestRoutedMode:
+    """ADR-018: per-request (org_id, workspace_id) scope from token claims."""
+
+    def test_routed_mode_without_auth_is_fail_closed(self, tmp_path: Path) -> None:
+        # No auth mechanism → no token claims → no scope → empty graph.
+        # The serve CLI rejects this configuration; the app itself
+        # degrades to an empty view rather than guessing a tenant.
+        wm = WorkspaceManager(tmp_path / "wsroot")
+        wm.init_workspace("org-a", "ws-1", "A one")
+        app = SciGraphApp(workspace_manager=wm)
+        assert app.routed_mode
+        status, _, body = app.handle_request("GET", "/api/v1/papers")
+        assert status == 200
+        assert json.loads(body)["count"] == 0
+
+    def test_login_reports_workspace_id(self, tmp_path: Path) -> None:
+        app, _ = _routed_app(tmp_path)
+        status, _, body = app.handle_request(
+            "POST", "/api/v1/auth/login",
+            json.dumps({"email": "a@x.edu", "password": _PASSWORD}).encode(),
+        )
+        assert status == 200
+        payload = json.loads(body)
+        assert payload["workspace_id"] == "ws-1"
+        assert payload["org_id"] == "org-a"
+
+    def test_scoped_tokens_resolve_own_workspace(self, tmp_path: Path) -> None:
+        app, _ = _routed_app(tmp_path)
+        ta = _login_as(app, "a@x.edu")
+        tb = _login_as(app, "b@x.edu")
+
+        # Audit log is workspace-scoped: each tenant sees only its own events.
+        status, _, body = app.handle_request(
+            "GET", "/api/v1/audit", incoming_header=f"Bearer {ta}"
+        )
+        assert status == 200
+        orgs = {e["org_id"] for e in json.loads(body)["events"]}
+        assert orgs == {"org-a"}
+
+        status, _, body = app.handle_request(
+            "GET", "/api/v1/audit", incoming_header=f"Bearer {tb}"
+        )
+        assert status == 200
+        orgs = {e["org_id"] for e in json.loads(body)["events"]}
+        assert orgs == {"org-b"}
+
+    def test_org_scoped_token_rejected_in_routed_mode(self, tmp_path: Path) -> None:
+        app, _ = _routed_app(tmp_path)
+        token = _login_as(app, "orgonly@x.edu")
+        status, _, body = app.handle_request(
+            "GET", "/api/v1/papers", incoming_header=f"Bearer {token}"
+        )
+        assert status == 403
+        assert "workspace_scope_required" in json.loads(body)["error"]
+
+    def test_unknown_workspace_fails_closed(self, tmp_path: Path) -> None:
+        app, store = _routed_app(tmp_path)
+        store.add_account(
+            "ghost@x.edu", _PASSWORD, role="reader",
+            org_id="org-a", workspace_id="nope", iterations=1_000,
+        )
+        token = _login_as(app, "ghost@x.edu")
+        status, _, body = app.handle_request(
+            "GET", "/api/v1/papers", incoming_header=f"Bearer {token}"
+        )
+        assert status == 404
+        assert "Workspace not found" in json.loads(body)["error"]
+
+    def test_static_token_workspace_claim(self, tmp_path: Path) -> None:
+        wm = WorkspaceManager(tmp_path / "wsroot")
+        wm.init_workspace("org-b", "ws-2", "B two")
+        raw = "sgstat_routedtoken123"
+        gate = AuthGate(
+            [
+                TokenPolicy(
+                    token_sha256=hash_bearer_token(raw),
+                    org_id="org-b",
+                    role="reader",
+                    label="static",
+                    workspace_id="ws-2",
+                )
+            ]
+        )
+        app = SciGraphApp(auth_gate=gate, workspace_manager=wm)
+        status, _, body = app.handle_request(
+            "GET", "/api/v1/papers", incoming_header=f"Bearer {raw}"
+        )
+        assert status == 200
+        # Org-scoped static token (no workspace_id) is rejected.
+        raw2 = "sgstat_orgtoken123456"
+        app2 = SciGraphApp(
+            auth_gate=AuthGate(
+                [
+                    TokenPolicy(
+                        token_sha256=hash_bearer_token(raw2),
+                        org_id="org-b",
+                        role="reader",
+                        label="static2",
+                    )
+                ]
+            ),
+            workspace_manager=wm,
+        )
+        status, _, body = app2.handle_request(
+            "GET", "/api/v1/papers", incoming_header=f"Bearer {raw2}"
+        )
+        assert status == 403
+
+    def test_scope_does_not_leak_between_requests(self, tmp_path: Path) -> None:
+        app, _ = _routed_app(tmp_path)
+        ta = _login_as(app, "a@x.edu")
+        app.handle_request(
+            "GET", "/api/v1/papers", incoming_header=f"Bearer {ta}"
+        )
+        # The request-scoped contextvar is restored after dispatch.
+        assert _REQUEST_SCOPE.get() is None
 
 
 def test_account_store_rejects_corrupt_file(tmp_path: Path) -> None:

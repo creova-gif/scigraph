@@ -110,6 +110,7 @@ class Account(BaseModel):
     label: str
     created_at: str
     disabled: bool = False
+    workspace_id: str | None = None
 
     @field_validator("email")
     @classmethod
@@ -207,6 +208,7 @@ class AccountStore:
         role: ApiRole,
         org_id: str,
         label: str | None = None,
+        workspace_id: str | None = None,
         iterations: int = _PASSWORD_ITERATIONS,
     ) -> Account:
         """Create a user. Raises ValueError on bad input or duplicate email."""
@@ -218,6 +220,8 @@ class AccountStore:
             )
         if not org_id.strip():
             raise ValueError("org_id must be a non-empty string")
+        if workspace_id is not None and not workspace_id.strip():
+            raise ValueError("workspace_id must be a non-empty slug or null")
         account = Account(
             email=normalized,
             password_hash=hash_password(password, iterations=iterations),
@@ -225,6 +229,9 @@ class AccountStore:
             org_id=org_id.strip(),
             label=(label or normalized)[:200],
             created_at=_iso(_utcnow()),
+            workspace_id=(
+                workspace_id.strip() if workspace_id is not None else None
+            ),
         )
         with self._lock:
             if normalized in self._accounts:
@@ -348,6 +355,7 @@ class AccountStore:
                 "email": account.email,
                 "role": account.role,
                 "org_id": account.org_id,
+                "workspace_id": account.workspace_id,
                 "label": account.label,
                 "expires_at": session.expires_at,
             }
@@ -362,6 +370,11 @@ class AccountStore:
             org_id=str(info["org_id"]),
             role=info["role"],  # type: ignore[arg-type]
             label=f"user:{info['email']}",
+            workspace_id=(
+                str(info["workspace_id"])
+                if info.get("workspace_id") is not None
+                else None
+            ),
         )
 
     def revoke_session(self, raw_token: str) -> bool:

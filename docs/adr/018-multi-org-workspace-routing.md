@@ -1,5 +1,5 @@
 # ADR-018: Multi-Org Workspace Routing for Hosted Serving
-- **Status:** Proposed
+- **Status:** Accepted
 - **Owner:** Justin Mafie
 
 ## Context
@@ -48,15 +48,15 @@ The house invariants that constrain the design:
 
    - **Bound mode (unchanged):** `--org` + `--workspace` given → single
      workspace graph loaded at startup; org check stays as-is.
-   - **Routed mode (new):** `--workspace-root` + `--accounts` (or
-     `--tokens`) given *without* `--org`/`--workspace` → no graph is
+   - **Routed mode (new):** `--workspace-root` + `--tokens` (or
+     `--accounts`) given *without* `--org`/`--workspace` → no graph is
      loaded at startup. Each authenticated request resolves its scope
      from the token's `(org_id, workspace_id)` claims.
 
-   Mixing the two (`--org` without `--workspace`, or vice versa) is a
-   startup error. Routed mode without any auth mechanism is a startup
-   error — an unauthenticated multi-tenant server has no scope to
-   resolve.
+   `--org` alone remains valid: it scopes auth org-matching without
+   binding a workspace (pre-existing behavior for standalone stores and
+   unbound workspace serving). Routed mode engages only when *neither*
+   `--org` nor `--workspace` is in effect.
 
 3. **Scope comes from the token, never the request.** In routed mode,
    workspace-scoped endpoints ignore any client-supplied org/workspace

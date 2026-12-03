@@ -203,8 +203,12 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
   - **Self-serve password reset:** reset is operator-mediated via
     `scigraph account passwd`; an email-based reset flow needs an email
     dependency the local-first tool does not otherwise have.
-  - **Multi-org account stores:** all accounts share the server's
-    `--org`/config `default_org`; per-request org routing is deferred.
+  - ~~**Multi-org account stores:**~~ RESOLVED (ADR-018) — routed serving
+    mode: `serve --workspace-root R --tokens|--accounts` without
+    `--org`/`--workspace` resolves `(org_id, workspace_id)` per request
+    from token claims; `TokenPolicy`/`Account`/`scigraph account add`
+    carry an optional `workspace_id`; graphs lazy-load into a bounded
+    LRU cache. Bound single-workspace mode unchanged.
   - ~~**Session listing/revocation UI:**~~ RESOLVED — `GET /api/v1/auth/sessions`
     + `POST /api/v1/auth/sessions/revoke` (admin role; session id is the
     one-way token digest) with an ACTIVE SESSIONS panel + revoke buttons in

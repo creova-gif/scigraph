@@ -276,6 +276,10 @@ def build_parser() -> argparse.ArgumentParser:
                             choices=["reader", "ingestor", "adjudicator", "admin"])
             sp.add_argument("--org", type=str, required=True,
                             help="Organization ID the account belongs to.")
+            sp.add_argument("--workspace", type=str, default=None,
+                            help="Workspace ID slug the account is scoped to "
+                            "(routed multi-org serving, ADR-018; omit for "
+                            "org-level accounts).")
             sp.add_argument("--label", type=str, default=None,
                             help="Display label (default: email).")
             sp.add_argument("--password-stdin", action="store_true",
