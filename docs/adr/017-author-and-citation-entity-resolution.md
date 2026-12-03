@@ -1,5 +1,5 @@
 # ADR-017: Author and Citation Entity Resolution
-- **Status:** Proposed
+- **Status:** Accepted
 - **Owner:** Justin Mafie
 
 ## Context
