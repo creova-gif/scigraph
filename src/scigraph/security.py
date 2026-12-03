@@ -40,6 +40,7 @@ class TokenPolicy(BaseModel):
     org_id: str
     role: ApiRole
     label: str
+    workspace_id: str | None = None
 
     @field_validator("token_sha256")
     @classmethod
@@ -47,6 +48,16 @@ class TokenPolicy(BaseModel):
         if _SHA256_HEX_RE.fullmatch(value) is None:
             raise ValueError("token_sha256 must be a 64-character hexadecimal string")
         return value.lower()
+
+    @field_validator("workspace_id")
+    @classmethod
+    def _validate_workspace_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("workspace_id must be a non-empty slug or null")
+        return stripped
 
 
 class AuthDecision(BaseModel):
@@ -60,6 +71,7 @@ class AuthDecision(BaseModel):
     org_id: str | None = None
     role: ApiRole | None = None
     label: str | None = None
+    workspace_id: str | None = None
 
 
 class AuthGate:
@@ -160,6 +172,7 @@ class AuthGate:
                 org_id=matched_policy.org_id,
                 role=matched_policy.role,
                 label=matched_policy.label,
+                workspace_id=matched_policy.workspace_id,
             )
 
         return AuthDecision(
@@ -169,6 +182,7 @@ class AuthGate:
             org_id=matched_policy.org_id,
             role=matched_policy.role,
             label=matched_policy.label,
+            workspace_id=matched_policy.workspace_id,
         )
 
 

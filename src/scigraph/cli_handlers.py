@@ -538,7 +538,6 @@ def _cmd_serve(
                 "scope auth org matching on a standalone store.\n"
             )
             return 2
-
         resolved_store = (
             store
             if store is not None
@@ -547,6 +546,21 @@ def _cmd_serve(
         resolved_rate_limit = rate_limit if rate_limit is not None else cfg.rate_limit
         resolved_rate_window = cfg.rate_window_seconds if rate_window is None else rate_window
         resolved_org = org if org is not None else cfg.default_org
+
+        if (
+            resolved_workspace_root is not None
+            and resolved_org is None
+            and workspace is None
+            and tokens is None
+            and accounts is None
+        ):
+            sys.stderr.write(
+                "Failed to start server: routed multi-org mode "
+                "(--workspace-root without --org/--workspace) requires "
+                "--tokens or --accounts; there is no scope to resolve "
+                "for unauthenticated requests (ADR-018).\n"
+            )
+            return 2
 
         account_store: AccountStore | None = None
         if accounts is not None:
@@ -1708,10 +1722,17 @@ def _cmd_account(args: argparse.Namespace) -> int:
                 role=args.role,
                 org_id=args.org,
                 label=args.label,
+                workspace_id=getattr(args, "workspace", None),
             )
             sys.stdout.write(
                 f"Created account {account.email} "
-                f"(role={account.role}, org={account.org_id})\n"
+                f"(role={account.role}, org={account.org_id}"
+                + (
+                    f", workspace={account.workspace_id}"
+                    if account.workspace_id
+                    else ""
+                )
+                + ")\n"
             )
             return 0
 
@@ -1724,7 +1745,13 @@ def _cmd_account(args: argparse.Namespace) -> int:
                 state = "disabled" if account.disabled else "active"
                 sys.stdout.write(
                     f"{account.email}  role={account.role}  "
-                    f"org={account.org_id}  {state}  "
+                    f"org={account.org_id}"
+                    + (
+                        f"  ws={account.workspace_id}"
+                        if account.workspace_id
+                        else ""
+                    )
+                    + f"  {state}  "
                     f"created={account.created_at}\n"
                 )
             return 0

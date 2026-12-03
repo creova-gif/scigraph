@@ -8,7 +8,9 @@ import sqlite3
 import threading
 import time
 import uuid
+from collections import OrderedDict
 from collections.abc import Callable
+from contextvars import ContextVar
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -49,7 +51,13 @@ from scigraph.models import (
     ReviewResolutionRequest,
     rederive_untrusted_doi_provenance,
 )
-from scigraph.security import ApiRole, AuthGate, SlidingWindowRateLimiter, TokenPolicy
+from scigraph.security import (
+    ApiRole,
+    AuthDecision,
+    AuthGate,
+    SlidingWindowRateLimiter,
+    TokenPolicy,
+)
 from scigraph.signatures import (
     contradiction_signature_for_pair,
     pair_condition_keys,
@@ -57,6 +65,22 @@ from scigraph.signatures import (
 from scigraph.workspace import WorkspaceAction, WorkspaceManager
 from solver.prioritizer import prioritize_experiments
 from solver.symbolic import detect_contradictions, propose_falsifiable_experiments
+
+# Per-request tenant scope for routed (multi-org) serving, ADR-018.
+# Set by _route_request after the auth guard resolves the caller's
+# (org_id, workspace_id) claims; read by the graph/org_id/workspace_id
+# properties. None in bound and standalone modes.
+_REQUEST_SCOPE: ContextVar[tuple[str, str] | None] = ContextVar(
+    "scigraph_request_scope", default=None
+)
+# The AuthGate decision for the in-flight request, stashed by
+# _evaluate_pre_body_guards so _route_request can derive scope even when
+# guards ran earlier in the handler thread (skip_pre_body_guards path).
+_REQUEST_DECISION: ContextVar[AuthDecision | None] = ContextVar(
+    "scigraph_request_decision", default=None
+)
+
+_GRAPH_CACHE_LIMIT = 32
 
 MAX_REQUEST_BYTES = 2 * 1024 * 1024
 # Overall deadline for reading one request body. The socket timeout is
@@ -704,30 +728,118 @@ class SciGraphApp:
         self.auth_gate: AuthGate | None = auth_gate
         self.rate_limiter: SlidingWindowRateLimiter | None = rate_limiter
         self.workspace_manager: WorkspaceManager | None = workspace_manager
-        self.org_id: str | None = org_id
-        self.workspace_id: str | None = workspace_id
+        self._bound_org_id: str | None = org_id
+        self._bound_workspace_id: str | None = workspace_id
         self.account_store: AccountStore | None = account_store
         self._auth_login_limiter = (
             SlidingWindowRateLimiter(max_requests=10, window_seconds=60.0)
             if account_store is not None
             else None
         )
+        # Routed mode resolves (org_id, workspace_id) per request from
+        # token claims (ADR-018); bound/standalone modes use _local_graph.
+        self._graph_cache: OrderedDict[tuple[str, str], ClaimGraph] = OrderedDict()
+        self._graph_cache_lock = threading.Lock()
+        self._workspace_known: set[tuple[str, str]] = set()
         if graph is not None:
-            self.graph: ClaimGraph = graph
+            self._local_graph: ClaimGraph = graph
         elif (
             workspace_manager is not None
             and org_id is not None
             and workspace_id is not None
         ):
-            self.graph = workspace_manager.load_graph(org_id, workspace_id)
+            self._local_graph = workspace_manager.load_graph(org_id, workspace_id)
         else:
-            self.graph = ClaimGraph()
+            self._local_graph = ClaimGraph()
         self._lock = threading.Lock()
         self._started_at: float = time.monotonic()
         self._requests_total: int = 0
         self._errors_total: int = 0
         self._rate_limited_total: int = 0
         self._benchmark_audit_payload: dict[str, Any] | None = None
+
+    # ---------- tenant scope (ADR-018) ----------
+
+    @property
+    def routed_mode(self) -> bool:
+        """True when the server resolves (org, workspace) per request."""
+        return (
+            self.workspace_manager is not None
+            and self._bound_org_id is None
+            and self._bound_workspace_id is None
+        )
+
+    @property
+    def org_id(self) -> str | None:
+        scope = _REQUEST_SCOPE.get()
+        if scope is not None:
+            return scope[0]
+        return self._bound_org_id
+
+    @org_id.setter
+    def org_id(self, value: str | None) -> None:
+        self._bound_org_id = value
+
+    @property
+    def workspace_id(self) -> str | None:
+        scope = _REQUEST_SCOPE.get()
+        if scope is not None:
+            return scope[1]
+        return self._bound_workspace_id
+
+    @workspace_id.setter
+    def workspace_id(self, value: str | None) -> None:
+        self._bound_workspace_id = value
+
+    @property
+    def graph(self) -> ClaimGraph:
+        if self.routed_mode:
+            scope = _REQUEST_SCOPE.get()
+            if scope is not None:
+                return self._graph_for(scope[0], scope[1])
+        return self._local_graph
+
+    @graph.setter
+    def graph(self, value: ClaimGraph) -> None:
+        scope = _REQUEST_SCOPE.get()
+        if self.routed_mode and scope is not None:
+            with self._graph_cache_lock:
+                self._graph_cache[scope] = value
+                self._graph_cache.move_to_end(scope)
+                while len(self._graph_cache) > _GRAPH_CACHE_LIMIT:
+                    self._graph_cache.popitem(last=False)
+        else:
+            self._local_graph = value
+
+    def _graph_for(self, org_id: str, workspace_id: str) -> ClaimGraph:
+        """Load (or reuse) the graph for a routed-mode tenant scope."""
+        key = (org_id, workspace_id)
+        with self._graph_cache_lock:
+            cached = self._graph_cache.get(key)
+            if cached is not None:
+                self._graph_cache.move_to_end(key)
+                return cached
+        assert self.workspace_manager is not None
+        graph = self.workspace_manager.load_graph(org_id, workspace_id)
+        with self._graph_cache_lock:
+            self._graph_cache[key] = graph
+            self._graph_cache.move_to_end(key)
+            while len(self._graph_cache) > _GRAPH_CACHE_LIMIT:
+                self._graph_cache.popitem(last=False)
+        return graph
+
+    def _workspace_exists(self, org_id: str, workspace_id: str) -> bool:
+        """Cached existence check for routed-mode scope validation."""
+        key = (org_id, workspace_id)
+        if key in self._workspace_known:
+            return True
+        assert self.workspace_manager is not None
+        try:
+            self.workspace_manager.get_workspace(org_id, workspace_id)
+        except (FileNotFoundError, ValueError):
+            return False
+        self._workspace_known.add(key)
+        return True
 
     def handle_request(
         self,
@@ -786,6 +898,9 @@ class SciGraphApp:
         incoming_header: str | None,
         remote_addr: str,
     ) -> ServerResponse | None:
+        # Fresh decision slot per evaluation; the skip_pre_body_guards
+        # dispatch path relies on the value stashed by the earlier call.
+        _REQUEST_DECISION.set(None)
         if self.rate_limiter is not None:
             allowed, retry_after = self.rate_limiter.check(remote_addr)
             if not allowed:
@@ -850,13 +965,32 @@ class SciGraphApp:
                 )
             )
             decision = self.auth_gate.authorize(incoming_header, required_role)
+            _REQUEST_DECISION.set(decision)
             if not decision.allowed:
                 return _error_response(decision.status_code, decision.reason)
-            if self.org_id is not None and decision.org_id != self.org_id:
+            if (
+                self._bound_org_id is not None
+                and decision.org_id != self._bound_org_id
+            ):
                 return _error_response(
                     HTTPStatus.FORBIDDEN,
                     "Token org_id does not match workspace org_id",
                 )
+            if self.routed_mode:
+                # ADR-018: scope comes from token claims only. Org-scoped
+                # tokens (no workspace_id) and unknown workspaces fail closed.
+                if not decision.org_id or not decision.workspace_id:
+                    return _error_response(
+                        HTTPStatus.FORBIDDEN,
+                        "workspace_scope_required: token lacks a workspace_id claim",
+                    )
+                if not self._workspace_exists(
+                    decision.org_id, decision.workspace_id
+                ):
+                    return _error_response(
+                        HTTPStatus.NOT_FOUND,
+                        f"Workspace not found: {decision.org_id}/{decision.workspace_id}",
+                    )
 
         return None
 
@@ -870,14 +1004,18 @@ class SciGraphApp:
         *,
         skip_pre_body_guards: bool = False,
     ) -> ServerResponse:
-        resp = self._route_request(
-            method,
-            target,
-            body,
-            incoming_header,
-            remote_addr,
-            skip_pre_body_guards=skip_pre_body_guards,
-        )
+        previous_scope = _REQUEST_SCOPE.get()
+        try:
+            resp = self._route_request(
+                method,
+                target,
+                body,
+                incoming_header,
+                remote_addr,
+                skip_pre_body_guards=skip_pre_body_guards,
+            )
+        finally:
+            _REQUEST_SCOPE.set(previous_scope)
         self._record_metrics(resp.status)
         return resp
 
@@ -900,6 +1038,19 @@ class SciGraphApp:
             )
             if guard_resp is not None:
                 return guard_resp
+
+        if self.routed_mode:
+            # ADR-018: derive tenant scope from the authenticated claims
+            # stashed by the guard. Ungated paths (health, shell) get no
+            # scope and see the empty local graph.
+            decision = _REQUEST_DECISION.get()
+            if (
+                decision is not None
+                and decision.allowed
+                and decision.org_id
+                and decision.workspace_id
+            ):
+                _REQUEST_SCOPE.set((decision.org_id, decision.workspace_id))
 
         try:
             parsed = urlsplit(target)
@@ -1158,7 +1309,11 @@ class SciGraphApp:
             "org_id": self.org_id,
             "workspace_id": self.workspace_id,
             "api_version": _API_VERSION,
-            "mode": "workspace" if workspace_bound else "local",
+            "mode": (
+                "routed"
+                if self.routed_mode
+                else ("workspace" if workspace_bound else "local")
+            ),
             "auth_required": bool(
                 self.auth_gate is not None and self.auth_gate.enabled
             ),
@@ -1317,6 +1472,7 @@ class SciGraphApp:
                 "email": info["email"] if info else email,
                 "role": info["role"] if info else None,
                 "org_id": info["org_id"] if info else None,
+                "workspace_id": info.get("workspace_id") if info else None,
                 "label": info["label"] if info else None,
                 "expires_at": info["expires_at"] if info else None,
             },
@@ -1366,6 +1522,7 @@ class SciGraphApp:
                     "kind": "token",
                     "role": decision.role,
                     "org_id": decision.org_id,
+                    "workspace_id": decision.workspace_id,
                     "label": decision.label,
                 },
             )
