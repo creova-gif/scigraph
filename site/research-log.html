@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research log — scigraph</title>
+<meta name="description" content="scigraph research log: short notes on the mechanisms behind evidence verification, contradiction detection, and reproducibility tracking.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="scigraph — research log">
+<meta property="og:description" content="Notes on the machinery: reject drawers, gate checks, UNSAT cores, and deterministic claim glyphs.">
+<meta property="og:image" content="https://creova-gif.github.io/scigraph/assets/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-nav">
+  <a class="brand" href="index.html"><img src="assets/wordmark-extended.svg" alt="scigraph[I×C×O]" width="220" height="28"></a>
+  <nav aria-label="Site">
+    <a href="docs.html">DOCS</a>
+    <a href="security.html">SECURITY</a>
+    <a href="changelog.html">CHANGELOG</a>
+    <a href="status.html">STATUS</a>
+    <a href="pricing.html">PRICING</a>
+    <a href="methodology.html">METHODOLOGY</a>
+    <a class="cta" href="https://github.com/creova-gif/scigraph">SOURCE: GITHUB</a>
+  </nav>
+</header>
+
+<main id="main" class="wrap">
+
+  <section class="section" style="border-bottom:none;padding-top:64px" aria-labelledby="rl-h">
+    <div class="tag">Research log — notes on the machinery, not the marketing</div>
+    <h1 id="rl-h">Research log</h1>
+    <p class="lede" style="margin-top:16px">Short entries on the mechanisms that decide what scigraph admits, rejects, and flags. Every claim below describes shipped behavior — the code is the source of truth.</p>
+
+    <div class="release">
+      <div class="v">LOG-0042<br><span class="state ship">&#9632; VERIFIED</span></div>
+      <div>
+        <h2>Why we keep the reject drawer</h2>
+        <p>Ingested claims that fail verification aren't deleted — they're retained with their rejection reason in an append-only log. On the benchmark corpus that's 189 rejects next to 311 accepts. The drawer is the audit trail, not the embarrassment: a reader can inspect exactly which gate failed and why, and re-runs are deterministic so the same input produces the same verdict.</p>
+      </div>
+    </div>
+
+    <div class="release">
+      <div class="v">LOG-0041<br><span class="state ship">&#9632; VERIFIED</span></div>
+      <div>
+        <h2>Gate-check: how a claim earns the green lozenge</h2>
+        <p>A claim only reaches <em>verified</em> when its quotation is bound to a verbatim span of the source text, its DOI (when present) resolves to a provenance tier, and the statistical evidence passes the numeric gates. Each gate fails closed — ambiguous or missing evidence yields <em>needs review</em>, never a silent pass. The verdict is reproducible from the stored span alone.</p>
+      </div>
+    </div>
+
+    <div class="release">
+      <div class="v">LOG-0040<br><span class="state ship">&#9632; VERIFIED</span></div>
+      <div>
+        <h2>UNSAT cores as research gaps</h2>
+        <p>When the claim set is unsatisfiable, the solver extracts a minimal unsatisfiable core — the smallest subset of claims that can't all be true. Those cores are surfaced as research gaps: concrete, named contradictions an investigator can actually run an experiment against, rather than a vague "the literature disagrees" flag.</p>
+      </div>
+    </div>
+
+    <div class="release">
+      <div class="v">LOG-0039<br><span class="state ship">&#9632; VERIFIED</span></div>
+      <div>
+        <h2>Deterministic claim glyphs from sha256</h2>
+        <p>Every claim gets a glyph derived from the sha256 of its canonical tuple — same claim, same glyph, across runs, machines, and exports. The glyphs are content-addressed, so two papers asserting the same tuple share a mark and divergent wordings don't collide. It's how the graph stays legible at corpus scale without a database lookup.</p>
+      </div>
+    </div>
+
+    <p class="caption" style="margin-top:24px">Entries describe mechanisms as implemented in <a href="https://github.com/creova-gif/scigraph">creova-gif/scigraph</a>. New entries appear as the machinery changes — proposed work is labeled, never implied.</p>
+
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <span>SCIGRAPH &middot; scigraph[I&times;C&times;O] &middot; MIT licensed</span>
+  <span class="honesty">&#9632; VERIFIED SOURCE &ne; SCIENTIFIC TRUTH</span>
+  <span><a href="index.html">home</a><a href="docs.html">docs</a><a href="security.html">security</a><a href="changelog.html">changelog</a><a href="research-log.html">research log</a><a href="status.html">status</a><a href="contact.html">contact</a><a href="pricing.html">pricing</a><a href="methodology.html">methodology</a><a href="signin.html">sign in</a><a href="careers.html">careers</a><a href="legal.html">legal</a></span>
+</footer>
+</body>
+</html>
