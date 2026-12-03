@@ -19,7 +19,11 @@ from graph.canonicalizer import EntityCanonicalizer
 from graph.claim_graph import ClaimGraph
 from graph.scoring import compute_topic_consensus, score_claim_evidence
 from graph.store import GraphSQLiteStore, load_graph_json, save_graph_json
-from ingest.connectors import fetch_arxiv_papers, fetch_europepmc_papers
+from ingest.connectors import (
+    enrich_reference_dois,
+    fetch_arxiv_papers,
+    fetch_europepmc_papers,
+)
 from ingest.corpus_loader import load_papers_from_path
 from ingest.extractor import (
     extract_claims_from_paper,
@@ -998,7 +1002,13 @@ def _cmd_workspace(args: argparse.Namespace) -> int:
     return 2
 
 
-def _cmd_fetch(source: str, query: str, output: str, max_results: int) -> int:
+def _cmd_fetch(
+    source: str,
+    query: str,
+    output: str,
+    max_results: int,
+    include_references: bool = False,
+) -> int:
     try:
         if source == "arxiv":
             papers = _resolve_cli_attr("fetch_arxiv_papers", fetch_arxiv_papers)(
@@ -1008,6 +1018,8 @@ def _cmd_fetch(source: str, query: str, output: str, max_results: int) -> int:
             papers = _resolve_cli_attr("fetch_europepmc_papers", fetch_europepmc_papers)(
                 query, max_results=max_results
             )
+            if include_references:
+                papers = enrich_reference_dois(papers)
         else:
             raise ValueError(f"Unsupported fetch source: {source!r}")
         payload = {"papers": [paper.model_dump(mode="json") for paper in papers]}

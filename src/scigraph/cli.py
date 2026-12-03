@@ -556,6 +556,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=10,
         help="Maximum number of papers to fetch (1-100).",
     )
+    fetch_p.add_argument(
+        "--references",
+        action="store_true",
+        help="Enrich EuropePMC papers with structured reference DOIs "
+        "(one fullTextXML fetch per PMCID paper; enables citation edges "
+        "per ADR-017).",
+    )
 
     prov_p = sub.add_parser(
         "provenance",
@@ -1034,6 +1041,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             query=str(args.query),
             output=str(args.output),
             max_results=int(args.max_results),
+            include_references=bool(getattr(args, "references", False)),
         )
     if args.command == "provenance":
         return _cmd_provenance(args)

@@ -1,7 +1,10 @@
 from ingest.connectors import (
+    enrich_reference_dois,
     fetch_arxiv_papers,
     fetch_europepmc_papers,
+    fetch_europepmc_references,
     parse_arxiv_atom_xml,
+    parse_europepmc_fulltext_xml,
     parse_europepmc_json,
 )
 from ingest.corpus_loader import load_papers_from_path
@@ -38,6 +41,7 @@ from ingest.verifier import verify_claim_verbatim, verify_paper_claims
 __all__ = [
     "OPEN_ACCESS_5_PDF_LAYOUTS",
     "ClaimExtractor",
+    "enrich_reference_dois",
     "ExtractionBudget",
     "ExtractionBudgetError",
     "ExtractionOutcome",
@@ -57,12 +61,14 @@ __all__ = [
     "extract_text_from_pdf_bytes",
     "fetch_arxiv_papers",
     "fetch_europepmc_papers",
+    "fetch_europepmc_references",
     "load_papers_from_csv",
     "load_papers_from_path",
     "normalize_pdf_text",
     "order_layout_blocks",
     "parse_arxiv_atom_xml",
     "parse_europepmc_json",
+    "parse_europepmc_fulltext_xml",
     "parse_pubmed_efetch_xml",
     "render_blocks_to_pdf_bytes",
     "require_llm_sdk",
