@@ -157,10 +157,10 @@
   {
    "id": "K3",
    "screen": "Flyer / Poster",
-   "mock": "screens/s17-deck-template.html",
-   "artboard": "S15 — Flyer / Poster",
-   "status": "ARTBOARD (A3 poster, hand-bill, banner, spec card)",
-   "shipped": null
+   "mock": null,
+   "artboard": "S15 — Flyer / Poster (p1)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "docs/design/collateral/ — poster-a3, hand-bill, banner-2x1m, spec-card SVGs"
   },
   {
    "id": "S17",
@@ -188,8 +188,9 @@
    "id": "K4",
    "screen": "Social Kit",
    "mock": "brand/og-card.svg",
-   "artboard": "KIT-03 — Social Kit (p4)",
-   "status": "ARTBOARD"
+   "artboard": "KIT-03 — Social Kit (IW-0, p4)",
+   "status": "SHIPPED + ARTBOARD",
+   "shipped": "brand/og-card.svg + docs/design/collateral/ — social-avatar, social-banner, social-launch-card SVGs"
   },
   {
    "id": "ID1",

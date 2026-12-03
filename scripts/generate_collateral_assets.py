@@ -27,6 +27,7 @@ WELL = "#F2F2EE"
 HAIR = "#D9D9D4"
 DIM = gb.DIM
 SIGNAL = gb.SIGNAL
+SIGNAL_TEXT = "#0A7A3B"  # signal-ink — legible green on light fields
 INKFIELD = gb.INKFIELD
 MID = "#3D3D39"      # hair-strong, used in artboards for secondary ink
 FAINT = "#8A8A82"    # muted mono ink on dark
@@ -321,7 +322,182 @@ def backdrop_f():
     return gb.svg_wrap(body, f"0 0 {tile} {tile}", "AXIOM backdrop F — ×-node tile"), "600x600"
 
 
+# ---------------------------------------------------------------------------
+# S15 · Flyer / Poster / Banner / Spec card (C-register print)
+# ---------------------------------------------------------------------------
+
+def _footer_rule(body, y, left, right, fg, fm):
+    """Shared poster footer: ink rule + wordmark + honesty line."""
+    body += f'<line x1="{left}" y1="{y}" x2="{right}" y2="{y}" stroke="{MID}" stroke-width="3"/>'
+    body += gb.text_paths(fg, "scigraph", 30, left + 20, y + 52, PAPER, ls=-0.8)[0]
+    gw, _, _ = gb.measure(fg, "scigraph", 30, ls=-0.8)
+    body += gb.text_paths(fm, "[I×C×O]", 13, left + 20 + gw + 10, y + 50, FAINT)[0]
+    honesty = "■ VERIFIED SOURCE ≠ SCIENTIFIC TRUTH"
+    tw, _, _ = gb.measure(fm, honesty, 12)
+    body += gb.text_paths(fm, honesty, 12, right - 20 - tw, y + 48, FAINT)[0]
+    return body
+
+
+def poster_a3():
+    # A3 portrait @96dpi = 1122x1587
+    W, H = 1122, 1587
+    m = 64
+    body = f'<rect width="{W}" height="{H}" fill="{INK}"/>'
+    fa, fg, fm = gb.load_archivo(), gb.load_grotesk(700), gb.load_plex("Regular")
+    body += gb.text_paths(fm, "SCIGRAPH · EVIDENCE ENGINE", 20, m, 150, SIGNAL, ls=2.5)[0]
+    body += gb.text_paths(fa, "EVIDENCE,", 170, m, 380, PAPER)[0]
+    body += gb.text_paths(fa, "WITH", 170, m, 570, PAPER)[0]
+    body += gb.text_paths(fa, "RECEIPTS.", 170, m, 760, PAPER)[0]
+    body_text = ("Claims bound to verbatim spans. Contradictions named, never "
+                 "smoothed. Rejects retained with reasons. Runs on your "
+                 "infrastructure — nothing leaves.")
+    body += gb.text_paths(fg, body_text, 32, m, 900, "#B8B8B0")[0]
+    body = _footer_rule(body, H - 200, m, W - m, fg, fm)
+    return gb.svg_wrap(body, f"0 0 {W} {H}", "SciGraph A3 poster"), f"{W}x{H}"
+
+
+def hand_bill():
+    # 5x7in @96dpi = 480x672
+    W, H = 480, 672
+    body = f'<rect width="{W}" height="{H}" fill="{PAPER}" stroke="{INK}" stroke-width="6"/>'
+    fa, fg, fm = gb.load_archivo(), gb.load_grotesk(700), gb.load_plex("Regular")
+    body += gb.text_paths(fm, "HAND-BILL · 5×7in", 11, 30, 48, DIM, ls=1.5)[0]
+    body += gb.text_paths(fa, "Claims.", 46, 30, 150, INK)[0]
+    body += gb.text_paths(fa, "Quotes.", 46, 30, 215, INK)[0]
+    body += gb.text_paths(fa, "Receipts.", 46, 30, 280, INK)[0]
+    body += gb.text_paths(fg, "Your literature review, but every claim shows its "
+                          "source span — and conflicts get named, not averaged away.",
+                          15, 30, 350, "#3D3D39")[0]
+    stats = ("311 accepted · 189 rejected\n19 contradictions · 8 gaps\n"
+             "bench-corpus-27 — not a promise")
+    y = 460
+    for line in stats.split("\n"):
+        col = DIM if "bench" in line else INK
+        body += gb.text_paths(fm, line, 12, 30, y, col)[0]
+        y += 24
+    # CTA box
+    body += (f'<rect x="30" y="{H-110}" width="{W-60}" height="52" fill="none" '
+             f'stroke="{INK}" stroke-width="4"/>')
+    tw, _, _ = gb.measure(fm, "scigraph.dev/try", 15)
+    body += gb.text_paths(fm, "scigraph.dev/try", 15, W / 2 - tw / 2, H - 76, INK)[0]
+    body += gb.text_paths(fm, "■ verified source ≠ scientific truth", 9, 30, H - 30, DIM)[0]
+    return gb.svg_wrap(body, f"0 0 {W} {H}", "SciGraph hand-bill 5x7"), f"{W}x{H}"
+
+
+def banner_2x1m():
+    # conference banner 2x1m -> 2000x1000
+    W, H = 2000, 1000
+    body = f'<rect width="{W}" height="{H}" fill="{INK}"/>'
+    fa, fm = gb.load_archivo(), gb.load_plex("Regular")
+    body += gb.text_paths(fm, "SCIGRAPH · EVIDENCE ENGINE", 30, 120, 300, SIGNAL, ls=3)[0]
+    body += gb.text_paths(fa, "EVIDENCE, WITH RECEIPTS.", 170, 120, 560, PAPER)[0]
+    body += _prim("■", W - 200, 300, 60, SIGNAL, 0)
+    return gb.svg_wrap(body, f"0 0 {W} {H}", "SciGraph conference banner 2x1m"), f"{W}x{H}"
+
+
+def spec_card():
+    # handout spec card ~5x8in -> 480x768
+    W, H = 480, 768
+    body = f'<rect width="{W}" height="{H}" fill="{PAPER}" stroke="{INK}" stroke-width="5"/>'
+    fg, fm = gb.load_grotesk(700), gb.load_plex("Regular")
+    body += gb.text_paths(fm, "SPEC CARD · HANDOUT", 11, 30, 48, DIM, ls=1.5)[0]
+    body += gb.text_paths(fg, "What verification", 20, 30, 100, INK)[0]
+    body += gb.text_paths(fg, "means here", 20, 30, 126, INK)[0]
+    rows = [
+        ("quotation bound to span", True),
+        ("statistic cross-checked", True),
+        ("DOI provenance recorded", True),
+        ("rejects retained", True),
+        ("deterministic re-runs", True),
+        ("study quality", False),
+        ("truth", False),
+    ]
+    y = 190
+    for label, ok in rows:
+        col = SIGNAL_TEXT if ok else DIM
+        # check / cross glyphs drawn as shapes (✓/✗ absent from fonts)
+        cx, cy = 44, y - 5
+        if ok:
+            body += (f'<path d="M{cx-7} {cy} L{cx-2} {cy+5} L{cx+8} {cy-6}" '
+                     f'stroke="{col}" stroke-width="3" fill="none"/>')
+        else:
+            body += (f'<path d="M{cx-6} {cy-6} L{cx+6} {cy+6} M{cx+6} {cy-6} L{cx-6} {cy+6}" '
+                     f'stroke="{col}" stroke-width="3" fill="none"/>')
+        body += gb.text_paths(fm, label, 13, 70, y, INK if ok else DIM)[0]
+        y += 44
+    body += f'<line x1="30" y1="{H-110}" x2="{W-30}" y2="{H-110}" stroke="{INK}" stroke-width="3"/>'
+    body += gb.text_paths(fg, "scigraph", 20, 30, H - 70, INK, ls=-0.6)[0]
+    gw, _, _ = gb.measure(fg, "scigraph", 20, ls=-0.6)
+    body += gb.text_paths(fm, "[I×C×O]", 10, 30 + gw + 8, H - 66, DIM)[0]
+    return gb.svg_wrap(body, f"0 0 {W} {H}", "SciGraph spec card"), f"{W}x{H}"
+
+
+# ---------------------------------------------------------------------------
+# KIT-03 · Social kit — banner + launch card + avatar
+# ---------------------------------------------------------------------------
+
+def social_avatar():
+    # 400x400 avatar: inkfield + ×-node mark
+    S = 400
+    body = f'<rect width="{S}" height="{S}" fill="{INKFIELD}"/>'
+    cx = cy = S / 2
+    h = 120
+    body += (f'<path d="M{cx-h} {cy-h} L{cx+h} {cy+h} M{cx+h} {cy-h} L{cx-h} {cy+h}" '
+             f'stroke="{PAPER}" stroke-width="16" fill="none"/>')
+    body += _prim("■", cx, cy, 54, SIGNAL, 0)
+    return gb.svg_wrap(body, f"0 0 {S} {S}", "SciGraph social avatar"), f"{S}x{S}"
+
+
+def social_banner():
+    # header banner 1500x500
+    W, H = 1500, 500
+    body = f'<rect width="{W}" height="{H}" fill="{INK}"/>'
+    fa, fg, fm = gb.load_archivo(), gb.load_grotesk(700), gb.load_plex("Regular")
+    body += gb.text_paths(fg, "scigraph", 44, 90, 200, PAPER, ls=-1.2)[0]
+    gw, _, _ = gb.measure(fg, "scigraph", 44, ls=-1.2)
+    body += gb.text_paths(fm, "[I×C×O]", 18, 90 + gw + 14, 196, FAINT)[0]
+    body += gb.text_paths(fa, "EVIDENCE,", 72, 90, 360, PAPER)[0]
+    body += gb.text_paths(fa, "WITH RECEIPTS.", 72, 90, 448, PAPER)[0]
+    tag = "■ ≠ truth · deterministic · local-first"
+    tw, _, _ = gb.measure(fm, tag, 14, ls=1)
+    body += gb.text_paths(fm, tag, 14, W - 90 - tw, H - 60, FAINT, ls=1)[0]
+    # right: glyph field strip
+    for i, ch in enumerate("□◆◇▢"):
+        body += _prim(ch, W - 380 + i * 80, 250, 44, MID, 2.5)
+    return gb.svg_wrap(body, f"0 0 {W} {H}", "SciGraph header banner"), f"{W}x{H}"
+
+
+def social_launch_card():
+    # launch post card 1080x1080 (paper field, ink keyline)
+    S = 1080
+    body = f'<rect width="{S}" height="{S}" fill="{PAPER}" stroke="{INK}" stroke-width="10"/>'
+    fg, fm = gb.load_grotesk(700), gb.load_plex("Regular")
+    body += gb.text_paths(fm, "■ BENCH-CORPUS-27 · REPRODUCIBLE", 16, 70, 110, SIGNAL_TEXT, ls=2)[0]
+    lines = ["311 accepted", "189 rejected · kept", "19 contradictions · named"]
+    y = 240
+    for i, line in enumerate(lines):
+        col = INK if i == 0 else DIM
+        body += gb.text_paths(fm, line, 52, 70, y, col)[0]
+        y += 110
+    body += gb.text_paths(fm, "not a promise about your papers — "
+                          "scigraph benchmark --corpus bench-0027", 15, 70, y + 30, DIM)[0]
+    rule = (f'<line x1="70" y1="{S-110}" x2="{S-70}" y2="{S-110}" '
+            f'stroke="{HAIR}" stroke-width="2"/>')
+    body += rule
+    body += gb.text_paths(fg, "scigraph", 30, 70, S - 60, INK, ls=-0.8)[0]
+    gw, _, _ = gb.measure(fg, "scigraph", 30, ls=-0.8)
+    body += gb.text_paths(fm, "[I×C×O]", 13, 70 + gw + 10, S - 56, DIM)[0]
+    return gb.svg_wrap(body, f"0 0 {S} {S}", "SciGraph launch post card"), f"{S}x{S}"
+
+
 BUILDERS = {
+    "poster-a3.svg": poster_a3,
+    "hand-bill.svg": hand_bill,
+    "banner-2x1m.svg": banner_2x1m,
+    "spec-card.svg": spec_card,
+    "social-avatar.svg": social_avatar,
+    "social-banner.svg": social_banner,
+    "social-launch-card.svg": social_launch_card,
     "business-card-front.svg": card_front,
     "business-card-back.svg": card_back,
     "id-badge.svg": id_badge,
