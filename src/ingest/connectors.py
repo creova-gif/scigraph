@@ -522,13 +522,36 @@ def _localname(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
+_XLink = "{http://www.w3.org/1999/xlink}href"
+
+
+def _ref_doi_candidates(ref_el: ET.Element) -> Iterator[str]:
+    """Yield DOI strings from structured citation identifiers in a <ref>.
+
+    Two JATS forms appear in the wild: ``<article-id>``/``<pub-id>`` with
+    ``pub-id-type="doi"`` text, and ``<ext-link ext-link-type="doi">``
+    whose ``xlink:href`` carries the DOI. Both are structured fields —
+    citation-string prose is deliberately not parsed.
+    """
+    for el in ref_el.iter():
+        if el is ref_el:
+            continue
+        local = _localname(el.tag)
+        if local in _DOI_ID_TYPES and el.get("pub-id-type") == "doi":
+            yield (el.text or "").strip()
+        elif local == "ext-link" and el.get("ext-link-type") == "doi":
+            href = el.get(_XLink)
+            if href:
+                yield href.strip()
+
+
 def parse_europepmc_fulltext_xml(xml_bytes: bytes) -> tuple[str, ...]:
     """Extract reference DOIs from a JATS fullTextXML payload.
 
-    Only ``<article-id>``/``<pub-id>`` elements with ``pub-id-type="doi"``
-    inside ``<ref>`` entries count — structured source data, not parsed
-    prose. Returns deduplicated DOIs in document order; entries that don't
-    match the DOI pattern are dropped.
+    Only structured DOI identifiers inside ``<ref>`` entries count —
+    ``article-id``/``pub-id`` text and ``ext-link-type="doi"`` hrefs, never
+    citation-string prose. Returns deduplicated DOIs in document order;
+    entries that don't match the DOI pattern are dropped.
     """
     try:
         root = ET.fromstring(xml_bytes)
@@ -540,13 +563,8 @@ def parse_europepmc_fulltext_xml(xml_bytes: bytes) -> tuple[str, ...]:
     for ref_el in root.iter():
         if _localname(ref_el.tag) != "ref":
             continue
-        for el in ref_el.iter():
-            if el is ref_el or _localname(el.tag) not in _DOI_ID_TYPES:
-                continue
-            if el.get("pub-id-type") != "doi":
-                continue
-            text = (el.text or "").strip()
-            text = _DOI_PREFIX_RE.sub("", text).strip()
+        for raw in _ref_doi_candidates(ref_el):
+            text = _DOI_PREFIX_RE.sub("", raw).strip()
             if DOI_PATTERN.match(text) and text.casefold() not in seen:
                 seen.add(text.casefold())
                 dois.append(text)

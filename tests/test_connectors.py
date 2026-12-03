@@ -467,9 +467,15 @@ _SAMPLE_FULLTEXT_XML = b"""<?xml version="1.0"?>
         </element-citation>
       </ref>
       <ref id="r2">
-        <element-citation publication-type="journal">
-          <pub-id pub-id-type="doi">doi:10.5678/other.work</pub-id>
-        </element-citation>
+        <mixed-citation>
+          <named-content content-type="citation-string">
+            A study. doi: 10.5678/other.work
+          </named-content>
+          <ext-link xmlns:xlink="http://www.w3.org/1999/xlink" ext-link-type="doi"
+                    xlink:href="10.5678/other.work"/>
+          <ext-link xmlns:xlink="http://www.w3.org/1999/xlink" ext-link-type="pmid"
+                    xlink:href="987654"/>
+        </mixed-citation>
       </ref>
       <ref id="r3">
         <element-citation publication-type="book">
