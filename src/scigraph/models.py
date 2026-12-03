@@ -399,6 +399,77 @@ class ReviewResolutionRequest(BaseModel):
     note: str = ""
 
 
+class ExperimentRunOutcome(StrEnum):
+    """Human-recorded result of executing a proposed falsifiable experiment."""
+
+    SUPPORTED = "supported"
+    REFUTED = "refuted"
+    INCONCLUSIVE = "inconclusive"
+
+
+class ExperimentReplicationStatus(StrEnum):
+    """Derived replication state for a proposed experiment.
+
+    Computed from recorded :class:`ExperimentRun` rows — never stored.
+    ``untested`` means no runs are on record; ``contested`` means recorded
+    runs disagree (at least one supported and one refuted).
+    """
+
+    UNTESTED = "untested"
+    REPLICATED = "replicated"
+    CONTESTED = "contested"
+    REFUTED = "refuted"
+    INCONCLUSIVE = "inconclusive"
+
+
+class ExperimentRun(BaseModel):
+    """Recorded execution of a proposed falsifiable experiment.
+
+    Appended to ``experiment_runs.jsonl``. Proposals are derived
+    deterministically from contradictions, so ``experiment_id`` binds each
+    run to the proposal it tested — if the contradiction set changes, ids
+    may be reissued and older runs simply stop matching (fail-closed: an
+    unmatched id can never be recorded through the API).
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    run_id: str = Field(min_length=1)
+    timestamp_utc: str = Field(min_length=1)
+    org_id: str = Field(min_length=1)
+    workspace_id: str = Field(min_length=1)
+    experiment_id: str = Field(min_length=1)
+    contradiction_id: str = Field(min_length=1)
+    outcome: ExperimentRunOutcome
+    note: str = ""
+    evidence_ref: str = ""
+    actor: str | None = None
+
+
+class ExperimentReplication(BaseModel):
+    """Per-experiment rollup of recorded runs (reproducibility tracking)."""
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    experiment_id: str = Field(min_length=1)
+    runs: int = Field(ge=0)
+    supported: int = Field(ge=0)
+    refuted: int = Field(ge=0)
+    inconclusive: int = Field(ge=0)
+    status: ExperimentReplicationStatus
+
+
+class ExperimentRunRequest(BaseModel):
+    """POST body for ``/api/v1/experiments/runs``."""
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    experiment_id: str = Field(min_length=1)
+    outcome: ExperimentRunOutcome
+    note: str = ""
+    evidence_ref: str = ""
+
+
 class ScientificClaim(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
 

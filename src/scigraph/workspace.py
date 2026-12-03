@@ -48,6 +48,10 @@ from scigraph.diff import live_contradiction_signatures
 from scigraph.io_utils import append_jsonl, atomic_write_text, safe_warn
 from scigraph.models import (
     EvidenceEdge,
+    ExperimentReplication,
+    ExperimentReplicationStatus,
+    ExperimentRun,
+    ExperimentRunOutcome,
     Paper,
     PaperVerificationReport,
     ReviewResolution,
@@ -96,6 +100,7 @@ WorkspaceAction = Literal[
     "adjudicate",
     "needs_review",
     "needs_review_resolve",
+    "experiment_run",
     "egress_opt_in",
 ]
 AuditStatus = Literal["ok", "rejected", "error"]
@@ -1762,6 +1767,129 @@ class WorkspaceManager:
             actor=actor,
         )
         return resolution, True
+
+    # ------------------------------------------------------------------
+    # Experiment run log (reproducibility tracking)
+    # ------------------------------------------------------------------
+
+    def read_experiment_runs(
+        self,
+        org_id: str,
+        workspace_id: str,
+        *,
+        experiment_id: str | None = None,
+    ) -> list[ExperimentRun]:
+        """Read recorded experiment executions from ``experiment_runs.jsonl``.
+
+        Missing file reads as empty; malformed lines are skipped and
+        surfaced via ``safe_warn`` like the other JSONL readers.
+        """
+        self.get_workspace(org_id, workspace_id)
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        runs_path = ws_dir / "experiment_runs.jsonl"
+        if not runs_path.exists():
+            return []
+        with runs_path.open("rb") as handle:
+            runs, malformed = self._parse_jsonl(handle, ExperimentRun)
+        if malformed:
+            safe_warn(
+                f"experiment-run log {runs_path}: skipped "
+                f"{malformed} malformed line(s)"
+            )
+        if experiment_id is not None:
+            runs = [run for run in runs if run.experiment_id == experiment_id]
+        return runs
+
+    @staticmethod
+    def experiment_replication_summary(
+        runs: list[ExperimentRun],
+    ) -> dict[str, ExperimentReplication]:
+        """Roll recorded runs up into per-experiment replication state.
+
+        Status derivation (fail-closed): any supported+refuted mix is
+        ``contested``; a lone outcome class maps to ``replicated`` /
+        ``refuted``; only inconclusive runs map to ``inconclusive``;
+        experiments with no runs are simply absent (callers render
+        ``untested``).
+        """
+        by_exp: dict[str, list[ExperimentRun]] = {}
+        for run in runs:
+            by_exp.setdefault(run.experiment_id, []).append(run)
+        summaries: dict[str, ExperimentReplication] = {}
+        for exp_id, exp_runs in by_exp.items():
+            supported = sum(1 for r in exp_runs if r.outcome == ExperimentRunOutcome.SUPPORTED)
+            refuted = sum(1 for r in exp_runs if r.outcome == ExperimentRunOutcome.REFUTED)
+            inconclusive = sum(
+                1 for r in exp_runs if r.outcome == ExperimentRunOutcome.INCONCLUSIVE
+            )
+            if supported and refuted:
+                status = ExperimentReplicationStatus.CONTESTED
+            elif refuted:
+                status = ExperimentReplicationStatus.REFUTED
+            elif supported:
+                status = ExperimentReplicationStatus.REPLICATED
+            else:
+                status = ExperimentReplicationStatus.INCONCLUSIVE
+            summaries[exp_id] = ExperimentReplication(
+                experiment_id=exp_id,
+                runs=len(exp_runs),
+                supported=supported,
+                refuted=refuted,
+                inconclusive=inconclusive,
+                status=status,
+            )
+        return summaries
+
+    def record_experiment_run(
+        self,
+        org_id: str,
+        workspace_id: str,
+        *,
+        experiment_id: str,
+        contradiction_id: str,
+        outcome: ExperimentRunOutcome,
+        note: str = "",
+        evidence_ref: str = "",
+        actor: str | None = None,
+    ) -> ExperimentRun:
+        """Append an experiment execution record to ``experiment_runs.jsonl``.
+
+        The server validates ``experiment_id`` against the currently
+        proposed experiment set before calling this — workspace storage
+        itself does not know the graph. Raises ``FileNotFoundError`` when
+        the workspace does not exist.
+        """
+        ws_dir = self._resolve_workspace_dir(org_id, workspace_id)
+        if not (ws_dir / "workspace.json").exists():
+            raise FileNotFoundError(
+                f"Workspace not found: {org_id}/{workspace_id}"
+            )
+        run = ExperimentRun(
+            run_id=f"run-{uuid.uuid4().hex[:12]}",
+            timestamp_utc=datetime.now(UTC).isoformat(),
+            org_id=org_id,
+            workspace_id=workspace_id,
+            experiment_id=experiment_id,
+            contradiction_id=contradiction_id,
+            outcome=outcome,
+            note=note,
+            evidence_ref=evidence_ref,
+            actor=actor,
+        )
+        runs_path = ws_dir / "experiment_runs.jsonl"
+        append_jsonl(runs_path, run.model_dump_json())
+        self._trim_jsonl_tail(runs_path)
+        self._committed_event(
+            org_id=org_id,
+            workspace_id=workspace_id,
+            action="experiment_run",
+            paper_count=0,
+            claim_count=0,
+            status="ok",
+            detail=f"{experiment_id} -> {outcome.value}",
+            actor=actor,
+        )
+        return run
 
     def export_workspace_bundle(
         self,

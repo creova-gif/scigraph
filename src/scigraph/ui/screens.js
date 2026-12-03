@@ -907,6 +907,14 @@
           + SG.kv("falsification criterion", esc(exp.falsification_criterion || "—"))
           + SG.kv("origin contradiction", '<a href="#/contradictions" class="mono">'
             + esc(exp.contradiction_id || "—") + "</a>")
+          + SG.kv("replication", esc((function () {
+            var rep = exp.replication;
+            if (!rep) { return "UNTESTED — no recorded runs"; }
+            var counts = rep.supported + " supported · " + rep.refuted + " refuted · "
+              + rep.inconclusive + " inconclusive";
+            return rep.status.toUpperCase() + " — " + rep.runs + " recorded run"
+              + (rep.runs === 1 ? "" : "s") + " (" + counts + ")";
+          })()))
           + (prio ? SG.kv("priority score", esc(prio.priority_score != null ? prio.priority_score.toFixed(3) : "—")
             + " <span class='sg-caption sg-muted'>(deterministic ROI)</span>")
             + SG.kv("rank reason", esc(prio.reason || "—")) : "")

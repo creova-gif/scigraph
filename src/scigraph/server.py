@@ -40,6 +40,10 @@ from scigraph.exporters import (
 from scigraph.models import (
     ContradictionPair,
     EffectDirection,
+    ExperimentReplication,
+    ExperimentReplicationStatus,
+    ExperimentRunRequest,
+    FalsifiableExperiment,
     Paper,
     ReviewResolutionRequest,
     rederive_untrusted_doi_provenance,
@@ -344,6 +348,76 @@ def _build_openapi_spec() -> dict[str, Any]:
                         "404": {"description": "No staged item matches"},
                     },
                 }
+            },
+            "/api/v1/experiments/runs": {
+                "get": {
+                    "summary": (
+                        "List recorded executions of proposed falsifiable "
+                        "experiments (reproducibility log, read-only)"
+                    ),
+                    "parameters": [
+                        {
+                            "name": "experiment_id",
+                            "in": "query",
+                            "schema": {"type": "string"},
+                        },
+                    ],
+                    "responses": {
+                        "200": {"description": "Recorded experiment runs"},
+                        "400": {"description": "Unbound workspace"},
+                        "404": {"description": "Workspace not found"},
+                    },
+                },
+                "post": {
+                    "summary": (
+                        "Record the outcome of executing a proposed "
+                        "falsifiable experiment; adjudicator role required "
+                        "when auth is enabled. experiment_id must match a "
+                        "currently proposed experiment."
+                    ),
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["experiment_id", "outcome"],
+                                    "properties": {
+                                        "experiment_id": {"type": "string"},
+                                        "outcome": {
+                                            "type": "string",
+                                            "enum": [
+                                                "supported",
+                                                "refuted",
+                                                "inconclusive",
+                                            ],
+                                        },
+                                        "note": {"type": "string"},
+                                        "evidence_ref": {
+                                            "type": "string",
+                                            "description": (
+                                                "DOI or URL of the "
+                                                "replication report"
+                                            ),
+                                        },
+                                    },
+                                }
+                            }
+                        },
+                    },
+                    "responses": {
+                        "200": {"description": "Run recorded"},
+                        "400": {
+                            "description": (
+                                "Invalid payload, unbound workspace, or "
+                                "unknown experiment_id"
+                            )
+                        },
+                        "401": {"description": "Missing or invalid credentials"},
+                        "403": {"description": "Insufficient role"},
+                        "404": {"description": "Workspace not found"},
+                    },
+                },
             },
             "/api/v1/consensus": {
                 "get": {
@@ -732,6 +806,7 @@ class SciGraphApp:
             requires_adjudicator = (
                 (path == "/api/v1/adjudications" and method == "POST")
                 or (path == "/api/v1/needs-review/resolve" and method == "POST")
+                or (path == "/api/v1/experiments/runs" and method == "POST")
                 or path == "/api/v1/audit"
             )
             requires_admin = (
@@ -880,6 +955,12 @@ class SciGraphApp:
                     allow="POST",
                 )
             return self._handle_needs_review_resolve(body, incoming_header)
+        if path == "/api/v1/experiments/runs":
+            if method == "POST":
+                return self._handle_experiment_run_create(body, incoming_header)
+            return self._require_get(
+                method, lambda: self._handle_experiment_runs(params)
+            )
         if path == "/api/v1/contradictions":
             return self._require_get(method, lambda: self._handle_contradictions())
         if path == "/api/v1/consensus":
@@ -1384,6 +1465,134 @@ class SciGraphApp:
             },
         )
 
+    def _proposed_experiment_map(self) -> dict[str, FalsifiableExperiment]:
+        """Currently proposed experiments keyed by id (for run validation)."""
+        graph = self._graph_snapshot()
+        contradictions, _ = self._detect_visible_contradictions(graph)
+        return {
+            exp.experiment_id: exp
+            for exp in propose_falsifiable_experiments(contradictions)
+        }
+
+    def _experiment_replication_map(
+        self,
+    ) -> dict[str, ExperimentReplication] | None:
+        """Workspace experiment-run rollup, or None when unbound."""
+        if (
+            self.workspace_manager is None
+            or self.org_id is None
+            or self.workspace_id is None
+        ):
+            return None
+        runs = self.workspace_manager.read_experiment_runs(
+            self.org_id, self.workspace_id
+        )
+        return self.workspace_manager.experiment_replication_summary(runs)
+
+    def _handle_experiment_runs(
+        self, params: dict[str, list[str]]
+    ) -> ServerResponse:
+        """Read-only view of the workspace's experiment_runs.jsonl log."""
+        if (
+            self.workspace_manager is None
+            or self.org_id is None
+            or self.workspace_id is None
+        ):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                "Cannot read experiment runs without a configured workspace",
+            )
+        experiment_id = _first_param(params, "experiment_id") or None
+        try:
+            runs = self.workspace_manager.read_experiment_runs(
+                self.org_id,
+                self.workspace_id,
+                experiment_id=experiment_id,
+            )
+        except FileNotFoundError as exc:
+            return _error_response(HTTPStatus.NOT_FOUND, str(exc))
+        except (OSError, sqlite3.Error) as exc:
+            return _error_response(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                f"Workspace read error: {exc}",
+            )
+        return _json_response(
+            HTTPStatus.OK,
+            {
+                "count": len(runs),
+                "runs": [run.model_dump(mode="json") for run in runs],
+            },
+        )
+
+    def _handle_experiment_run_create(
+        self, body: bytes, incoming_header: str | None
+    ) -> ServerResponse:
+        """Record the outcome of a proposed falsifiable experiment."""
+        if (
+            self.workspace_manager is None
+            or self.org_id is None
+            or self.workspace_id is None
+        ):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                "Cannot record experiment runs without a configured workspace",
+            )
+        if len(body) > MAX_REQUEST_BYTES:
+            return _error_response(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                f"Request body exceeds {MAX_REQUEST_BYTES} bytes",
+            )
+        try:
+            decoded = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, f"Invalid JSON payload: {exc}")
+        try:
+            request = ExperimentRunRequest.model_validate(decoded, strict=False)
+        except ValidationError as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, f"Experiment run error: {exc}")
+
+        actor = "local"
+        if self.auth_gate is not None and self.auth_gate.enabled:
+            decision = self.auth_gate.authorize(incoming_header, "adjudicator")
+            if not decision.allowed:
+                return _error_response(decision.status_code, decision.reason)
+            if decision.label:
+                actor = decision.label
+
+        proposed = self._proposed_experiment_map()
+        experiment = proposed.get(request.experiment_id)
+        if experiment is None:
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                f"Unknown experiment_id {request.experiment_id!r} — "
+                "ids are derived from current contradictions and may change",
+            )
+
+        with self._lock:
+            try:
+                run = self.workspace_manager.record_experiment_run(
+                    self.org_id,
+                    self.workspace_id,
+                    experiment_id=experiment.experiment_id,
+                    contradiction_id=experiment.contradiction_id,
+                    outcome=request.outcome,
+                    note=request.note,
+                    evidence_ref=request.evidence_ref,
+                    actor=actor,
+                )
+            except FileNotFoundError as exc:
+                return _error_response(HTTPStatus.NOT_FOUND, str(exc))
+            except (OSError, sqlite3.Error) as exc:
+                return _error_response(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    f"Workspace persistence error: {exc}",
+                )
+
+        return _json_response(
+            HTTPStatus.OK,
+            {"run": run.model_dump(mode="json")},
+        )
+
     def _handle_health(self) -> ServerResponse:
         with self._lock:
             paper_count = len(self.graph.papers)
@@ -1531,11 +1740,31 @@ class SciGraphApp:
                     read_model, payload["signature"], pair_condition_keys(graph, pair)
                 )
             payloads.append(payload)
+        experiment_payloads = [
+            exp.model_dump(mode="json") for exp in experiments
+        ]
+        replication = self._experiment_replication_map()
+        if replication is not None:
+            for payload in experiment_payloads:
+                exp_id = str(payload["experiment_id"])
+                summary = replication.get(exp_id)
+                payload["replication"] = (
+                    summary.model_dump(mode="json")
+                    if summary is not None
+                    else ExperimentReplication(
+                        experiment_id=exp_id,
+                        runs=0,
+                        supported=0,
+                        refuted=0,
+                        inconclusive=0,
+                        status=ExperimentReplicationStatus.UNTESTED,
+                    ).model_dump(mode="json")
+                )
         return _json_response(
             HTTPStatus.OK,
             {
                 "contradictions": payloads,
-                "experiments": [exp.model_dump(mode="json") for exp in experiments],
+                "experiments": experiment_payloads,
             },
         )
 
