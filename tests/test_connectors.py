@@ -19,8 +19,11 @@ from ingest.connectors import (
     _NoRedirectHandler,
     _validate_https_url,
     default_https_fetcher,
+    enrich_reference_dois,
+    fetch_europepmc_references,
+    parse_europepmc_fulltext_xml,
 )
-from scigraph.models import DoiProvenance, SectionKind
+from scigraph.models import DoiProvenance, Paper, SectionKind
 
 _SAMPLE_ARXIV_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom"
@@ -447,3 +450,126 @@ def test_fetch_papers_malformed_feed_raises_value_error() -> None:
         fetch_arxiv_papers("metformin", fetcher=garbage)
     with pytest.raises(ValueError, match="Invalid EuropePMC JSON"):
         fetch_europepmc_papers("metformin", fetcher=garbage)
+
+
+# ---------------------------------------------------------------------------
+# ADR-017: reference-DOI enrichment (fullTextXML)
+# ---------------------------------------------------------------------------
+
+_SAMPLE_FULLTEXT_XML = b"""<?xml version="1.0"?>
+<article xmlns="http://jats.nlm.nih.gov">
+  <back>
+    <ref-list>
+      <ref id="r1">
+        <element-citation publication-type="journal">
+          <article-id pub-id-type="doi">10.1234/target.paper</article-id>
+          <article-title>Target study</article-title>
+        </element-citation>
+      </ref>
+      <ref id="r2">
+        <element-citation publication-type="journal">
+          <pub-id pub-id-type="doi">doi:10.5678/other.work</pub-id>
+        </element-citation>
+      </ref>
+      <ref id="r3">
+        <element-citation publication-type="book">
+          <article-title>No DOI here</article-title>
+        </element-citation>
+      </ref>
+      <ref id="r4">
+        <element-citation publication-type="journal">
+          <article-id pub-id-type="doi">10.1234/target.paper</article-id>
+        </element-citation>
+      </ref>
+      <ref id="r5">
+        <element-citation publication-type="journal">
+          <article-id pub-id-type="pmid">12345678</article-id>
+        </element-citation>
+      </ref>
+    </ref-list>
+  </back>
+</article>
+"""
+
+
+def test_parse_europepmc_fulltext_xml_extracts_unique_dois() -> None:
+    dois = parse_europepmc_fulltext_xml(_SAMPLE_FULLTEXT_XML)
+    assert dois == ("10.1234/target.paper", "10.5678/other.work")
+
+
+def test_parse_europepmc_fulltext_xml_rejects_malformed() -> None:
+    with pytest.raises(ValueError):
+        parse_europepmc_fulltext_xml(b"<not-closed")
+
+
+def test_fetch_europepmc_references_only_for_pmcid() -> None:
+    non_pmc = Paper(
+        paper_id="12345",
+        doi="10.1234/x.1",
+        title="T",
+        authors=("A",),
+        publication_year=2024,
+        venue="V",
+        full_text="body",
+    )
+    assert fetch_europepmc_references(non_pmc) == ()
+
+
+def test_fetch_europepmc_references_fetches_and_parses() -> None:
+    paper = Paper(
+        paper_id="PMC123456",
+        doi="10.1234/x.2",
+        title="T",
+        authors=("A",),
+        publication_year=2024,
+        venue="V",
+        full_text="body",
+    )
+    urls: list[str] = []
+
+    def mock_fetcher(url: str) -> bytes:
+        urls.append(url)
+        return _SAMPLE_FULLTEXT_XML
+
+    refs = fetch_europepmc_references(paper, fetcher=mock_fetcher)
+    assert refs == ("10.1234/target.paper", "10.5678/other.work")
+    assert urls == [
+        "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC123456/fullTextXML"
+    ]
+
+
+def test_enrich_reference_dois_best_effort() -> None:
+    pmc_paper = Paper(
+        paper_id="PMC999",
+        doi="10.1234/x.3",
+        title="T",
+        authors=("A",),
+        publication_year=2024,
+        venue="V",
+        full_text="body",
+    )
+    plain_paper = Paper(
+        paper_id="12345",
+        doi="10.1234/x.4",
+        title="T2",
+        authors=("B",),
+        publication_year=2024,
+        venue="V",
+        full_text="body",
+    )
+
+    def flaky_fetcher(url: str) -> bytes:
+        raise OSError("network down")
+
+    enriched = enrich_reference_dois([pmc_paper, plain_paper], fetcher=flaky_fetcher)
+    assert enriched[0].reference_dois == ()
+    assert enriched[1].reference_dois == ()
+
+    def ok_fetcher(url: str) -> bytes:
+        return _SAMPLE_FULLTEXT_XML
+
+    enriched = enrich_reference_dois([pmc_paper], fetcher=ok_fetcher)
+    assert enriched[0].reference_dois == (
+        "10.1234/target.paper",
+        "10.5678/other.work",
+    )

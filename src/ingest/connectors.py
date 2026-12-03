@@ -3,7 +3,7 @@ import re
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 
 from scigraph.models import DOI_PATTERN, DoiProvenance, Paper, PaperSection, SectionKind
@@ -508,3 +508,92 @@ def iter_source_pages(
         if page.next_cursor is None:
             return
         cursor = page.next_cursor
+
+
+# ---------------------------------------------------------------------------
+# ADR-017: structured reference-DOI enrichment (EuropePMC fullTextXML)
+# ---------------------------------------------------------------------------
+
+_DOI_ID_TYPES = {"article-id", "pub-id"}
+_DOI_PREFIX_RE = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.IGNORECASE)
+
+
+def _localname(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def parse_europepmc_fulltext_xml(xml_bytes: bytes) -> tuple[str, ...]:
+    """Extract reference DOIs from a JATS fullTextXML payload.
+
+    Only ``<article-id>``/``<pub-id>`` elements with ``pub-id-type="doi"``
+    inside ``<ref>`` entries count — structured source data, not parsed
+    prose. Returns deduplicated DOIs in document order; entries that don't
+    match the DOI pattern are dropped.
+    """
+    try:
+        root = ET.fromstring(xml_bytes)
+    except ET.ParseError as exc:
+        raise ValueError(f"Invalid EuropePMC fullTextXML: {exc}") from exc
+
+    dois: list[str] = []
+    seen: set[str] = set()
+    for ref_el in root.iter():
+        if _localname(ref_el.tag) != "ref":
+            continue
+        for el in ref_el.iter():
+            if el is ref_el or _localname(el.tag) not in _DOI_ID_TYPES:
+                continue
+            if el.get("pub-id-type") != "doi":
+                continue
+            text = (el.text or "").strip()
+            text = _DOI_PREFIX_RE.sub("", text).strip()
+            if DOI_PATTERN.match(text) and text.casefold() not in seen:
+                seen.add(text.casefold())
+                dois.append(text)
+    return tuple(dois)
+
+
+def fetch_europepmc_references(
+    paper: Paper,
+    fetcher: Fetcher | None = None,
+) -> tuple[str, ...]:
+    """Fetch a EuropePMC paper's structured reference DOIs via fullTextXML.
+
+    Only papers with a PMCID identifier (``PMC…`` paper_id) have full text
+    in EuropePMC; everything else returns empty — abstention, not guessing.
+    """
+    if not paper.paper_id.upper().startswith("PMC"):
+        return ()
+    url = (
+        "https://www.ebi.ac.uk/europepmc/webservices/rest/"
+        f"{paper.paper_id}/fullTextXML"
+    )
+    payload = _fetch_page_bytes(url, fetcher)
+    try:
+        return parse_europepmc_fulltext_xml(payload)
+    except ValueError as exc:
+        raise ConnectorFetchError(f"Malformed EuropePMC fullTextXML: {exc}") from exc
+
+
+def enrich_reference_dois(
+    papers: Sequence[Paper],
+    fetcher: Fetcher | None = None,
+) -> list[Paper]:
+    """Return papers with ``reference_dois`` populated where available.
+
+    Enrichment is best-effort per paper: a fetch/parse failure leaves the
+    paper unchanged (empty ``reference_dois`` = source reports none), so a
+    flaky full-text endpoint never blocks ingest. Non-PMCID papers pass
+    through untouched.
+    """
+    enriched: list[Paper] = []
+    for paper in papers:
+        try:
+            refs = fetch_europepmc_references(paper, fetcher)
+        except ConnectorFetchError:
+            refs = ()
+        if refs:
+            enriched.append(paper.model_copy(update={"reference_dois": refs}))
+        else:
+            enriched.append(paper)
+    return enriched
