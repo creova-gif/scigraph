@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Experiment-run reproducibility tracking:** `POST /api/v1/experiments/runs` records the outcome (`supported` / `refuted` / `inconclusive`, optional note + evidence_ref) of executing a proposed falsifiable experiment — adjudicator role when auth is enabled, `experiment_id` validated against the currently proposed set. `GET /api/v1/experiments/runs` lists the workspace `experiment_runs.jsonl` log. `GET /api/v1/contradictions` now stamps each experiment with a derived `replication` rollup (`untested` / `replicated` / `contested` / `refuted` / `inconclusive`), and the S09 experiments screen renders it. Runs are append-only, audited as `experiment_run`, and trimmed to the same retention bound as the review queue.
 - **Print & ID collateral (KIT-01) and backdrop drops (KIT-02):** 12 print-ready SVGs in `docs/design/collateral/` generated from the Paper artboards — business cards (front/back), staff ID badge, US Letter letterhead, specimen mail label, C-register decal, and six 600×600 pattern tiles (claim-glyph field, contour density, edge grammar, phosphor moment, accession register, ×-node). All text is outlined vector paths; glyph primitives are drawn shapes (absent from the brand fonts' cmap). Generator: `scripts/generate_collateral_assets.py`.
 
 ## [0.3.1] - 2026-12-02

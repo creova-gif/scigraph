@@ -15,6 +15,7 @@ from scigraph.models import (
     DoiProvenance,
     EdgeRelation,
     EffectDirection,
+    ExperimentRunOutcome,
     Paper,
     ScientificClaim,
 )
@@ -1184,3 +1185,72 @@ def test_init_workspace_concurrent_race_single_winner(tmp_path: Path) -> None:
     # Workspace is fully usable afterwards.
     config = manager.get_workspace("org-race", "ws-race")
     assert config.name == "Race WS"
+
+
+def test_experiment_run_record_read_and_replication(tmp_path: Path) -> None:
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-exp", "ws-exp", "Experiment Workspace")
+
+    # Missing log reads as empty.
+    assert manager.read_experiment_runs("org-exp", "ws-exp") == []
+
+    run_a = manager.record_experiment_run(
+        "org-exp",
+        "ws-exp",
+        experiment_id="exp-0001",
+        contradiction_id="contra-0001",
+        outcome=ExperimentRunOutcome.SUPPORTED,
+        note="first replication",
+        evidence_ref="10.5555/rep.001",
+        actor="tester",
+    )
+    assert run_a.run_id.startswith("run-")
+    assert run_a.actor == "tester"
+
+    manager.record_experiment_run(
+        "org-exp",
+        "ws-exp",
+        experiment_id="exp-0001",
+        contradiction_id="contra-0001",
+        outcome=ExperimentRunOutcome.REFUTED,
+    )
+    manager.record_experiment_run(
+        "org-exp",
+        "ws-exp",
+        experiment_id="exp-0002",
+        contradiction_id="contra-0002",
+        outcome=ExperimentRunOutcome.INCONCLUSIVE,
+    )
+
+    runs = manager.read_experiment_runs("org-exp", "ws-exp")
+    assert len(runs) == 3
+    filtered = manager.read_experiment_runs(
+        "org-exp", "ws-exp", experiment_id="exp-0001"
+    )
+    assert len(filtered) == 2
+
+    summary = manager.experiment_replication_summary(runs)
+    assert summary["exp-0001"].status.value == "contested"
+    assert summary["exp-0001"].runs == 2
+    assert summary["exp-0001"].supported == 1
+    assert summary["exp-0001"].refuted == 1
+    assert summary["exp-0002"].status.value == "inconclusive"
+
+    events = manager.read_audit_log("org-exp", "ws-exp", action="experiment_run")
+    assert len(events) == 3
+
+
+def test_experiment_run_log_tolerates_malformed_lines(tmp_path: Path) -> None:
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-exp", "ws-exp", "Experiment Workspace")
+    ws_dir = tmp_path / "org-exp" / "ws-exp"
+    (ws_dir / "experiment_runs.jsonl").write_text(
+        '{"run_id": "run-x", "timestamp_utc": "t", "org_id": "org-exp",'
+        ' "workspace_id": "ws-exp", "experiment_id": "exp-0001",'
+        ' "contradiction_id": "contra-0001", "outcome": "supported"}\n'
+        "not-json\n",
+        encoding="utf-8",
+    )
+    runs = manager.read_experiment_runs("org-exp", "ws-exp")
+    assert len(runs) == 1
+    assert runs[0].experiment_id == "exp-0001"

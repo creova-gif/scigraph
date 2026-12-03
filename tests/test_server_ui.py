@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from scigraph.models import Paper
 from scigraph.security import AuthGate, TokenPolicy, hash_bearer_token
 from scigraph.server import SciGraphApp
 from scigraph.workspace import WorkspaceManager
@@ -395,3 +396,193 @@ def test_needs_review_resolve_requires_workspace(tmp_path: Path) -> None:
     )
     assert status == 400
     assert "workspace" in json.loads(body)["error"].lower()
+
+
+def _opposing_paper(paper_id: str, doi: str, direction: str) -> Paper:
+    sentence = (
+        f"Treatment with DrugX under fatigue {direction} reaction time "
+        "compared with placebo (n = 100, p = 0.01)."
+    )
+    return Paper(
+        paper_id=paper_id,
+        doi=doi,
+        title=f"Study {paper_id}",
+        authors=("Ada Lovelace",),
+        publication_year=2025,
+        venue="Journal of Deterministic Tests",
+        full_text=f"DOI: {doi}\nResults\n{sentence}",
+    )
+
+
+def _contradiction_workspace(tmp_path: Path) -> WorkspaceManager:
+    wm = WorkspaceManager(tmp_path)
+    wm.init_workspace("org-exp", "ws-exp", "Experiment Workspace")
+    wm.ingest_papers(
+        "org-exp",
+        "ws-exp",
+        [
+            _opposing_paper("p-dec", "10.5555/exp.001", "decreased"),
+            _opposing_paper("p-inc", "10.5555/exp.002", "increased"),
+        ],
+    )
+    return wm
+
+
+def _run_body(
+    experiment_id: str, outcome: str, note: str = "", evidence_ref: str = ""
+) -> bytes:
+    return json.dumps(
+        {
+            "experiment_id": experiment_id,
+            "outcome": outcome,
+            "note": note,
+            "evidence_ref": evidence_ref,
+        }
+    ).encode("utf-8")
+
+
+def test_experiment_runs_require_workspace(tmp_path: Path) -> None:
+    app = SciGraphApp()
+    status, _, body = app.handle_request("GET", "/api/v1/experiments/runs")
+    assert status == 400
+    assert "workspace" in json.loads(body)["error"].lower()
+
+    status, _, body = app.handle_request(
+        "POST", "/api/v1/experiments/runs", _run_body("exp-0001", "supported")
+    )
+    assert status == 400
+
+
+def test_experiment_runs_flow_and_replication_join(tmp_path: Path) -> None:
+    wm = _contradiction_workspace(tmp_path)
+    app = SciGraphApp(
+        workspace_manager=wm, org_id="org-exp", workspace_id="ws-exp"
+    )
+
+    # The ingested corpus yields one contradiction -> exp-0001 proposal.
+    status, _, body = app.handle_request("GET", "/api/v1/contradictions")
+    assert status == 200
+    experiments = json.loads(body)["experiments"]
+    assert len(experiments) == 1
+    exp_id = experiments[0]["experiment_id"]
+    assert experiments[0]["replication"]["status"] == "untested"
+    assert experiments[0]["replication"]["runs"] == 0
+
+    # Unknown experiment id -> 400 (ids are derived, never trusted).
+    status, _, body = app.handle_request(
+        "POST", "/api/v1/experiments/runs", _run_body("exp-9999", "supported")
+    )
+    assert status == 400
+    assert "Unknown experiment_id" in json.loads(body)["error"]
+
+    # Invalid outcome -> 400.
+    status, _, _ = app.handle_request(
+        "POST", "/api/v1/experiments/runs", _run_body(exp_id, "bogus")
+    )
+    assert status == 400
+
+    # Record a supported run.
+    status, _, body = app.handle_request(
+        "POST",
+        "/api/v1/experiments/runs",
+        _run_body(exp_id, "supported", note="replication 1", evidence_ref="10.1/x"),
+    )
+    assert status == 200
+    run = json.loads(body)["run"]
+    assert run["experiment_id"] == exp_id
+    assert run["outcome"] == "supported"
+    assert run["actor"] == "local"
+
+    # GET lists it; replication join flips to replicated.
+    status, _, body = app.handle_request("GET", "/api/v1/experiments/runs")
+    assert status == 200
+    payload = json.loads(body)
+    assert payload["count"] == 1
+    assert payload["runs"][0]["run_id"] == run["run_id"]
+
+    status, _, body = app.handle_request(
+        "GET", f"/api/v1/experiments/runs?experiment_id={exp_id}"
+    )
+    assert json.loads(body)["count"] == 1
+    status, _, body = app.handle_request(
+        "GET", "/api/v1/experiments/runs?experiment_id=exp-9999"
+    )
+    assert json.loads(body)["count"] == 0
+
+    status, _, body = app.handle_request("GET", "/api/v1/contradictions")
+    rep = json.loads(body)["experiments"][0]["replication"]
+    assert rep["status"] == "replicated"
+    assert rep["runs"] == 1
+    assert rep["supported"] == 1
+
+    # A refuted run makes the experiment contested.
+    app.handle_request(
+        "POST", "/api/v1/experiments/runs", _run_body(exp_id, "refuted")
+    )
+    status, _, body = app.handle_request("GET", "/api/v1/contradictions")
+    rep = json.loads(body)["experiments"][0]["replication"]
+    assert rep["status"] == "contested"
+    assert rep["runs"] == 2
+
+    events = wm.read_audit_log("org-exp", "ws-exp", action="experiment_run")
+    assert len(events) == 2
+
+
+def test_experiment_runs_post_requires_adjudicator(tmp_path: Path) -> None:
+    wm = _contradiction_workspace(tmp_path)
+    gate = AuthGate(
+        [
+            TokenPolicy(
+                token_sha256=hash_bearer_token("exp-reader"),
+                org_id="org-exp",
+                role="reader",
+                label="exp-reader",
+            ),
+            TokenPolicy(
+                token_sha256=hash_bearer_token("exp-adjudicator"),
+                org_id="org-exp",
+                role="adjudicator",
+                label="exp-adjudicator",
+            ),
+        ]
+    )
+    app = SciGraphApp(
+        auth_gate=gate,
+        workspace_manager=wm,
+        org_id="org-exp",
+        workspace_id="ws-exp",
+    )
+
+    # Unauthenticated -> 401.
+    status, _, _ = app.handle_request(
+        "POST", "/api/v1/experiments/runs", _run_body("exp-0001", "supported")
+    )
+    assert status == 401
+
+    # Reader role -> 403.
+    status, _, _ = app.handle_request(
+        "POST",
+        "/api/v1/experiments/runs",
+        _run_body("exp-0001", "supported"),
+        incoming_header="Bearer exp-reader",
+    )
+    assert status == 403
+
+    # Adjudicator -> 200, actor label recorded.
+    status, _, body = app.handle_request(
+        "POST",
+        "/api/v1/experiments/runs",
+        _run_body("exp-0001", "supported"),
+        incoming_header="Bearer exp-adjudicator",
+    )
+    assert status == 200
+    assert json.loads(body)["run"]["actor"] == "exp-adjudicator"
+
+    # GET stays reader-accessible.
+    status, _, body = app.handle_request(
+        "GET",
+        "/api/v1/experiments/runs",
+        incoming_header="Bearer exp-reader",
+    )
+    assert status == 200
+    assert json.loads(body)["count"] == 1
