@@ -101,6 +101,12 @@ server_host = "127.0.0.1"
 server_port = 8765
 rate_limit = 120
 rate_window_seconds = 60.0
+# Optional ORCID sign-in (requires `scigraph serve --accounts`):
+# orcid_client_id = "APP-…"          # from orcid.org/developer-tools
+# orcid_client_secret = "…"          # only for confidential clients
+# orcid_redirect_uri = "https://host/api/v1/auth/orcid/callback"
+# orcid_member_base_url = "https://sandbox.orcid.org"   # sandbox only
+# orcid_public_api_url = "https://pub.sandbox.orcid.org" # sandbox only
 ```
 
 Inspect the active configuration at any time:

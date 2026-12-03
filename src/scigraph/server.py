@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import html
 import ipaddress
 import json
 import re
+import secrets
 import signal
 import sqlite3
 import threading
@@ -51,6 +53,7 @@ from scigraph.models import (
     ReviewResolutionRequest,
     rederive_untrusted_doi_provenance,
 )
+from scigraph.orcid import OrcidClient, OrcidError
 from scigraph.security import (
     ApiRole,
     AuthDecision,
@@ -73,6 +76,13 @@ from solver.symbolic import detect_contradictions, propose_falsifiable_experimen
 _REQUEST_SCOPE: ContextVar[tuple[str, str] | None] = ContextVar(
     "scigraph_request_scope", default=None
 )
+
+# Browser-facing ORCID OAuth endpoints (GET only, auth-exempt).
+_ORCID_AUTH_PATHS = frozenset(
+    {"/api/v1/auth/orcid/start", "/api/v1/auth/orcid/callback"}
+)
+_ORCID_STATE_TTL_SECONDS = 600.0
+_ORCID_STATE_MAX = 1024
 # The AuthGate decision for the in-flight request, stashed by
 # _evaluate_pre_body_guards so _route_request can derive scope even when
 # guards ran earlier in the handler thread (skip_pre_body_guards path).
@@ -142,6 +152,7 @@ class ServerResponse(BaseModel):
     body: str
     allow: str | None = None
     content_length: int | None = None
+    location: str | None = None
 
 
 def _json_response(
@@ -165,6 +176,34 @@ def _error_response(
     allow: str | None = None,
 ) -> ServerResponse:
     return _json_response(status, {"error": message}, allow=allow)
+
+
+def _orcid_success_page(
+    token: str, *, email: str, role: str, orcid_id: str
+) -> ServerResponse:
+    """Interheight that stores the session token and enters the app shell."""
+    token_js = json.dumps(token)
+    email_html = html.escape(email)
+    role_html = html.escape(role)
+    orcid_html = html.escape(orcid_id)
+    body = (
+        "<!doctype html><html><head><meta charset=\"utf-8\">"
+        "<title>Signed in — SciGraph</title></head><body>"
+        "<p>Signed in as "
+        f"<strong>{email_html}</strong> ({role_html}) via ORCID "
+        f"<code>{orcid_html}</code>. Redirecting…</p>"
+        "<script>"
+        f"try{{window.localStorage.setItem('scigraph.bearer_token',{token_js});}}"
+        "catch(e){}"
+        "window.location.replace('/');"
+        "</script>"
+        "</body></html>"
+    )
+    return ServerResponse(
+        status=HTTPStatus.OK,
+        content_type="text/html; charset=utf-8",
+        body=body,
+    )
 
 
 def load_token_policies(path: Path) -> tuple[TokenPolicy, ...]:
@@ -722,15 +761,21 @@ class SciGraphApp:
         org_id: str | None = None,
         workspace_id: str | None = None,
         account_store: AccountStore | None = None,
+        orcid_client: OrcidClient | None = None,
     ) -> None:
         if graph is not None and workspace_manager is not None:
             raise ValueError("Cannot configure both an explicit graph and a workspace_manager")
+        if orcid_client is not None and account_store is None:
+            raise ValueError("orcid_client requires account_store")
         self.auth_gate: AuthGate | None = auth_gate
         self.rate_limiter: SlidingWindowRateLimiter | None = rate_limiter
         self.workspace_manager: WorkspaceManager | None = workspace_manager
         self._bound_org_id: str | None = org_id
         self._bound_workspace_id: str | None = workspace_id
         self.account_store: AccountStore | None = account_store
+        self._orcid_client: OrcidClient | None = orcid_client
+        # Single-use OAuth state nonces → expiry (epoch seconds).
+        self._orcid_states: dict[str, float] = {}
         self._auth_login_limiter = (
             SlidingWindowRateLimiter(max_requests=10, window_seconds=60.0)
             if account_store is not None
@@ -920,8 +965,16 @@ class SciGraphApp:
 
         # /api/v1/auth/login is the credential exchange itself — it must
         # stay reachable without a Bearer token (rate-limited separately
-        # inside the handler).
-        auth_exempt = path == "/api/v1/auth/login" and method == "POST"
+        # inside the handler). The ORCID start/callback GETs are the
+        # browser-facing leg of the same flow.
+        auth_exempt = (
+            (path == "/api/v1/auth/login" and method == "POST")
+            or (
+                path in _ORCID_AUTH_PATHS
+                and method == "GET"
+                and self._orcid_client is not None
+            )
+        )
         # With account sessions enabled, "/" must serve the shell ungated so
         # a browser can reach the sign-in screen (same rationale as "/app").
         gated_page = path in _AUTH_GATED_PAGES and not (
@@ -1123,6 +1176,22 @@ class SciGraphApp:
                     allow="POST",
                 )
             return self._handle_auth_sessions_revoke(body)
+        if path == "/api/v1/auth/orcid/start":
+            if method != "GET":
+                return _error_response(
+                    HTTPStatus.METHOD_NOT_ALLOWED,
+                    f"Method {method} not allowed",
+                    allow="GET",
+                )
+            return self._handle_auth_orcid_start(remote_addr)
+        if path == "/api/v1/auth/orcid/callback":
+            if method != "GET":
+                return _error_response(
+                    HTTPStatus.METHOD_NOT_ALLOWED,
+                    f"Method {method} not allowed",
+                    allow="GET",
+                )
+            return self._handle_auth_orcid_callback(params, remote_addr)
         if path == "/api/v1/papers":
             return self._require_get(method, lambda: self._handle_papers(params))
         if path == "/api/v1/claims":
@@ -1318,6 +1387,9 @@ class SciGraphApp:
                 self.auth_gate is not None and self.auth_gate.enabled
             ),
             "accounts_enabled": self.account_store is not None,
+            "orcid_enabled": (
+                self._orcid_client is not None and self.account_store is not None
+            ),
         }
 
     def _handle_app_shell(self) -> ServerResponse:
@@ -1527,6 +1599,118 @@ class SciGraphApp:
                 },
             )
         return _error_response(HTTPStatus.UNAUTHORIZED, "invalid Bearer token")
+
+    # ---------- ORCID OAuth sign-in ----------
+
+    def _orcid_rate_limited(self, remote_addr: str) -> ServerResponse | None:
+        if self._auth_login_limiter is None:
+            return None
+        allowed, retry_after = self._auth_login_limiter.check(remote_addr)
+        if allowed:
+            return None
+        return _json_response(
+            HTTPStatus.TOO_MANY_REQUESTS,
+            {
+                "error": "rate_limit_exceeded",
+                "retry_after_seconds": round(retry_after, 3),
+            },
+        )
+
+    def _handle_auth_orcid_start(self, remote_addr: str) -> ServerResponse:
+        client = self._orcid_client
+        store = self.account_store
+        if client is None or store is None:
+            return _error_response(
+                HTTPStatus.NOT_FOUND, "ORCID sign-in is not enabled on this server"
+            )
+        limited = self._orcid_rate_limited(remote_addr)
+        if limited is not None:
+            return limited
+        now = time.monotonic()
+        with self._lock:
+            expired = [s for s, exp in self._orcid_states.items() if exp <= now]
+            for state in expired:
+                del self._orcid_states[state]
+            if len(self._orcid_states) >= _ORCID_STATE_MAX:
+                return _error_response(
+                    HTTPStatus.TOO_MANY_REQUESTS, "too many pending sign-ins"
+                )
+            state = secrets.token_urlsafe(24)
+            self._orcid_states[state] = now + _ORCID_STATE_TTL_SECONDS
+        return ServerResponse(
+            status=HTTPStatus.FOUND,
+            content_type="text/plain; charset=utf-8",
+            body="",
+            location=client.authorize_url(state),
+        )
+
+    def _handle_auth_orcid_callback(
+        self, params: dict[str, list[str]], remote_addr: str
+    ) -> ServerResponse:
+        client = self._orcid_client
+        store = self.account_store
+        if client is None or store is None:
+            return _error_response(
+                HTTPStatus.NOT_FOUND, "ORCID sign-in is not enabled on this server"
+            )
+        limited = self._orcid_rate_limited(remote_addr)
+        if limited is not None:
+            return limited
+
+        def _first(key: str) -> str | None:
+            values = params.get(key)
+            return values[0] if values else None
+
+        # ORCID redirects back with ?error=... when the member denies consent.
+        if _first("error") is not None:
+            return self._orcid_error_page("sign-in was cancelled at ORCID")
+        code = _first("code")
+        state = _first("state")
+        if not code or not state or len(code) > 4096 or len(state) > 256:
+            return self._orcid_error_page("missing or malformed callback parameters")
+        now = time.monotonic()
+        with self._lock:
+            expires_at = self._orcid_states.pop(state, None)
+        if expires_at is None or expires_at <= now:
+            return self._orcid_error_page("sign-in state expired or unknown — try again")
+
+        try:
+            access_token, orcid_id = client.exchange_code(code)
+            emails = client.fetch_verified_emails(access_token, orcid_id)
+        except OrcidError as exc:
+            return self._orcid_error_page(f"ORCID verification failed: {exc}")
+
+        for email in emails:
+            token = store.issue_session_for_email(email)
+            if token is not None:
+                store.link_orcid_id(email, orcid_id)
+                info = store.session_info(token)
+                return _orcid_success_page(
+                    token,
+                    email=str(info["email"]) if info else email,
+                    role=str(info["role"]) if info else "",
+                    orcid_id=orcid_id,
+                )
+        return self._orcid_error_page(
+            "no SciGraph account matches your verified ORCID email — "
+            "ask your operator to provision one"
+        )
+
+    @staticmethod
+    def _orcid_error_page(message: str) -> ServerResponse:
+        safe = html.escape(message)
+        body = (
+            "<!doctype html><html><head><meta charset=\"utf-8\">"
+            "<title>ORCID sign-in — SciGraph</title></head><body>"
+            f"<p>{safe}</p>"
+            "<p><a href=\"/\">Back to SciGraph</a></p>"
+            "</body></html>"
+        )
+        return ServerResponse(
+            status=HTTPStatus.FORBIDDEN,
+            content_type="text/html; charset=utf-8",
+            body=body,
+        )
 
     def _handle_auth_sessions(self) -> ServerResponse:
         store = self.account_store
@@ -2613,6 +2797,7 @@ def create_http_server(
                 include_body=include_body,
                 allow=resp.allow,
                 content_length=resp.content_length,
+                location=resp.location,
             )
 
         def do_GET(self) -> None:
@@ -2649,6 +2834,7 @@ def create_http_server(
                     guard_resp.body,
                     allow=guard_resp.allow,
                     content_length=guard_resp.content_length,
+                    location=guard_resp.location,
                 )
                 return
 
@@ -2703,6 +2889,7 @@ def create_http_server(
                 resp.body,
                 allow=resp.allow,
                 content_length=resp.content_length,
+                location=resp.location,
             )
 
         def _read_body_bounded(self, content_length: int) -> bytes | None:
@@ -2737,6 +2924,7 @@ def create_http_server(
             include_body: bool = True,
             allow: str | None = None,
             content_length: int | None = None,
+            location: str | None = None,
         ) -> None:
             payload = body_text.encode("utf-8")
             wire_length = len(payload) if content_length is None else content_length
@@ -2745,6 +2933,8 @@ def create_http_server(
             self.send_header("Content-Length", str(wire_length))
             if allow is not None:
                 self.send_header("Allow", allow)
+            if location is not None:
+                self.send_header("Location", location)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Request-Id", self._current_request_id)

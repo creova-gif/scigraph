@@ -17,6 +17,11 @@ class SciGraphConfig(BaseModel):
     server_port: int = Field(default=8765, ge=1, le=65535)
     rate_limit: int | None = Field(default=None, ge=1)
     rate_window_seconds: float = Field(default=60.0, gt=0.0)
+    orcid_client_id: str | None = None
+    orcid_client_secret: str | None = None
+    orcid_redirect_uri: str | None = None
+    orcid_member_base_url: str = "https://orcid.org"
+    orcid_public_api_url: str = "https://pub.orcid.org"
 
 
 def load_scigraph_config(path: Path | None = None) -> SciGraphConfig:
