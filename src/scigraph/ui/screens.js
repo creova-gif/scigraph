@@ -1191,12 +1191,15 @@
         api("/api/v1/watches"),
         api("/api/v1/adjudications"),
         SG.accountsEnabled() ? api("/api/v1/auth/me") : Promise.resolve(null),
+        SG.accountsEnabled() ? api("/api/v1/auth/sessions") : Promise.resolve(null),
       ]);
       var health = results[0].status === "fulfilled" ? results[0].value : null;
       var audit = results[1].status === "fulfilled" ? (results[1].value.events || []) : null;
       var watches = results[2].status === "fulfilled" ? (results[2].value.watches || []) : null;
       var adjs = results[3].status === "fulfilled" ? (results[3].value.adjudications || []) : null;
       var me = results[4].status === "fulfilled" ? results[4].value : null;
+      var sessionsResp = results[5].status === "fulfilled" ? results[5].value : null;
+      var sessions = sessionsResp && sessionsResp.sessions ? sessionsResp.sessions : null;
       var hasToken = !!SG.token();
       el.innerHTML =
         '<div class="sg-crumbs">OUTPUTS / <b>WORKSPACE SETTINGS</b></div>'
@@ -1222,6 +1225,21 @@
                 + 'Accounts are operator-provisioned under eval license — '
                 + 'see the sign-in screen.</p>'
                 + '<div class="sg-toolbar"><a class="sg-btn small" href="#/">SIGN IN →</a></div>')
+            + "</div></section>"
+          : "")
+        + (me && me.role === "admin" && sessions !== null
+          ? '<section class="sg-panel"><div class="sg-panel-head"><span>ACTIVE SESSIONS</span><span>'
+            + sessions.length + "</span></div><div class='sg-panel-body'>"
+            + (sessions.length
+              ? "<ul class='sg-list'>" + sessions.map(function (s) {
+                  return "<li class='sg-mono-data'>" + esc(s.email || "?")
+                    + " · " + esc(s.created_at || "")
+                    + " → " + esc(s.expires_at || "")
+                    + " <button class='sg-btn small danger' data-sg-revoke='"
+                    + esc(s.session_id) + "'>REVOKE</button></li>";
+                }).join("") + "</ul>"
+              : SG.emptyState("No active sessions."))
+            + '<div id="sg-sess-msg" class="sg-caption sg-muted"></div>'
             + "</div></section>"
           : "")
         + '<section class="sg-panel"><div class="sg-panel-head"><span>AUTH — BEARER TOKEN</span></div><div class="sg-panel-body">'
@@ -1286,6 +1304,21 @@
       var signoutBtn = document.getElementById("sg-signout");
       if (signoutBtn) signoutBtn.addEventListener("click", function () {
         SG.logout().then(function () { location.reload(); });
+      });
+      var sessMsg = document.getElementById("sg-sess-msg");
+      document.querySelectorAll("[data-sg-revoke]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          api("/api/v1/auth/sessions/revoke", {
+            method: "POST",
+            body: JSON.stringify({ session_id: btn.getAttribute("data-sg-revoke") }),
+          }).then(function () {
+            if (sessMsg) sessMsg.textContent = "session revoked";
+            SG.announce("Session revoked");
+            setTimeout(function () { location.reload(); }, 600);
+          }).catch(function (err) {
+            if (sessMsg) sessMsg.textContent = "revoke failed: " + (err.message || err);
+          });
+        });
       });
     } catch (err) { renderError(el, err); }
   }

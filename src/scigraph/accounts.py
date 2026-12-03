@@ -374,6 +374,38 @@ class AccountStore:
             self._persist_locked()
             return True
 
+    def list_sessions(self, *, include_revoked: bool = False) -> list[dict[str, object]]:
+        """Public session metadata for admin listing.
+
+        ``session_id`` is the token's SHA-256 digest — safe to expose
+        because the digest is one-way and cannot authenticate. The raw
+        token is never stored or returned.
+        """
+        with self._lock:
+            sessions = [
+                s for s in self._sessions.values() if include_revoked or not s.revoked
+            ]
+        return [
+            {
+                "session_id": s.token_sha256,
+                "email": s.email,
+                "created_at": s.created_at,
+                "expires_at": s.expires_at,
+                "revoked": s.revoked,
+            }
+            for s in sorted(sessions, key=lambda s: s.created_at)
+        ]
+
+    def revoke_session_by_id(self, session_id: str) -> bool:
+        """Revoke a session by its digest id; False if unknown/already revoked."""
+        with self._lock:
+            session = self._sessions.get(session_id)
+            if session is None or session.revoked:
+                return False
+            self._sessions[session_id] = session.model_copy(update={"revoked": True})
+            self._persist_locked()
+            return True
+
     def _revoke_sessions_for_locked(self, email: str) -> None:
         for digest, session in list(self._sessions.items()):
             if session.email == email and not session.revoked:
