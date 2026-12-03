@@ -59,7 +59,7 @@ mcp = [
 # loopback base_url (Ollama/LM Studio) counts as `local` egress — no
 # workspace opt-in needed; anything else is `external` and fail-closed.
 llm = [
-    "openai>=1.50,<2",
+    "openai>=1.50,<4",
 ]
 
 [tool.setuptools.packages.find]
