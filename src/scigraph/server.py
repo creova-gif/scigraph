@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from evals.benchmark import run_benchmark_audit
 from graph.claim_graph import ClaimGraph
+from graph.entities import derive_citation_edges, resolve_authors
 from graph.scoring import compute_topic_consensus, score_claim_evidence
 from graph.store import GraphSQLiteStore, load_graph_json
 from ingest.extractor import extract_claims_from_paper
@@ -265,6 +266,30 @@ def _build_openapi_spec() -> dict[str, Any]:
                     "summary": "List evidence edges in the claim graph",
                     "responses": {
                         "200": {"description": "Evidence edges"}
+                    },
+                }
+            },
+            "/api/v1/authors": {
+                "get": {
+                    "summary": (
+                        "List resolved author entities derived from paper "
+                        "author strings (ADR-017; deterministic, "
+                        "ambiguous candidates flagged)"
+                    ),
+                    "responses": {
+                        "200": {"description": "Resolved authors"}
+                    },
+                }
+            },
+            "/api/v1/citations": {
+                "get": {
+                    "summary": (
+                        "List paper→paper citation edges derived from "
+                        "structured reference DOIs (ADR-017; empty when no "
+                        "connector supplies reference data)"
+                    ),
+                    "responses": {
+                        "200": {"description": "Citation edges"}
                     },
                 }
             },
@@ -939,6 +964,10 @@ class SciGraphApp:
             return self._require_get(method, lambda: self._handle_claims(params))
         if path == "/api/v1/edges":
             return self._require_get(method, lambda: self._handle_edges())
+        if path == "/api/v1/authors":
+            return self._require_get(method, lambda: self._handle_authors())
+        if path == "/api/v1/citations":
+            return self._require_get(method, lambda: self._handle_citations())
         if path == "/api/v1/benchmark":
             return self._require_get(method, lambda: self._handle_benchmark())
         if path == "/api/v1/benchmark/audit":
@@ -1173,6 +1202,33 @@ class SciGraphApp:
         return _json_response(
             HTTPStatus.OK,
             {"count": len(edges), "edges": edges},
+        )
+
+    def _handle_authors(self) -> ServerResponse:
+        """Resolved author entities (ADR-017) — derived from paper author
+        strings at read time; deterministic and regenerable."""
+        with self._lock:
+            authors = resolve_authors(self.graph.papers)
+        return _json_response(
+            HTTPStatus.OK,
+            {
+                "count": len(authors),
+                "authors": [a.model_dump(mode="json") for a in authors],
+            },
+        )
+
+    def _handle_citations(self) -> ServerResponse:
+        """Paper→paper citation edges derived from structured reference
+        DOIs (ADR-017). Empty when no connector supplies reference data —
+        "no edges" is distinct from "zero citations"."""
+        with self._lock:
+            edges = derive_citation_edges(self.graph.papers)
+        return _json_response(
+            HTTPStatus.OK,
+            {
+                "count": len(edges),
+                "citations": [e.model_dump(mode="json") for e in edges],
+            },
         )
 
     # ---------- account auth (S26 — operator-provisioned sessions) ----------
@@ -1671,9 +1727,17 @@ class SciGraphApp:
                 papers = [p for p in papers if p.paper_id == paper_id]
             if limit is not None:
                 papers = papers[:limit]
+            # ADR-017: resolved author ids per paper for graph linkage.
+            author_ids_by_paper: dict[str, list[str]] = {}
+            for author in resolve_authors(self.graph.papers):
+                for pid in author.paper_ids:
+                    author_ids_by_paper.setdefault(pid, []).append(author.author_id)
             payloads: list[dict[str, object]] = []
             for paper in papers:
                 dumped = paper.model_dump(mode="json")
+                dumped["author_ids"] = sorted(
+                    author_ids_by_paper.get(paper.paper_id, [])
+                )
                 if not include_full_text:
                     dumped.pop("full_text", None)
                 payloads.append(dumped)

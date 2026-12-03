@@ -254,6 +254,12 @@ class Paper(BaseModel):
     # Citation count reported by the source index (EuropePMC citedByCount).
     # None means "source does not report citations" — neutral, not zero.
     cited_by_count: int | None = Field(default=None, ge=0)
+    # DOIs extracted from the source's structured reference list (e.g. JATS
+    # <ref> elements), when the connector supplies them. Empty means "source
+    # reports no reference data" — citation edges are derived only by exact
+    # DOI match against corpus papers (ADR-017); raw strings are kept
+    # verbatim and unmatched entries simply produce no edge.
+    reference_dois: tuple[str, ...] = Field(default=())
 
     @field_validator("doi")
     @classmethod
@@ -503,6 +509,49 @@ class EvidenceEdge(BaseModel):
     def _validate_distinct_claims(self) -> Self:
         if self.source_claim_id == self.target_claim_id:
             raise ValueError("EvidenceEdge cannot connect a claim to itself")
+        return self
+
+
+class Author(BaseModel):
+    """Resolved author entity (ADR-017) — derived, never stored on Paper.
+
+    ``author_id`` is a deterministic content hash of the normalized name
+    signature, so resolution is reproducible across runs. Merging is
+    conservative: only identical normalized token multisets merge;
+    near-matches stay separate and are flagged ``ambiguous_candidate``.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    author_id: str = Field(min_length=1)
+    display_name: str = Field(min_length=1)
+    name_variants: tuple[str, ...] = Field(min_length=1)
+    paper_ids: tuple[str, ...] = Field(default=())
+    ambiguous_candidate: bool = False
+    # Optional ORCID iD when a source supplies one — enrichment only,
+    # never required for resolution (ADR-017).
+    orcid: str | None = None
+
+
+class CitationEdge(BaseModel):
+    """Paper→paper citation edge derived from structured source data.
+
+    Phase 1 (ADR-017): edges exist only where a paper's ``reference_dois``
+    exactly matches another corpus paper's DOI (case-insensitive). No
+    reference-list text parsing — ambiguous entries produce no edge.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    edge_id: str = Field(min_length=1)
+    source_paper_id: str = Field(min_length=1)
+    target_paper_id: str = Field(min_length=1)
+    reference_doi: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_distinct_papers(self) -> Self:
+        if self.source_paper_id == self.target_paper_id:
+            raise ValueError("CitationEdge cannot connect a paper to itself")
         return self
 
 
