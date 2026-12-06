@@ -55,7 +55,7 @@ def _transport_record(
             else {
                 "person": {
                     "emails": {
-                        "emails": [
+                        "email": [
                             {
                                 "email": "ada@uni.edu",
                                 "primary": True,
@@ -140,7 +140,7 @@ def test_fetch_verified_emails_primary_sorts_first() -> None:
     payload = {
         "person": {
             "emails": {
-                "emails": [
+                "email": [
                     {"email": "second@x.edu", "primary": False, "verified": True},
                     {"email": "first@x.edu", "primary": True, "verified": True},
                 ]
@@ -291,7 +291,7 @@ def test_orcid_callback_no_matching_account(tmp_path: Path) -> None:
     payload = {
         "person": {
             "emails": {
-                "emails": [
+                "email": [
                     {"email": "stranger@else.edu", "primary": True, "verified": True}
                 ]
             }
