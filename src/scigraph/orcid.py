@@ -153,7 +153,12 @@ class OrcidClient:
             raise OrcidError(f"ORCID record fetch failed (HTTP {status})")
         person = payload.get("person")
         emails_obj = person.get("emails") if isinstance(person, dict) else None
-        entries = emails_obj.get("emails") if isinstance(emails_obj, dict) else None
+        # ORCID v3 record JSON nests the array under "email" (singular).
+        entries = (
+            emails_obj.get("email")
+            if isinstance(emails_obj, dict)
+            else None
+        )
         if not isinstance(entries, list):
             raise OrcidError("ORCID record has no email section")
         verified: list[tuple[bool, str]] = []
