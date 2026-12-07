@@ -22,3 +22,13 @@ server_port = 8765
 
 # Rate-limit sliding window duration in seconds (> 0.0).
 rate_window_seconds = 60.0
+
+# Optional ORCID sign-in for `scigraph serve --accounts` (TODO-16).
+# Register a free public client at https://orcid.org/developer-tools and set
+# the redirect URI to http://<host>:<port>/api/v1/auth/orcid/callback.
+# orcid_client_id = "APP-…"
+# orcid_client_secret = "…"            # confidential clients only
+# orcid_redirect_uri = "http://127.0.0.1:8765/api/v1/auth/orcid/callback"
+# Sandbox endpoints (leave unset for production):
+# orcid_member_base_url = "https://sandbox.orcid.org"
+# orcid_public_api_url = "https://pub.sandbox.orcid.org"

@@ -42,18 +42,80 @@
     <div class="release">
       <div class="v">Unreleased<br><span class="state ship">&#9632; IN PROGRESS</span></div>
       <div>
-        <h2>AXIOM product UI + delight scan</h2>
+        <h2>ORCID sign-in</h2>
         <ul>
-          <li><strong>AXIOM branded product UI (ADR-015):</strong> <span class="mono">/</span> now serves the AXIOM app shell (<span class="mono">src/scigraph/ui/</span>) implementing screens S01–S12 — Research Studio, Paper Library, Evidence Inspector, Verify Queue, Claim Graph, Contradiction Specimen with adjudication, Reasoning Inspector, Experiment proposals, Benchmark Dashboard, Research Gaps, Outputs/Reports, Workspace Settings. <span class="mono">/app</span> serves the shell ungated for Bearer-token entry; <span class="mono">/classic</span> and <span class="mono">/explorer</span> preserve the pre-AXIOM explorer.</li>
-          <li><strong>New read endpoints:</strong> <span class="mono">GET /api/v1/edges</span> and <span class="mono">GET /api/v1/benchmark</span>; contradiction payloads now always carry the content <span class="mono">signature</span> for adjudication.</li>
-          <li><strong>Delight scan:</strong> <span class="mono">scigraph demo</span> (bundled 5-paper showcase corpus), <span class="mono">scigraph watch</span> (directory watcher), <span class="mono">scigraph status</span> (read-only health dashboard), and <span class="mono">scigraph report --open</span>.</li>
-          <li><strong>Packaging:</strong> pipx-ready metadata and README install docs; distribution name still gated on TODO-1.</li>
+          <li><strong>ORCID OAuth sign-in (TODO-16):</strong> optional authorization-code flow (<span class="mono">/authenticate</span> scope) — <span class="mono">GET /api/v1/auth/orcid/start|callback</span> verify a researcher's ORCID iD and verified email, then email-match to operator-provisioned accounts. No auto-provisioning; the matched account's <span class="mono">orcid_id</span> is recorded on first link. Enabled via <span class="mono">orcid_client_id</span> in <span class="mono">scigraph.toml</span>; sandbox endpoints supported.</li>
         </ul>
       </div>
     </div>
 
     <div class="release">
-      <div class="v">v0.1.0<br>2026-11-26<br><span class="state ship">&#9632; SHIPPED</span></div>
+      <div class="v">v0.4.0<br>2026-12-03<br><span class="state ship">&#9632; SHIPPED</span></div>
+      <div>
+        <h2>Multi-tenant serving, entity resolution &amp; reproducibility</h2>
+        <ul>
+          <li><strong>Routed multi-org serving (ADR-018):</strong> <span class="mono">scigraph serve --workspace-root R --accounts A</span> without <span class="mono">--org</span>/<span class="mono">--workspace</span> hosts multiple tenants in one process — scope resolves from token claims only, graphs lazy-load into a bounded LRU cache, org-scoped tokens fail closed.</li>
+          <li><strong>Admin session management:</strong> <span class="mono">GET /api/v1/auth/sessions</span> + <span class="mono">POST /api/v1/auth/sessions/revoke</span> (admin role), with an ACTIVE SESSIONS panel in Settings.</li>
+          <li><strong>Author &amp; citation entity resolution (ADR-017):</strong> deterministic <span class="mono">Author</span> entities and DOI-matched <span class="mono">CitationEdge</span>s; new <span class="mono">GET /api/v1/authors</span> and <span class="mono">GET /api/v1/citations</span> endpoints.</li>
+          <li><strong>Reference-DOI enrichment:</strong> <span class="mono">scigraph fetch --source europepmc --references</span> parses structured JATS reference DOIs (<span class="mono">article-id</span>/<span class="mono">pub-id</span> and <span class="mono">ext-link</span> forms) — no prose parsing.</li>
+          <li><strong>Experiment-run reproducibility:</strong> <span class="mono">POST/GET /api/v1/experiments/runs</span> records replication outcomes; contradictions carry a derived replication rollup.</li>
+          <li><strong>Design collateral:</strong> KIT-01/02 print &amp; ID + backdrop SVGs, S15 flyer/poster kit, KIT-03 social kit, and the research-log page — all outlined vector, zero font dependencies.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="release">
+      <div class="v">v0.3.1<br>2026-12-02<br><span class="state ship">&#9632; SHIPPED</span></div>
+      <div>
+        <h2>Verifier hardening &amp; brand system</h2>
+        <ul>
+          <li><strong>DOI provenance on claims:</strong> <span class="mono">GET /api/v1/claims</span> stamps each claim's <span class="mono">doi_provenance</span> tier.</li>
+          <li><strong>AXIOM v1.0 brand assets:</strong> all logos/marks are outlined vector paths — render identically in <span class="mono">&lt;img&gt;</span> contexts with no webfonts.</li>
+          <li><strong>Verifier consistency fixes:</strong> shared <span class="mono">same_condition</span> predicate, case-insensitive DOI attestation, satisfiability/detection symmetry, once-per-paper DOI re-attestation on load.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="release">
+      <div class="v">v0.3.0<br>2026-12-02<br><span class="state ship">&#9632; SHIPPED</span></div>
+      <div>
+        <h2>Review queue, audit resilience &amp; auth hardening</h2>
+        <ul>
+          <li><strong>Needs-review triage:</strong> <span class="mono">POST /api/v1/needs-review/resolve</span> + ACCEPT/DISMISS in the UI; append-only resolution log; 5,000-line retention bound.</li>
+          <li><strong>Torn-append resilience:</strong> audit/staging/resolution/adjudication JSONL reads skip malformed lines; appends repair missing trailing newlines.</li>
+          <li><strong>HMAC-signed provenance:</strong> <span class="mono">--hmac-key env:VAR|file:PATH</span> on provenance build/verify and workspace export-bundle; literal keys rejected.</li>
+          <li><strong>Security batch:</strong> connect-time DNS pinning (rebind-proof fetches), slow-drip body deadline, <span class="mono">/metrics</span> gated under auth, duplicate token digests rejected, 0600 accounts file, workspace-init race closed.</li>
+          <li><strong>Performance:</strong> O(claims²) report/contradiction/consensus/prioritize compute moved off the global lock via graph snapshots; O(tail) audit reads.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="release">
+      <div class="v">v0.2.0<br>2026-12-02<br><span class="state ship">&#9632; SHIPPED</span></div>
+      <div>
+        <h2>Accounts, sessions &amp; the marketing site</h2>
+        <ul>
+          <li><strong>Operator-provisioned accounts (ADR-016):</strong> <span class="mono">scigraph account</span> + <span class="mono">serve --accounts</span>; PBKDF2 passwords, <span class="mono">sgsess_</span> sessions (30-day TTL, digest-only storage), login/logout/me endpoints, S26 sign-in screen, Settings account panel. Sales-led licensing — no self-serve checkout by design.</li>
+          <li><strong>AXIOM product UI (ADR-015):</strong> <span class="mono">/</span> serves the AXIOM app shell (screens S01–S12); <span class="mono">/app</span>, <span class="mono">/classic</span>, <span class="mono">/explorer</span> preserved.</li>
+          <li><strong>Delight scan:</strong> <span class="mono">scigraph demo</span>, <span class="mono">watch</span>, <span class="mono">status</span>, <span class="mono">report --open</span>; new read endpoints <span class="mono">/api/v1/edges</span> + <span class="mono">/api/v1/benchmark</span>.</li>
+          <li><strong>Marketing site:</strong> pricing, methodology, sign-in, careers pages in the AXIOM register.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="release">
+      <div class="v">v0.1.1<br>2026-12-01<br><span class="state ship">&#9632; SHIPPED</span></div>
+      <div>
+        <h2>Packaging fixes</h2>
+        <ul>
+          <li>Wheel now ships AXIOM UI assets (package-data + MANIFEST.in) — <span class="mono">scigraph serve</span> from PyPI no longer 500s on <span class="mono">/</span>.</li>
+          <li><span class="mono">scigraph --version</span> resolves from package metadata — can't drift from the release.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="release">
+      <div class="v">v0.1.0<br>2026-12-01<br><span class="state ship">&#9632; SHIPPED</span></div>
       <div>
         <h2>Initial release — seven waves</h2>
         <ul>
