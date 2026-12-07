@@ -59,7 +59,7 @@ pip install -e ".[dev]"</pre>
       <div class="cmd"><span class="n">scigraph ingest</span><span class="d">Load a corpus directory into a persistent store</span><span class="o">INGEST</span></div>
       <div class="cmd"><span class="n">scigraph verify</span><span class="d">Run the verbatim gate over extracted candidates; rejections retained with reasons</span><span class="o">VERIFY</span></div>
       <div class="cmd"><span class="n">scigraph query</span><span class="d">Query verified claims by intervention, direction, outcome</span><span class="o">QUERY</span></div>
-      <div class="cmd"><span class="n">scigraph fetch</span><span class="d">Pull papers from arXiv or Europe PMC (SSRF-guarded, https-only, 10 MiB cap)</span><span class="o">CONNECT</span></div>
+      <div class="cmd"><span class="n">scigraph fetch</span><span class="d">Pull papers from arXiv or Europe PMC (SSRF-guarded, https-only, 10 MiB cap); <span class="mono">--references</span> enriches Europe PMC papers with structured JATS reference DOIs</span><span class="o">CONNECT</span></div>
       <div class="cmd"><span class="n">scigraph pipeline</span><span class="d">Declarative ingest&rarr;extract&rarr;verify&rarr;solve orchestration</span><span class="o">ORCHESTRATE</span></div>
     </div>
 
@@ -89,22 +89,30 @@ pip install -e ".[dev]"</pre>
       <div class="cmd"><span class="n">scigraph demo</span><span class="d">Bundled 5-paper showcase corpus into a demo workspace</span><span class="o">DEMO</span></div>
       <div class="cmd"><span class="n">scigraph watch</span><span class="d">Poll a directory; ingest dropped files once their signature stabilizes</span><span class="o">WATCH</span></div>
       <div class="cmd"><span class="n">scigraph config</span><span class="d">Inspect active <span class="mono">scigraph.toml</span> configuration</span><span class="o">CONFIG</span></div>
-      <div class="cmd"><span class="n">scigraph workspace</span><span class="d">init / ingest / audit / export-bundle / remove-paper / adjudicate</span><span class="o">TENANCY</span></div>
-      <div class="cmd"><span class="n">scigraph serve</span><span class="d">Local HTTP + OpenAPI 3.1.0 server (see below)</span><span class="o">SERVE</span></div>
+      <div class="cmd"><span class="n">scigraph workspace</span><span class="d">init / ingest / audit / export-bundle / remove-paper / adjudicate / watch</span><span class="o">TENANCY</span></div>
+      <div class="cmd"><span class="n">scigraph account</span><span class="d">add / list / disable / enable / passwd / remove operator-provisioned users for <span class="mono">serve --accounts</span></span><span class="o">ACCOUNTS</span></div>
+      <div class="cmd"><span class="n">scigraph serve</span><span class="d">Local HTTP + OpenAPI 3.1.0 server; <span class="mono">--tokens</span> bearer RBAC or <span class="mono">--accounts</span> sessions, optional routed multi-org mode (see below)</span><span class="o">SERVE</span></div>
       <div class="cmd"><span class="n">scigraph mcp</span><span class="d">MCP tool surface over the same dispatch as REST (extra: <span class="mono">axiom-scigraph[mcp]</span>)</span><span class="o">MCP</span></div>
     </div>
 
     <h2 style="margin-top:48px">Local server &amp; API</h2>
     <pre class="term"><span class="d">$ scigraph serve --store scigraph.db --host 127.0.0.1 --port 8765</span>
 
-GET /health &middot; GET /metrics &middot; GET /openapi.json
-GET /api/v1/papers &middot; /claims &middot; /contradictions &middot; /consensus
-GET /api/v1/prioritize &middot; /audit &middot; /adjudications &middot; /report
-POST /api/v1/verify &middot; POST /api/v1/adjudications</pre>
-    <p style="margin-top:16px">Bearer-token RBAC (<span class="mono">--tokens</span>), sliding-window rate limiting, 2 MiB body cap, <span class="mono">nosniff</span>/<span class="mono">no-store</span> headers. Non-loopback binds <em>require</em> token policies — unauthenticated serving is loopback-only, fail-closed. Full endpoint table: <a href="https://github.com/creova-gif/scigraph#http--openapi-server-endpoints">README &rsaquo; HTTP / OpenAPI Server Endpoints</a>.</p>
+GET /health &middot; GET /metrics &middot; GET /openapi.json &middot; GET /app
+GET /api/v1/papers &middot; /claims &middot; /edges &middot; /authors &middot; /citations
+GET /api/v1/contradictions &middot; /consensus &middot; /prioritize &middot; /report
+GET /api/v1/needs-review &middot; /experiments/runs &middot; /adjudications
+GET /api/v1/audit &middot; /benchmark &middot; /benchmark/audit
+GET|POST|DELETE /api/v1/watches
+POST /api/v1/verify &middot; /adjudications &middot; /needs-review/resolve
+POST /api/v1/experiments/runs &middot; DELETE /api/v1/papers/{id}
+POST /api/v1/auth/login &middot; /logout &middot; /sessions/revoke
+GET /api/v1/auth/me &middot; /sessions
+GET /api/v1/auth/orcid/start &middot; /callback (when ORCID is configured)</pre>
+    <p style="margin-top:16px">Two auth modes: bearer-token RBAC (<span class="mono">--tokens</span>) or operator-provisioned account sessions (<span class="mono">--accounts</span> + <span class="mono">scigraph account</span>), with optional ORCID sign-in via <span class="mono">orcid_client_id</span> in <span class="mono">scigraph.toml</span>. Sliding-window rate limiting, 2 MiB body cap, <span class="mono">nosniff</span>/<span class="mono">no-store</span> headers. Non-loopback binds <em>require</em> auth — unauthenticated serving is loopback-only, fail-closed. With <span class="mono">--workspace-root</span> and no <span class="mono">--org</span>/<span class="mono">--workspace</span>, one process serves multiple tenants: each request resolves its org/workspace scope from token claims (ADR-018). Full endpoint table: <a href="https://github.com/creova-gif/scigraph#http--openapi-server-endpoints">README &rsaquo; HTTP / OpenAPI Server Endpoints</a>.</p>
 
     <h2 style="margin-top:48px">Configuration</h2>
-    <p>Optional <span class="mono">scigraph.toml</span> in the working directory (or <span class="mono">--path</span>), strictly validated by <span class="mono">SciGraphConfig</span>: store path, workspace root, default org, server host/port, rate limits. Example config: <a href="https://github.com/creova-gif/scigraph/blob/main/scigraph.toml.example"><span class="mono">scigraph.toml.example</span></a>.</p>
+    <p>Optional <span class="mono">scigraph.toml</span> in the working directory (or <span class="mono">--path</span>), strictly validated by <span class="mono">SciGraphConfig</span>: store path, workspace root, default org, server host/port, rate limits, and ORCID sign-in keys (<span class="mono">orcid_client_id</span>, <span class="mono">orcid_client_secret</span>, <span class="mono">orcid_redirect_uri</span>, sandbox base URLs). Example config: <a href="https://github.com/creova-gif/scigraph/blob/main/scigraph.toml.example"><span class="mono">scigraph.toml.example</span></a>.</p>
 
     <h2 style="margin-top:48px">Where the docs actually live</h2>
     <div class="table-wrap">
