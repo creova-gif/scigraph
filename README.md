@@ -1,3 +1,6 @@
+> **Field survey** — an exploration, not a shipping product.
+> The instruments that came out of this practice: [`keelway-verify`](https://github.com/creova-gif/keelway/tree/main/pkgs/keelway-evidence) · [`attestline`](https://github.com/creova-gif/attestline)
+
 <p align="center">
   <img src="docs/design/brand/lockup-horizontal.svg" alt="SciGraph — scigraph[I×C×O]" width="360">
 </p>
