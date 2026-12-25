@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>scigraph — Every claim carries its receipt</title>
-<meta name="description" content="SciGraph is a deterministic evidence engine for research literature: it ingests papers, extracts claims bound to verbatim source spans, verifies each against its evidence, and names the contradictions it cannot resolve. Local-first, reproducible, MIT licensed.">
+<meta name="description" content="SciGraph is the reasoning memory layer for R&D labs: a deterministic evidence engine that ingests literature and experiment records, extracts claims bound to verbatim source spans, verifies each against its evidence, and preserves why experiments failed and pivoted. Local-first, reproducible, MIT licensed.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="scigraph — every claim carries its receipt">
-<meta property="og:description" content="A deterministic evidence engine for research literature. Verified source ≠ scientific truth — the receipt is always attached.">
+<meta property="og:description" content="The reasoning memory layer for R&D labs — a deterministic evidence engine for research literature. Verified source ≠ scientific truth — the receipt is always attached.">
 <meta property="og:image" content="https://creova-gif.github.io/scigraph/assets/og-card.png">
 <meta property="og:image:alt" content="scigraph — evidence engine. Every claim carries its receipt.">
 <meta name="twitter:card" content="summary_large_image">
@@ -38,7 +38,7 @@
   <!-- 1 · POSTER HERO -->
   <section class="hero wrap" aria-label="Introduction">
     <h1 class="poster">EVERY CLAIM<br>CARRIES ITS<br><span class="sig">RECEIPT.</span></h1>
-    <p class="sub">scigraph ingests scientific literature — PDFs, PubMed XML, CSV/TSV, arXiv, Europe PMC — extracts typed claims, verifies each one verbatim against its source, and shows you exactly what didn&rsquo;t survive the gate. Rejections included.</p>
+    <p class="sub">scigraph ingests scientific literature — PDFs, PubMed XML, CSV/TSV, arXiv, Europe PMC — extracts typed claims, verifies each one verbatim against its source, and shows you exactly what didn&rsquo;t survive the gate. Rejections included. For R&D labs, it is the reasoning memory: what was tried, what failed, and why the lab moved on.</p>
     <div class="marks" aria-label="Product properties">
       <span class="chip sig">&#9632; Verified-source only</span>
       <span class="chip">&#10007; Contradictions named</span>
@@ -54,7 +54,7 @@
   <section class="section wrap" aria-labelledby="claim-h">
     <div class="tag">What it is — a deterministic evidence engine</div>
     <h2 id="claim-h">Claims are admitted verbatim — or rejected with a recorded reason.</h2>
-    <p class="lede" style="margin-top:20px">SciGraph extracts claims bound to verbatim evidence spans and runs a deterministic gate: every quotation, p-value, DOI, and sample size must exist verbatim in the source text before a claim is admitted. Cross-paper contradictions are isolated by a symbolic solver and turned into named specimens with falsifiable experiment proposals — marked <span class="mono">PROPOSED</span>, never presented as results. No probabilistic model produces the claims; re-runs yield identical receipts.</p>
+    <p class="lede" style="margin-top:20px">SciGraph extracts claims bound to verbatim evidence spans and runs a deterministic gate: every quotation, p-value, DOI, and sample size must exist verbatim in the source text before a claim is admitted. Cross-paper contradictions are isolated by a symbolic solver and turned into named specimens with falsifiable experiment proposals — marked <span class="mono">PROPOSED</span>, never presented as results. No probabilistic model produces the claims; re-runs yield identical receipts. Experiment runs keep their outcomes and evidence, so the graph remembers not just what was published but what the lab tried, what failed, and why it pivoted.</p>
 
     <div class="surface-grid" role="list" aria-label="Pipeline surfaces">
       <div class="cell" role="listitem"><div class="verb">STAGE · INGEST</div><h3>Corpus in</h3><p>Multi-column PDFs, JSON, CSV/TSV screening tables, PubMed XML, arXiv and Europe PMC connectors — SSRF-guarded, size-capped.</p></div>

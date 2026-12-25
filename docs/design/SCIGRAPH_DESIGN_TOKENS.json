@@ -7,6 +7,7 @@
     "color": {
       "ink":        { "value": "#0E0E0D" },
       "ink-70":     { "value": "rgba(14,13,12,0.70)" },
+      "ink-62":     { "value": "rgba(14,13,12,0.62)", "role": "tertiary text — WCAG AA on paper/well; ink-45 is decorative/disabled only" },
       "ink-45":     { "value": "rgba(14,13,12,0.45)" },
       "ink-25":     { "value": "rgba(14,13,12,0.25)" },
       "ink-10":     { "value": "rgba(14,13,12,0.10)" },
@@ -34,7 +35,7 @@
     }
   },
   "semantic": {
-    "text": { "primary": "ink", "secondary": "ink-70", "tertiary": "ink-70", "disabled": "ink-45", "decorative": "ink-45" },
+    "text": { "primary": "ink", "secondary": "ink-70", "tertiary": "ink-62", "disabled": "ink-45", "decorative": "ink-45" },
     "surface": { "page": "paper", "well": "well", "panel": "paper", "dark": "inkfield" },
     "border": { "hairline": "ink-10", "default": "ink-25", "strong": "ink", "frame": "ink" },
     "verification": {
