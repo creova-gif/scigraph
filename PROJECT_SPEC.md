@@ -1,6 +1,6 @@
 # SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine
 
-- **Model:** Open-Source MIT Core + Team R&D Workspace ($99-$499/seat/mo)
+- **Model:** Open-Core MIT Core + Team R&D Workspace ($99-$499/seat/mo)
 - **Thesis Alignment:** #67 Discovery Engines for Science, #68 AI Reasoning Systems, #07 AI-Native Discovery Engines
 - **Full Google Doc Spec:** [SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine](https://docs.google.com/document/d/19a1Bk0TOTjHZRyQtQwKP8O--Cq8Vs4Ke2eob2Gc389M/edit?usp=drivesdk&ouid=110227624285917376281)
 - **Portfolio Strategy:** [00 - Startup & Open-Source Cross-Project Strategy](https://docs.google.com/document/d/12Wpg5mMGnjnl2uhMBTOR0QqRzQj8kwfzTLpvLoRuB5Q/edit?usp=drivesdk&ouid=110227624285917376281)
