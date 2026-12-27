@@ -1,10 +1,10 @@
-# Living Moat Register — SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine
+# Living Moat Register — SciGraph, the reasoning memory layer for R&D labs
 # Maturity Gates: M0 (Hypothesis) | M1 (Research) | M2 (Prototype) | M3 (Verified) | M4 (Commercial) | M5 (Compounding) | M6 (Durable)
 repo: "scigraph"
-product_name: "SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine"
+product_name: "SciGraph — reasoning memory layer for R&D labs"
 license_model: "open-core"
 last_audited: "2026-12-11"
-summary: "- **Model:** Open-Source MIT Core + Team R&D Workspace ($99-$499/seat/mo)"
+summary: "Reasoning memory layer for R&D labs — deterministic verification of scientific claims, contradiction detection, falsifiable experiment proposals, and replication tracking. Open-core MIT + eval-license team tier."
 
 moats:
   - id: "scigraph-moat-process-power"

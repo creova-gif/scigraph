@@ -1,4 +1,4 @@
-# SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine — Competitive Benchmarking & Evaluation Methodology
+# SciGraph — Reasoning Memory for R&D Labs — Competitive Benchmarking & Evaluation Methodology
 
 **Repository:** `scigraph`
 

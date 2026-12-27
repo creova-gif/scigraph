@@ -1,4 +1,4 @@
-# SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine — Defensibility Roadmap (30d → 5yr)
+# SciGraph — Reasoning Memory for R&D Labs — Defensibility Roadmap (30d → 5yr)
 
 **Repository:** `scigraph`
 
