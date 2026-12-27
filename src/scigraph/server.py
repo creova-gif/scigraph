@@ -53,7 +53,7 @@ from scigraph.models import (
     ReviewResolutionRequest,
     rederive_untrusted_doi_provenance,
 )
-from scigraph.orcid import OrcidClient, OrcidError
+from scigraph.orcid import OrcidClient, OrcidError, generate_pkce_pair
 from scigraph.security import (
     ApiRole,
     AuthDecision,
@@ -774,8 +774,8 @@ class SciGraphApp:
         self._bound_workspace_id: str | None = workspace_id
         self.account_store: AccountStore | None = account_store
         self._orcid_client: OrcidClient | None = orcid_client
-        # Single-use OAuth state nonces → expiry (epoch seconds).
-        self._orcid_states: dict[str, float] = {}
+        # Single-use OAuth state nonces → (expiry epoch seconds, PKCE verifier).
+        self._orcid_states: dict[str, tuple[float, str]] = {}
         self._auth_login_limiter = (
             SlidingWindowRateLimiter(max_requests=10, window_seconds=60.0)
             if account_store is not None
@@ -1628,7 +1628,7 @@ class SciGraphApp:
             return limited
         now = time.monotonic()
         with self._lock:
-            expired = [s for s, exp in self._orcid_states.items() if exp <= now]
+            expired = [s for s, (exp, _) in self._orcid_states.items() if exp <= now]
             for state in expired:
                 del self._orcid_states[state]
             if len(self._orcid_states) >= _ORCID_STATE_MAX:
@@ -1636,12 +1636,13 @@ class SciGraphApp:
                     HTTPStatus.TOO_MANY_REQUESTS, "too many pending sign-ins"
                 )
             state = secrets.token_urlsafe(24)
-            self._orcid_states[state] = now + _ORCID_STATE_TTL_SECONDS
+            verifier, challenge = generate_pkce_pair()
+            self._orcid_states[state] = (now + _ORCID_STATE_TTL_SECONDS, verifier)
         return ServerResponse(
             status=HTTPStatus.FOUND,
             content_type="text/plain; charset=utf-8",
             body="",
-            location=client.authorize_url(state),
+            location=client.authorize_url(state, challenge),
         )
 
     def _handle_auth_orcid_callback(
@@ -1670,12 +1671,12 @@ class SciGraphApp:
             return self._orcid_error_page("missing or malformed callback parameters")
         now = time.monotonic()
         with self._lock:
-            expires_at = self._orcid_states.pop(state, None)
-        if expires_at is None or expires_at <= now:
+            pending = self._orcid_states.pop(state, None)
+        if pending is None or pending[0] <= now:
             return self._orcid_error_page("sign-in state expired or unknown — try again")
 
         try:
-            access_token, orcid_id = client.exchange_code(code)
+            access_token, orcid_id = client.exchange_code(code, pending[1])
             emails = client.fetch_verified_emails(access_token, orcid_id)
         except OrcidError as exc:
             return self._orcid_error_page(f"ORCID verification failed: {exc}")

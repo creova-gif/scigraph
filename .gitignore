@@ -21,3 +21,6 @@ coverage.xml
 *.sqlite3
 uv.lock
 .gstack/
+scigraph.toml
+accounts*.local.json
+.scigraph-demo/

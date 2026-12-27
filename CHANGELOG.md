@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ORCID sign-in:** added mandatory PKCE (S256) to the authorization-code flow — public ORCID clients reject token exchange without it (live sign-in failed with HTTP 401). The verifier is stored with the single-use state nonce; confidential clients accept PKCE too.
 - **Marketing site + product UI accessibility pass:** added the `ink-62` tertiary-text token (WCAG AA on paper; `ink-45` is now decorative/disabled only per the token spec) across `site.css` and `sg.css`; fixed footer `.honesty` chip rendering ink-on-ink (invisible text on every page); fixed `.section`/`.hero`/`.honesty` padding shorthands zeroing `.wrap`'s horizontal inset on index/methodology/pricing/careers; raised sub-11px functional text to the 11–12px floor; fixed an undefined `--sg-ink-65` token in the onboarding steps; repositioned marketing copy as "the reasoning memory layer for R&D labs — captures why experiments failed and pivoted."
 
 ### Added

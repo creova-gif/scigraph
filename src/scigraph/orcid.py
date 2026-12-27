@@ -10,8 +10,11 @@ The HTTP transport is injectable so tests never touch the network.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import re
+import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -58,6 +61,18 @@ def _default_transport(
         return exc.code, exc.read()
 
 
+def generate_pkce_pair() -> tuple[str, str]:
+    """Return ``(code_verifier, code_challenge)`` for an S256 PKCE flow.
+
+    ORCID requires PKCE for public clients; confidential clients accept it
+    too, so callers always send it.
+    """
+    verifier = secrets.token_urlsafe(64)
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+    return verifier, challenge
+
+
 def _extract_orcid_id(value: object) -> str | None:
     """ORCID token responses carry the iD as a bare string or a path object."""
     if isinstance(value, str) and _ORCID_ID_RE.fullmatch(value):
@@ -88,7 +103,7 @@ class OrcidClient:
     def config(self) -> OrcidConfig:
         return self._config
 
-    def authorize_url(self, state: str) -> str:
+    def authorize_url(self, state: str, code_challenge: str) -> str:
         """Build the ORCID authorize redirect for the ``/authenticate`` scope."""
         query = urllib.parse.urlencode(
             {
@@ -97,6 +112,8 @@ class OrcidClient:
                 "scope": "/authenticate",
                 "redirect_uri": self._config.redirect_uri,
                 "state": state,
+                "code_challenge": code_challenge,
+                "code_challenge_method": "S256",
             }
         )
         return f"{self._config.member_base_url}/oauth/authorize?{query}"
@@ -118,13 +135,14 @@ class OrcidClient:
             raise OrcidError(f"ORCID returned non-object JSON (HTTP {status})")
         return status, parsed
 
-    def exchange_code(self, code: str) -> tuple[str, str]:
+    def exchange_code(self, code: str, code_verifier: str) -> tuple[str, str]:
         """Exchange an authorization code; returns ``(access_token, orcid_id)``."""
         form = {
             "grant_type": "authorization_code",
             "client_id": self._config.client_id,
             "redirect_uri": self._config.redirect_uri,
             "code": code,
+            "code_verifier": code_verifier,
         }
         if self._config.client_secret:
             form["client_secret"] = self._config.client_secret

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -15,6 +17,7 @@ from scigraph.orcid import (
     OrcidError,
     OrcidTransport,
     _extract_orcid_id,
+    generate_pkce_pair,
 )
 from scigraph.security import AuthGate
 from scigraph.server import SciGraphApp
@@ -32,6 +35,7 @@ def _config(**overrides: object) -> OrcidConfig:
 def _transport_record(
     calls: list[tuple[str, str]],
     *,
+    bodies: list[bytes | None] | None = None,
     token_payload: dict[str, object] | None = None,
     record_payload: dict[str, object] | None = None,
     status: int = 200,
@@ -40,6 +44,8 @@ def _transport_record(
         method: str, url: str, headers: dict[str, str], body: bytes | None
     ) -> tuple[int, bytes]:
         calls.append((method, url))
+        if bodies is not None:
+            bodies.append(body)
         if url.endswith("/oauth/token"):
             return status, json.dumps(
                 token_payload
@@ -80,22 +86,36 @@ def _transport_record(
 
 def test_authorize_url_contains_required_params() -> None:
     client = OrcidClient(_config())
-    url = client.authorize_url("state-xyz")
+    url = client.authorize_url("state-xyz", "challenge-abc")
     assert url.startswith("https://orcid.org/oauth/authorize?")
     assert "client_id=APP-123" in url
     assert "response_type=code" in url
     assert "scope=%2Fauthenticate" in url
     assert "state=state-xyz" in url
     assert "redirect_uri=" in url
+    assert "code_challenge=challenge-abc" in url
+    assert "code_challenge_method=S256" in url
+
+
+def test_generate_pkce_pair_challenge_matches_verifier() -> None:
+    verifier, challenge = generate_pkce_pair()
+    assert 43 <= len(verifier) <= 128
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    expected = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+    assert challenge == expected
 
 
 def test_exchange_code_returns_token_and_orcid_id() -> None:
     calls: list[tuple[str, str]] = []
-    client = OrcidClient(_config(), transport=_transport_record(calls))
-    access_token, orcid_id = client.exchange_code("the-code")
+    bodies: list[bytes | None] = []
+    client = OrcidClient(
+        _config(), transport=_transport_record(calls, bodies=bodies)
+    )
+    access_token, orcid_id = client.exchange_code("the-code", "verifier-xyz")
     assert access_token == "tok-123"
     assert orcid_id == "0000-0002-1825-0097"
     assert calls == [("POST", "https://orcid.org/oauth/token")]
+    assert b"code_verifier=verifier-xyz" in (bodies[0] or b"")
 
 
 def test_exchange_code_sends_secret_when_configured() -> None:
@@ -112,7 +132,7 @@ def test_exchange_code_sends_secret_when_configured() -> None:
     client = OrcidClient(
         _config(client_secret="shh"), transport=transport
     )
-    _, orcid_id = client.exchange_code("c")
+    _, orcid_id = client.exchange_code("c", "v")
     assert orcid_id == "0000-0002-1825-0097"
     assert b"client_secret=shh" in (bodies[0] or b"")
 
@@ -123,7 +143,7 @@ def test_exchange_code_http_error_raises() -> None:
         transport=lambda *a: (400, b'{"error":"invalid_grant"}'),
     )
     with pytest.raises(OrcidError):
-        client.exchange_code("bad")
+        client.exchange_code("bad", "v")
 
 
 def test_fetch_verified_emails_only_verified_primary_first() -> None:
@@ -203,9 +223,15 @@ def test_link_orcid_id_first_link_wins(tmp_path: Path) -> None:
 # ---------- Server endpoints ----------
 
 
-def _app(tmp_path: Path, calls: list[tuple[str, str]]) -> SciGraphApp:
+def _app(
+    tmp_path: Path,
+    calls: list[tuple[str, str]],
+    bodies: list[bytes | None] | None = None,
+) -> SciGraphApp:
     store = _store(tmp_path)
-    client = OrcidClient(_config(), transport=_transport_record(calls))
+    client = OrcidClient(
+        _config(), transport=_transport_record(calls, bodies=bodies)
+    )
     gate = AuthGate((), session_resolver=store.resolve_session_policy)
     return SciGraphApp(auth_gate=gate, account_store=store, orcid_client=client)
 
@@ -218,6 +244,8 @@ def test_orcid_start_redirects_to_authorize(tmp_path: Path) -> None:
     assert resp.location is not None
     assert resp.location.startswith("https://orcid.org/oauth/authorize?")
     assert "state=" in resp.location
+    assert "code_challenge=" in resp.location
+    assert "code_challenge_method=S256" in resp.location
 
 
 def test_orcid_endpoints_404_when_not_configured(tmp_path: Path) -> None:
@@ -235,7 +263,8 @@ def _callback_state(app: SciGraphApp) -> str:
 
 def test_orcid_callback_success_returns_session_page(tmp_path: Path) -> None:
     calls: list[tuple[str, str]] = []
-    app = _app(tmp_path, calls)
+    bodies: list[bytes | None] = []
+    app = _app(tmp_path, calls, bodies=bodies)
     state = _callback_state(app)
     resp = app._dispatch(
         "GET",
@@ -250,6 +279,7 @@ def test_orcid_callback_success_returns_session_page(tmp_path: Path) -> None:
     assert "0000-0002-1825-0097" in resp.body
     # token exchange + record fetch both happened
     assert ("POST", "https://orcid.org/oauth/token") in calls
+    assert b"code_verifier=" in (bodies[0] or b"")
     assert (
         "GET",
         "https://pub.orcid.org/v3.0/0000-0002-1825-0097/record",
