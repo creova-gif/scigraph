@@ -1,7 +1,7 @@
 # Moat & Defensibility Blueprint — scigraph
 
 ## 1. Primary Structural Moat
-Domain-Specific Data, Workflow Integration & Verification Standard for SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine
+Domain-Specific Data, Workflow Integration & Verification Standard for SciGraph — the reasoning memory layer for R&D labs
 
 ## 2. Why Frontier Labs & Incumbents Won't Kill It
 General horizontal tools and frontier model APIs lack deep workflow integration, deterministic verification, and local/vertical compliance guarantees.

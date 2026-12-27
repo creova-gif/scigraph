@@ -1,7 +1,7 @@
-# SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine — Research Agenda & IP Provenance
+# SciGraph — Reasoning Memory for R&D Labs — Research Agenda & IP Provenance
 
 **Repository:** `scigraph`  
-**Focus:** - **Model:** Open-Source MIT Core + Team R&D Workspace ($99-$499/seat/mo)
+**Focus:** The reasoning memory layer for R&D labs — verified claims, contradictions, and experiment outcomes, local-first.
 
 ## 1. Core Research Questions
 1. **Deterministic Verification:** How do we guarantee verifiable, low-latency correctness and auditability where generic foundation models hallucinate or fail silently?

@@ -89,7 +89,7 @@ def _resolve_version() -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="scigraph",
-        description="SciGraph Neuro-Symbolic Scientific Discovery & Reasoning CLI",
+        description="SciGraph — the reasoning memory layer for R&D labs",
     )
     parser.add_argument("--version", action="version", version=f"scigraph {_resolve_version()}")
     sub = parser.add_subparsers(dest="command", required=True)

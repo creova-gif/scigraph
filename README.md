@@ -5,7 +5,7 @@
   <img src="docs/design/brand/lockup-horizontal.svg" alt="SciGraph — scigraph[I×C×O]" width="360">
 </p>
 
-<h1 align="center">SciGraph: Neuro-Symbolic Scientific Discovery & Reasoning Engine</h1>
+<h1 align="center">SciGraph — the reasoning memory layer for R&D labs</h1>
 
 <p align="center">
   <a href="https://pypi.org/project/axiom-scigraph/"><img src="https://img.shields.io/pypi/v/axiom-scigraph.svg" alt="PyPI"></a>
