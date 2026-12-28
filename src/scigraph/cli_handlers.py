@@ -31,6 +31,7 @@ from ingest.extractor import (
     extract_paper_from_pdf_bytes,
     render_blocks_to_pdf_bytes,
 )
+from ingest.providers import ClaimExtractor, ExtractionBudget
 from ingest.verifier import verify_paper_claims
 from scigraph.accounts import AccountStore
 from scigraph.adjudication import AdjudicationVerdict
@@ -44,6 +45,7 @@ from scigraph.doctor import run_doctor
 from scigraph.explorer import render_claim_graph_html
 from scigraph.exporters import export_json_bundle, export_sarif_v210, render_markdown_report
 from scigraph.io_utils import atomic_write_text
+from scigraph.llm_config import build_claim_extractor
 from scigraph.mcp_server import (
     McpExtraMissingError,
     McpToolError,
@@ -750,6 +752,35 @@ def _cmd_export_refs(store: str, fmt: str, output: str | None) -> int:
     return 0
 
 
+def _resolve_claim_extractor(
+    extractor_name: str,
+) -> tuple[ClaimExtractor | None, ExtractionBudget]:
+    """Map a ``--extractor`` CLI choice to a provider instance + budget.
+
+    ``"regex"`` returns ``(None, default budget)`` — ``ingest_papers`` then
+    uses the deterministic extractor and ignores the budget. ``"llm"``
+    builds the provider configured by the ``llm_*`` keys in
+    ``scigraph.toml``; the budget's wall-clock cap is sized at twice
+    ``llm_timeout_seconds`` because ``JsonChatExtractor`` may spend one
+    provider timeout on the initial call plus one on its repair retry.
+    """
+    if extractor_name == "regex":
+        return None, ExtractionBudget()
+    if extractor_name == "llm":
+        config = load_scigraph_config()
+        extractor = build_claim_extractor(config)
+        if extractor is None:
+            raise ValueError(
+                "--extractor llm requires llm_model (and optionally "
+                "llm_base_url / llm_api_key_env / llm_timeout_seconds) in "
+                "scigraph.toml."
+            )
+        return extractor, ExtractionBudget(
+            timeout_seconds=config.llm_timeout_seconds * 2
+        )
+    raise ValueError(f"Unknown extractor backend: {extractor_name!r}")
+
+
 def _cmd_workspace(args: argparse.Namespace) -> int:
     manager = WorkspaceManager(Path(str(args.root)))
     org_id = str(args.org)
@@ -776,6 +807,9 @@ def _cmd_workspace(args: argparse.Namespace) -> int:
             return 0
 
         if action == "ingest":
+            claim_extractor, extraction_budget = _resolve_claim_extractor(
+                str(getattr(args, "extractor", "regex"))
+            )
             papers = load_papers_from_path(
                 Path(str(args.input)),
                 trust_connector_provenance=bool(
@@ -786,7 +820,20 @@ def _cmd_workspace(args: argparse.Namespace) -> int:
                 org_id=org_id,
                 workspace_id=workspace_id,
                 papers=papers,
+                claim_extractor=claim_extractor,
+                extraction_budget=extraction_budget,
             )
+            for failure in ingest.provider_failures:
+                sys.stderr.write(
+                    f"workspace ingest: provider extraction failed for "
+                    f"'{failure.paper_id}': {failure.error}\n"
+                )
+            if ingest.provider_failures and not ingest.reports:
+                sys.stderr.write(
+                    "workspace ingest: every paper failed provider "
+                    "extraction; nothing was committed.\n"
+                )
+                return 2
             if as_json:
                 summary = {
                     "org_id": org_id,
@@ -796,6 +843,10 @@ def _cmd_workspace(args: argparse.Namespace) -> int:
                     "verified_claims": ingest.verified_claim_count,
                     "rejected_claims": ingest.rejected_claim_count,
                     "total_graph_claims": ingest.total_claims,
+                    "provider_failures": [
+                        failure.model_dump(mode="json")
+                        for failure in ingest.provider_failures
+                    ],
                 }
                 sys.stdout.write(json.dumps(summary, sort_keys=True, indent=2) + "\n")
             else:
@@ -1014,6 +1065,35 @@ def _cmd_workspace(args: argparse.Namespace) -> int:
             sys.stderr.write(f"Unknown watch action '{watch_action}'.\n")
             return 2
 
+        if action == "egress-opt-in":
+            enabled = not bool(getattr(args, "disable", False))
+            manager.set_llm_egress_opt_in(
+                org_id,
+                workspace_id,
+                enabled=enabled,
+                actor=str(args.actor),
+            )
+            opted_in = manager.llm_egress_opted_in(org_id, workspace_id)
+            if as_json:
+                sys.stdout.write(
+                    json.dumps(
+                        {
+                            "org_id": org_id,
+                            "workspace_id": workspace_id,
+                            "llm_egress_opt_in": opted_in,
+                        },
+                        sort_keys=True,
+                        indent=2,
+                    )
+                    + "\n"
+                )
+            else:
+                sys.stdout.write(
+                    f"Workspace {org_id}/{workspace_id}: LLM data-egress opt-in "
+                    f"{'enabled' if opted_in else 'disabled'}\n"
+                )
+            return 0
+
         if action == "remove-paper":
             paper_id = str(args.paper_id)
             removed_claims = manager.remove_paper(
@@ -1035,7 +1115,23 @@ def _cmd_workspace(args: argparse.Namespace) -> int:
                     f"({removed_claims} claim(s))\n"
                 )
             return 0
-    except (KeyError, ValueError, FileNotFoundError, OSError, sqlite3.Error) as exc:
+    except PermissionError as exc:
+        sys.stderr.write(f"Workspace command '{action}' failed: {exc}\n")
+        sys.stderr.write(
+            "External LLM extraction is fail-closed (D12). To permit it for "
+            "this workspace run:\n"
+            f"  scigraph workspace egress-opt-in --root {args.root} "
+            f"--org {args.org} --workspace {args.workspace}\n"
+        )
+        return 2
+    except (
+        KeyError,
+        ValueError,
+        FileNotFoundError,
+        OSError,
+        sqlite3.Error,
+        ImportError,
+    ) as exc:
         sys.stderr.write(f"Workspace command '{action}' failed: {exc}\n")
         return 2
 
@@ -1554,6 +1650,7 @@ def _cmd_watch(
     workspace_id: str,
     interval: float,
     once: bool,
+    extractor: str,
     as_json: bool,
 ) -> int:
     """Poll ``directory`` and ingest stabilized paper files into a workspace.
@@ -1567,6 +1664,11 @@ def _cmd_watch(
         return 2
     if interval < 0:
         sys.stderr.write("--interval must be >= 0.\n")
+        return 2
+    try:
+        claim_extractor, extraction_budget = _resolve_claim_extractor(extractor)
+    except (ValueError, ImportError) as exc:
+        sys.stderr.write(f"watch: {exc}\n")
         return 2
     manager = WorkspaceManager(Path(root))
     watcher = DirWatcher(dir_path, stable_scans=2)
@@ -1588,7 +1690,23 @@ def _cmd_watch(
                 org_id=org,
                 workspace_id=workspace_id,
                 papers=papers,
+                claim_extractor=claim_extractor,
+                extraction_budget=extraction_budget,
             )
+            for failure in summary.provider_failures:
+                sys.stderr.write(
+                    f"watch: provider extraction failed for "
+                    f"'{failure.paper_id}': {failure.error}\n"
+                )
+        except PermissionError as exc:
+            sys.stderr.write(f"watch: ingest failed: {exc}\n")
+            sys.stderr.write(
+                "External LLM extraction is fail-closed (D12). To permit it "
+                "for this workspace run:\n"
+                f"  scigraph workspace egress-opt-in --root {root} "
+                f"--org {org} --workspace {workspace_id}\n"
+            )
+            return
         except (KeyError, ValueError, FileNotFoundError, OSError, sqlite3.Error) as exc:
             sys.stderr.write(f"watch: ingest failed: {exc}\n")
             return

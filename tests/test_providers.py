@@ -342,6 +342,124 @@ def test_parse_proposals_payload_rejects_non_claims_list() -> None:
         )
 
 
+def test_parse_proposals_payload_accepts_flat_claim_shape() -> None:
+    # Weaker local models (and the pre-fix prompt) emit tuple/statistics
+    # fields flat; the parser nests them deterministically.
+    flat = {
+        "claims": [
+            {
+                "intervention": "DrugX",
+                "condition": "hypoxia",
+                "outcome": "BiomarkerY",
+                "direction": "increases",
+                "comparator": "placebo",
+                "p_operator": "<",
+                "p_value": 0.01,
+                "p_value_raw": "p < 0.01",
+                "sample_size": 120,
+                "sample_size_raw": "n = 120",
+                "verbatim_text": _SENTENCE,
+            }
+        ]
+    }
+    proposals = _parse_proposals_payload(json.dumps(flat), "p1")
+    assert len(proposals) == 1
+    assert proposals[0].claim_tuple.intervention == "DrugX"
+    assert proposals[0].statistics.p_value == 0.01
+
+
+def test_parse_proposals_payload_hoists_keys_nested_in_claim_tuple() -> None:
+    # Weak models sometimes emit {"claim_tuple": {..., "statistics": ...,
+    # "verbatim_text": ...}} — the stray keys are hoisted to top level.
+    payload = {
+        "claims": [
+            {
+                "claim_tuple": {
+                    "intervention": "DrugX",
+                    "condition": "hypoxia",
+                    "outcome": "BiomarkerY",
+                    "direction": "increases",
+                    "comparator": "placebo",
+                    "statistics": {
+                        "p_operator": "<",
+                        "p_value": 0.01,
+                        "p_value_raw": "p < 0.01",
+                        "sample_size": 120,
+                        "sample_size_raw": "n = 120",
+                    },
+                    "verbatim_text": _SENTENCE,
+                }
+            }
+        ]
+    }
+    proposals = _parse_proposals_payload(json.dumps(payload), "p1")
+    assert len(proposals) == 1
+    assert proposals[0].statistics.p_value == 0.01
+    assert proposals[0].verbatim_text == _SENTENCE
+
+
+def test_parse_proposals_payload_salvages_valid_claims() -> None:
+    # Weak local models emit a few malformed claims inside an otherwise
+    # usable payload; valid proposals must not be lost to one bad entry.
+    payload = {
+        "claims": [
+            {"bogus": True},
+            {
+                "claim_tuple": {
+                    "intervention": "DrugX",
+                    "condition": "hypoxia",
+                    "outcome": "BiomarkerY",
+                    "direction": "increases",
+                    "comparator": "placebo",
+                },
+                "statistics": {
+                    "p_operator": "<",
+                    "p_value": 0.01,
+                    "p_value_raw": "p < 0.01",
+                    "sample_size": 120,
+                    "sample_size_raw": "n = 120",
+                },
+                "verbatim_text": _SENTENCE,
+            },
+        ]
+    }
+    proposals = _parse_proposals_payload(json.dumps(payload), "p1")
+    assert len(proposals) == 1
+    assert proposals[0].claim_tuple.intervention == "DrugX"
+
+
+def test_parse_proposals_payload_reconciles_stats_with_raw_tokens() -> None:
+    # Providers emit the right raw token with a wrong parsed field; the
+    # parser derives operator/value/sample_size from the raw text using the
+    # verifier's own token patterns.
+    payload = {
+        "claims": [
+            {
+                "claim_tuple": {
+                    "intervention": "DrugX",
+                    "condition": "hypoxia",
+                    "outcome": "BiomarkerY",
+                    "direction": "decreases",
+                    "comparator": "placebo",
+                },
+                "statistics": {
+                    "p_operator": "<",
+                    "p_value": 0.02,
+                    "p_value_raw": "p = 0.002",
+                    "sample_size": 119,
+                    "sample_size_raw": "n = 120",
+                },
+                "verbatim_text": _SENTENCE,
+            }
+        ]
+    }
+    proposals = _parse_proposals_payload(json.dumps(payload), "p1")
+    stats = proposals[0].statistics
+    assert stats.p_operator.value == "="
+    assert stats.p_value == 0.002
+    assert stats.sample_size == 120
+
+
 # ---------------------------------------------------------------------------
 # Optional-dependency seam (D10) and endpoint egress classification (D12)
 # ---------------------------------------------------------------------------

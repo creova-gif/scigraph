@@ -49,6 +49,7 @@ flowchart LR
 - **Multi-format corpus loading (`src/ingest/`)**: Orders two-column PDF layout blocks in reading order (`order_layout_blocks`, `extract_paper_from_pdf_bytes` with `/FlateDecode` stream support), alongside `.json`, `.csv`/`.tsv` (`load_papers_from_csv`), and PubMed EFetch `<PubmedArticleSet>` `.xml` (`parse_pubmed_efetch_xml`).
 - **SSRF-guarded literature connectors (`src/ingest/connectors.py`)**: Fetches arXiv Atom XML (`fetch_arxiv_papers`) and EuropePMC JSON (`fetch_europepmc_papers`) over `https://` with non-public IP SSRF guards and a `10 MiB` response cap (`MAX_RESPONSE_BYTES`).
 - **Deterministic verbatim verifier**: Rejects any extracted claim whose verbatim quote slice, p-value string, or sample size `n` does not match the source text verbatim; DOI verbatim presence is checked only when `Paper.doi_provenance` is `parsed` — connector-supplied and synthesized fallback DOIs are declared `connector_metadata`/`fabricated` and never treated as verbatim-verified (`verify_claim_verbatim`).
+- **Optional LLM claim extraction (`src/ingest/providers.py`, `src/scigraph/llm_config.py`)**: An injectable `ClaimExtractor` seam lets an OpenAI-compatible provider (hosted API or local Ollama/LM Studio) *propose* claims upstream of the same deterministic verbatim gate — the regex extractor remains the default and every proposal must still resolve to verbatim spans. External endpoints are fail-closed behind a per-workspace egress opt-in (`workspace egress-opt-in`, audited); loopback endpoints need neither a key nor opt-in.
 
 ### 2. Claim Graph & Canonicalization
 - **Verified graph boundary (`src/graph/claim_graph.py`)**: Stores verified papers and claims, rejects unverified claims at the boundary, and builds `SUPPORTS`, `REPLICATES`, `CONTRADICTS`, and `QUALIFIES` edges across papers sharing normalized `(intervention, outcome)` pairs.
@@ -110,6 +111,12 @@ rate_window_seconds = 60.0
 # orcid_redirect_uri = "https://host/api/v1/auth/orcid/callback"
 # orcid_member_base_url = "https://sandbox.orcid.org"   # sandbox only
 # orcid_public_api_url = "https://pub.sandbox.orcid.org" # sandbox only
+# Optional LLM claim extraction (`workspace ingest --extractor llm`,
+# `watch --extractor llm`; needs `pip install 'axiom-scigraph[llm]'`):
+# llm_model = "gpt-4o-mini"
+# llm_base_url = "http://localhost:11434/v1"   # Ollama/LM Studio; loopback = local egress
+# llm_api_key_env = "OPENAI_API_KEY"          # env var NAME holding the key, never the key
+# llm_timeout_seconds = 60.0
 ```
 
 Inspect the active configuration at any time:
@@ -176,6 +183,11 @@ scigraph workspace remove-paper --root .workspaces --org acme --workspace cardio
 scigraph workspace adjudicate --root .workspaces --org acme --workspace cardio --signature "drugx|fatigue|reaction time|decreases+increases|direct_direction_conflict" --verdict dismiss --actor reviewer-1
 scigraph workspace adjudications --root .workspaces --org acme --workspace cardio
 
+# LLM claim extraction (optional; see "LLM claim extraction" below)
+scigraph workspace ingest --root .workspaces --org acme --workspace cardio --input path/to/corpus/ --extractor llm
+scigraph workspace egress-opt-in --root .workspaces --org acme --workspace cardio   # required once for external providers
+scigraph watch ./inbox --root .workspaces --org acme --workspace cardio --extractor llm
+
 # Literature connectors, provenance, batch pipeline & webhook alerts
 scigraph fetch --source arxiv --query "metformin longevity" --output arxiv.json
 scigraph provenance build --store scigraph.db --output manifest.json
@@ -186,6 +198,32 @@ scigraph alert --store scigraph.db --json
 # Local HTTP / OpenAPI 3.1.0 server
 scigraph serve --store scigraph.db --host 127.0.0.1 --port 8765
 ```
+
+### LLM claim extraction (optional)
+
+The default extractor is deterministic regex — zero egress, fully reproducible, but it only finds claims phrased in the patterns it knows. Real-world corpora (arXiv/EuropePMC abstracts, internal PDFs) often need a language model to surface claims at all.
+
+`--extractor llm` on `workspace ingest` and `watch` swaps in an OpenAI-compatible provider configured in `scigraph.toml`:
+
+```toml
+[scigraph]
+llm_model = "gpt-4o-mini"                    # or any OpenAI-compatible model id
+llm_base_url = "http://localhost:11434/v1"   # optional: Ollama, LM Studio, gateways
+llm_api_key_env = "OPENAI_API_KEY"           # env var NAME holding the key
+llm_timeout_seconds = 60.0
+```
+
+Safety properties are unchanged: the provider only *proposes* claims, and every proposal must still resolve to a verbatim span in the source text and pass the deterministic verifier — fabricated quotes are rejected exactly as before. Install the optional SDK with `pip install 'axiom-scigraph[llm]'`.
+
+Extraction quality is model-dependent. The verifier is deliberately strict — every tuple field must appear verbatim inside the evidence span and direction must be supported by a closed cue lexicon — so small or weak local models (e.g. `medgemma:4b`) frequently produce proposals that are correctly rejected. Hosted frontier models and capable mid-size instruct models (`gpt-4o-mini`, `qwen2.5-7b-instruct`, `llama-3.1-8b-instruct` via Ollama) give substantially better yield. Provider failures are isolated per paper: one bad response never aborts the batch, and failures are reported in the ingest summary (`provider_failures` in `--json` output).
+
+Egress is fail-closed (D12): a loopback `llm_base_url` (Ollama, LM Studio) is `local` and needs no opt-in; any other endpoint is `external` and ingest refuses it until the workspace records an opt-in:
+
+```bash
+scigraph workspace egress-opt-in --root .workspaces --org acme --workspace cardio
+```
+
+The opt-in is per-workspace, audited (`egress_opt_in` events in `workspace audit`), and revocable with `--disable`. The single-store `ingest`/`pipeline`/`serve` paths intentionally stay on the regex extractor — there is no workspace scope to attach an egress decision to.
 
 ### HTTP / OpenAPI Server Endpoints
 

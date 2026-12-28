@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **LLM claim extraction operator surface:** `scigraph.toml` gains `llm_model`, `llm_base_url`, `llm_api_key_env` (env var *name*, never the key), and `llm_timeout_seconds`. `scigraph workspace ingest --extractor llm` and `scigraph watch --extractor llm` build an OpenAI-compatible provider (hosted API or local Ollama/LM Studio) via `scigraph.llm_config.build_claim_extractor`; proposals still pass the deterministic verbatim gate unchanged. New `scigraph workspace egress-opt-in` command records/revokes (`--disable`) the per-workspace D12 egress opt-in from the CLI — external endpoints fail closed with an actionable hint until opted in, loopback endpoints need no key or opt-in. Requires the `axiom-scigraph[llm]` extra. Single-store `ingest`/`pipeline`/`serve` paths intentionally remain regex-only.
+- **Provider-output robustness (live-tested against Ollama):** the extraction prompt now documents the true nested `ClaimProposal` schema plus the verifier's lexical contract (entity strings must appear case-sensitively inside `verbatim_text`; direction cues are injected from `DIRECTION_VERBS` so prompt and gate cannot drift). The parser tolerates flat claim dicts, `statistics`/`verbatim_text` misplaced inside `claim_tuple`, and derives `p_operator`/`p_value`/`sample_size` from the `*_raw` tokens using the verifier's own patterns; malformed proposals are dropped individually so one bad claim no longer voids a whole payload, and per-paper provider failures are isolated and reported in the ingest summary instead of aborting the batch.
+
 ### Fixed
 
 - **Canonicalizer config survives persistence:** `ClaimGraph.to_dict`/`from_dict` and `GraphSQLiteStore` now round-trip custom `EntityCanonicalizer` alias rules — JSON bundles carry a `canonicalizer_rules` key (absent → defaults, `[]` → no rules) and SQLite stores persist them in `graph_meta`; `save_graph`, `load_graph`, `batch_transaction`, and the v2 column backfill all derive topic keys with the graph's own canonicalizer instead of silently reverting to defaults.

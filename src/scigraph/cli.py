@@ -372,6 +372,35 @@ def build_parser() -> argparse.ArgumentParser:
         help="Honor declared connector_metadata DOI provenance in JSON corpora "
         "(only for corpora produced by trusted connectors, e.g. scigraph fetch).",
     )
+    ws_ingest.add_argument(
+        "--extractor",
+        choices=("regex", "llm"),
+        default="regex",
+        help="Claim extractor backend: 'regex' (deterministic, default) or "
+        "'llm' (provider from scigraph.toml llm_* keys; requires the "
+        "axiom-scigraph[llm] extra and, for external endpoints, a recorded "
+        "workspace egress opt-in).",
+    )
+
+    ws_egress = ws_sub.add_parser(
+        "egress-opt-in",
+        help="Record per-workspace opt-in for external LLM claim extraction (D12).",
+    )
+    ws_egress.add_argument("--root", type=str, required=True, help="Workspace root directory.")
+    ws_egress.add_argument("--org", type=str, required=True, help="Organization ID slug.")
+    ws_egress.add_argument("--workspace", type=str, required=True, help="Workspace ID slug.")
+    ws_egress.add_argument(
+        "--disable",
+        action="store_true",
+        help="Revoke the opt-in instead of granting it.",
+    )
+    ws_egress.add_argument(
+        "--actor",
+        type=str,
+        default="cli",
+        help="Actor label recorded on the audit event (default: cli).",
+    )
+    ws_egress.add_argument("--json", action="store_true", help="Emit result as JSON.")
 
     ws_audit = ws_sub.add_parser("audit", help="Read a tenant workspace audit log.")
     ws_audit.add_argument("--root", type=str, required=True, help="Workspace root directory.")
@@ -925,6 +954,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run a single stabilization pass and exit (no loop).",
     )
     watch_p.add_argument(
+        "--extractor",
+        choices=("regex", "llm"),
+        default="regex",
+        help="Claim extractor backend: 'regex' (deterministic, default) or "
+        "'llm' (provider from scigraph.toml llm_* keys; same egress rules as "
+        "'workspace ingest --extractor llm').",
+    )
+    watch_p.add_argument(
         "--json",
         action="store_true",
         help="Emit per-batch ingest summaries as JSON lines.",
@@ -1103,6 +1140,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             workspace_id=str(args.workspace),
             interval=float(args.interval),
             once=bool(args.once),
+            extractor=str(args.extractor),
             as_json=bool(args.json),
         )
     if args.command == "status":

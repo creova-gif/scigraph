@@ -32,3 +32,14 @@ rate_window_seconds = 60.0
 # Sandbox endpoints (leave unset for production):
 # orcid_member_base_url = "https://sandbox.orcid.org"
 # orcid_public_api_url = "https://pub.sandbox.orcid.org"
+
+# Optional LLM claim extraction for `scigraph workspace ingest --extractor llm`
+# and `scigraph watch --extractor llm` (requires `pip install 'axiom-scigraph[llm]'`).
+# Any OpenAI-compatible endpoint works: a hosted API or a local server such as
+# Ollama (`http://localhost:11434/v1`). Loopback endpoints are "local" egress;
+# anything else is "external" and requires a per-workspace opt-in recorded via
+# `scigraph workspace egress-opt-in` (fail-closed, audited).
+# llm_model = "gpt-4o-mini"
+# llm_base_url = "http://localhost:11434/v1"
+# llm_api_key_env = "OPENAI_API_KEY"   # env var NAME holding the key — never the key itself
+# llm_timeout_seconds = 60.0
