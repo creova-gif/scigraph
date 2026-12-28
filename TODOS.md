@@ -6,16 +6,11 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 
 - **Resolution:** Distribution name is **`axiom-scigraph`** (free on PyPI as of 2026-…; `scigraph` also free but avoided to prevent confusion with Springer Nature's SciGraph knowledge-graph product). Console script remains `scigraph`; extras are `axiom-scigraph[mcp]` / `axiom-scigraph[llm]`. `pyproject.toml`, README, `site/`, SECURITY.md, and user-facing extra hints updated.
 
-## TODO-2: Incremental upsert save path for large corpora
+## TODO-2: Incremental upsert save path for large corpora — MEASURED, PARTIALLY RESOLVED
 
-- **What:** Replace `save_graph`'s DELETE-all + full re-INSERT (`src/graph/store.py:82-118`) with an upsert that touches only changed papers/claims/edges.
-- **Why:** At 100k-paper corpus scale every ingest batch rewrites entire tables, including `full_text` payloads. Accepted EXP-C bounds (bounded ingest, topic-scoped diff) keep this tolerable but it will dominate a large-corpus ingest profile.
-- **Pros:** Correct and simple today (single transaction, no drift); clear trigger — implement only when a measured ingest profile shows DELETE-all dominating.
-- **Cons:** Upserts add bookkeeping (which rows changed) and a divergence risk if tracking misses a mutation; doing it prematurely buys complexity against an unmeasured bottleneck.
-- **Context:** Surfaced by /plan-eng-review Section 4 of `docs/plans/2026-11-28-scigraph-ceo-plan.md`. `save_graph` runs inside `workspace._workspace_lock`; WAL + synchronous=NORMAL already set. Start: measure ingest profile at corpus scale post-EXP-C; if DELETE-all dominates, add per-claim upsert keyed on content-hash claim_id + per-paper upsert keyed on paper_id, with edge diffing per touched topic.
-- **Effort estimate:** human M / CC S.
-- **Priority:** P3 — follow-up after EXP-C.
-- **Depends on / blocked by:** EXP-C bounded ingest + claim-ID re-key (content-hash IDs make upsert keys stable); a measured profile showing DELETE-all is the limiter.
+- **Measurement (2026-02, ~200 papers / ~2k claims / ~9k edges):** `save_graph` DELETE-all rewrite costs ~0.10s per mutation; `load_graph` ~0.66s; `score_claim_evidence` was ~0.40s and `compute_topic_consensus` ~0.42s *per call*, invoked twice per `remove_paper` and per ingest batch via `snapshot_topic_consensus`/`run_watch_diff`. The consensus recompute — not the store rewrite — was the limiter, and it scaled O(corpus) per mutation.
+- **Resolution shipped:** (a) `score_claim_evidence` now builds a claim→edges index once (O(E)) instead of `edges_for_claim`'s O(E) scan per claim (O(C·E) → O(C+E)); (b) `compute_topic_consensus`/`score_claim_evidence` accept an optional `claims`/`topics` scope, and the watch paths (`snapshot_topic_consensus`, `run_watch_diff`) pass the touched-topic set — mutation cost now tracks topics touched, not corpus size. Measured: full consensus 0.42s→0.25s, 10-topic scope 0.04s; per-claim scores are provably identical (scope filters grouping only — edges are intra-topic, paper/year context stays corpus-wide).
+- **Residual:** `save_graph` remains DELETE-all + re-INSERT. At measured scale it is ~5% of a mutation; revisit only if a larger-corpus profile shows it dominating (e.g., multi-MB `full_text` payloads per paper).
 
 ## TODO-3: Tail-read for audit log reads — RESOLVED
 

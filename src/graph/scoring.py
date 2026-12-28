@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Collection, Sequence
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -230,6 +231,7 @@ def score_claim_evidence(
     *,
     dismissed: AdjudicationReadModel | None = None,
     as_of_year: int | None = None,
+    claims: Sequence[ScientificClaim] | None = None,
 ) -> dict[str, ClaimEvidenceScore]:
     """Deterministically score each claim in a ClaimGraph by statistical & graph evidence.
 
@@ -251,7 +253,17 @@ def score_claim_evidence(
     papers_by_id = {paper.paper_id: paper for paper in graph.papers}
     resolved_as_of_year = _resolve_as_of_year(graph, as_of_year)
 
-    for claim in sorted(graph.claims, key=lambda c: c.claim_id):
+    # Index edges once (O(E)) — ``ClaimGraph.edges_for_claim`` scans every edge
+    # per claim (O(C·E)), which dominates scoring on large graphs. A self-loop
+    # edge must still count once, matching ``edges_for_claim``'s ``or``.
+    edges_by_claim: dict[str, list[EvidenceEdge]] = {}
+    for edge in graph.edges:
+        edges_by_claim.setdefault(edge.source_claim_id, []).append(edge)
+        if edge.target_claim_id != edge.source_claim_id:
+            edges_by_claim.setdefault(edge.target_claim_id, []).append(edge)
+
+    claims_to_score = graph.claims if claims is None else claims
+    for claim in sorted(claims_to_score, key=lambda c: c.claim_id):
         stats = claim.statistics
         sample_size_n: int | None = stats.sample_size
         p_value: float | None = stats.p_value
@@ -277,7 +289,7 @@ def score_claim_evidence(
         if has_effect_size:
             base_weight += 0.15
 
-        edges = graph.edges_for_claim(claim.claim_id)
+        edges = edges_by_claim.get(claim.claim_id, ())
         replication_count = sum(
             1
             for edge in edges
@@ -341,18 +353,25 @@ def compute_topic_consensus(
     *,
     dismissed: AdjudicationReadModel | None = None,
     as_of_year: int | None = None,
+    topics: Collection[tuple[str, str]] | None = None,
 ) -> tuple[TopicConsensus, ...]:
     """Compute directional consensus per normalized (intervention, outcome) topic.
 
     ``dismissed`` flows through to ``score_claim_evidence`` so adjudicated
     contradictions stop penalizing claim evidence weights. ``as_of_year`` is
     the EXP-E recency reference (see ``score_claim_evidence``).
+
+    ``topics`` optionally scopes the compute to the given canonical
+    ``(intervention_key, outcome_key)`` pairs — the watch diff path uses this
+    so a mutation only re-scores the topics it touched. Per-topic results are
+    identical to the unscoped compute: claim scores depend only on the claim,
+    its (same-topic) edges, and corpus-wide paper/year context, none of which
+    the scope filters.
     """
     resolved_as_of_year = _resolve_as_of_year(graph, as_of_year)
-    claim_scores = score_claim_evidence(
-        graph, dismissed=dismissed, as_of_year=as_of_year
-    )
+    scope = set(topics) if topics is not None else None
     groups: dict[tuple[str, str], list[ScientificClaim]] = {}
+    scoped_claims: list[ScientificClaim] = []
 
     for claim in graph.claims:
         ct = claim.claim_tuple
@@ -362,7 +381,17 @@ def compute_topic_consensus(
         )
         if not all(key):
             continue
+        if scope is not None and key not in scope:
+            continue
         groups.setdefault(key, []).append(claim)
+        scoped_claims.append(claim)
+
+    claim_scores = score_claim_evidence(
+        graph,
+        dismissed=dismissed,
+        as_of_year=as_of_year,
+        claims=scoped_claims,
+    )
 
     results: list[TopicConsensus] = []
     for (norm_intervention, norm_outcome), claims in sorted(groups.items()):
