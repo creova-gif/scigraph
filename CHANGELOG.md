@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Topic-group edge bound (TODO-11 q):** `topic_edges_for_claims` now raises `ValueError` when a single (intervention, outcome) group exceeds `MAX_TOPIC_GROUP_CLAIMS` (1024) — edge construction is O(k²) per group, so a crafted bundle could previously pin load indefinitely. Failing loud (rather than truncating) preserves the invariant that derived edges never silently hide contradictions; the bound covers `build_edges`, the incremental store path, and bundle loads identically.
 - **Direction-cue lexicon extended (TODO-13):** `DIRECTION_VERBS` grows from 18 to 56 unambiguous cues — common result phrasing (`boosted`, `downregulated`, `diminished`, `blunted`, `impaired`, present-tense `increases`/`reduces`/`inhibits`, hyphenated `up-/down-regulated`, statistical comparatives `significantly higher|lower|greater|fewer|smaller`) and no-effect phrasing (`no significant difference`, `not significantly different`, `remained unchanged`, `had no effect on`). Bidirectional phrasing (`associated with`, `led to`) stays excluded — a bare cue cannot say which way the outcome moved. The regex extractor's verb alternation is now generated from `DIRECTION_VERBS` (longest-first) instead of a hand-maintained duplicate, so the lexicon, verifier cue check, LLM prompt injection, and regex template can no longer drift apart. Substring matching means negated contexts (`not increased`) still satisfy a cue — the documented lexical-gate limitation is unchanged.
 
+### Removed
+
+- **Dead AXIOM UI CSS:** removed stylesheet rules with no references in shipped JS — `sg-body`, `sg-mono-kicker`, `sg-textarea` (selector + rules), `sg-verified-text`, `sg-claim-card-body`, `sg-unsat` parent rules (`sg-unsat-core` ships and stays), `sg-chips`/`sg-chip`, `sg-tabs`, `sg-mono-pre`, `sg-report-frame`. Component-registry rows updated to record shipped class names (`sg-unsat-core`) and the server-rendered report surface.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added
