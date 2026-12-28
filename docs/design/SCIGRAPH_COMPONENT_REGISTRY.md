@@ -49,6 +49,26 @@ Governance: components ship only in registered states. New states ship marked `P
 | `sg-report-head` | Report header | workspace + revision + sha256 | verified-artifact, draft |
 | `sg-unmapped` | Empty/gap state | none | `UNMAPPED — <reason>` + sparse grid field |
 
+## Shipped additions — implementation audit (PROPOSED, pending dedicated QA pass)
+
+Components present in `src/scigraph/ui/` (sg.css + screens.js) that shipped before registry coverage. Per governance "unregistered = PROPOSED"; each entry records the shipped contract. Promotion to STABLE requires the 6-gate QA pass per `DESIGN_GOVERNANCE.md`.
+
+| ID | Component | Shipped contract | States | QA notes |
+|---|---|---|---|---|
+| `ax-app-shell` | App chrome | `sg-shell`/`sg-topbar`/`sg-nav`/`sg-main`/`sg-footbar`/`sg-skip`/`sg-live` | default | skip-link + `aria-live="polite"` announcer ship in index.html; topbar carries `ax-record-header` content |
+| `sg-kpi` | KPI stat tile | `sg-kpi-row`/`sg-kpi` (`.v` value, `.l` label, `.v.pass` signal-text) | default, pass | S01 studio + S09 benchmark surfaces; values are real counts, `— not reported` via `SG.absence` when null |
+| `sg-banner` | Epistemic banner | `sg-banner` + `.proposed`/`.error` | proposed, error | carries `PROPOSED`/`REVIEW` mono-tags on experiment + needs-review surfaces; never asserts verification |
+| `sg-auth-suite` | Account surfaces | `sg-auth-card`, login form, token pane, sessions table, `sg-onboard-steps`, `sg-revoke`, `sg-signout` | default, error, busy | S12 Settings + S26 sign-in; session ids rendered as one-way digests only |
+| `sg-skeleton-tag` | Loading placeholder | dashed hairline mono tag | loading | used while workspace data resolves; replaced by content, never spinner |
+| `sg-report-frame` | Report artifact frame | `sg-report-frame` inkframe + paper well | default | S11 report surface; hosts `sg-report-head` + honesty line |
+| `sg-specimen` | Contradiction claim-pair seam | `sg-specimen` grid: `.light-side` claim A / `.seam.dark-side` claim B / `.seam::before` 3px signal edge | light-side, seam-dark-side | **QA flag:** seam uses `--sg-signal` (green) matching approved mock s06 — reads as decorative fracture mark, but signal is reserved for verification-pass per the phosphor rule; confirm intent or re-token to ink before STABLE promotion |
+| `sg-graph-inspector` | In-canvas inspector overlay | `sg-graph-inspector` absolute panel inside `sg-graph-wrap`; `.sg-in` commit transform 240ms | hidden, sg-in (open) | S05 node-selection inspector; pairs with `sg-graph-hud` (corner readout), `sg-graph-band` (dashed regime bands), `sg-edge-g.traverse` neighborhood emphasis — all achromatic per edge grammar |
+| `sg-matrix` | Condition matrix (shipped class for `sg-condition-matrix`) | `sg-matrix` table: `td.differs` framed / `td.missing` `—` | differs, missing | shipped class name is `sg-matrix`; registry ID remains `sg-condition-matrix` — alias recorded here, rename deferred (protected CSS) |
+| `sg-absence` | Absence marker | `SG.absence("not reported")` → `sg-absence` mono ink-62 | not-reported | implements the data-contract rule "missing stats show `— not reported`, never invented" |
+| `sg-empty` | Inline empty state | dashed hairline mono note | empty | distinct from `sg-unmapped` (which carries `UNMAPPED — <reason>` + sparse field); use `sg-empty` for compact in-panel empties |
+
+**Dead-CSS candidates (hygiene, not registry):** `sg-chip`/`sg-chips`, `sg-tabs`, `sg-textarea`, `sg-unsat` (parent — only `sg-unsat-core` ships), `sg-verified-text`, `sg-mono-kicker`, `sg-mono-pre`, `sg-body`, `sg-claim-card-body` have no references in shipped JS — candidates for removal or wiring in a cleanup pass.
+
 ## Data-contract rules
 - Every component renders only fields present in the model — missing stats show `— not reported`, never invented.
 - Span addresses render `[SECTION start:end]` from `EvidenceSpan`; never fabricated page numbers.
