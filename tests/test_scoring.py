@@ -461,3 +461,76 @@ def test_alias_surface_forms_merge_into_one_consensus_topic() -> None:
     contradictions = detect_contradictions(graph)
     kinds = {pair.kind for pair in contradictions}
     assert ContradictionKind.DIRECT_DIRECTION_CONFLICT in kinds
+
+
+def test_compute_topic_consensus_topics_scope_matches_full_compute() -> None:
+    """Topic-scoped consensus must return rows identical to the full compute."""
+    graph = ClaimGraph()
+
+    # Topic A: metformin -> blood glucose, two agreeing INCREASES claims.
+    for idx in (1, 2):
+        p, c = _make_paper_and_claim(
+            paper_id=f"p-a-{idx}",
+            doi=f"10.1000/a.{idx}",
+            claim_id=f"c-a-{idx}",
+            intervention="Metformin",
+            condition="T2DM",
+            outcome="blood glucose",
+            direction=EffectDirection.INCREASES,
+            p_value_raw="p = 0.01",
+            p_value=0.01,
+            sample_size_raw="n = 200",
+            sample_size=200,
+        )
+        graph.add_verified_claim(p, c)
+
+    # Topic B: statin -> LDL cholesterol, one DECREASES claim (untouched).
+    p_b, c_b = _make_paper_and_claim(
+        paper_id="p-b-1",
+        doi="10.1000/b.1",
+        claim_id="c-b-1",
+        intervention="Statin",
+        condition="Hyperlipidemia",
+        outcome="LDL cholesterol",
+        direction=EffectDirection.DECREASES,
+        p_value_raw="p = 0.02",
+        p_value=0.02,
+        sample_size_raw="n = 400",
+        sample_size=400,
+    )
+    graph.add_verified_claim(p_b, c_b)
+    graph.build_edges()
+
+    key_a = (
+        graph.canonical_topic_key("Metformin", "intervention"),
+        graph.canonical_topic_key("blood glucose", "outcome"),
+    )
+    key_b = (
+        graph.canonical_topic_key("Statin", "intervention"),
+        graph.canonical_topic_key("LDL cholesterol", "outcome"),
+    )
+
+    full = {
+        (t.intervention, t.outcome): t
+        for t in compute_topic_consensus(graph)
+    }
+    assert set(full) == {key_a, key_b}
+
+    scoped = compute_topic_consensus(graph, topics={key_a})
+    assert len(scoped) == 1
+    assert (scoped[0].intervention, scoped[0].outcome) == key_a
+    assert scoped[0] == full[key_a]
+
+    # Per-claim scores under a subset must equal the full-graph scores.
+    topic_a_claims = [
+        c for c in graph.claims if c.claim_tuple.intervention == "Metformin"
+    ]
+    full_scores = score_claim_evidence(graph)
+    scoped_scores = score_claim_evidence(graph, claims=topic_a_claims)
+    assert set(scoped_scores) == {c.claim_id for c in topic_a_claims}
+    for claim_id, score in scoped_scores.items():
+        assert score == full_scores[claim_id]
+
+    # Scoping to a topic with no claims yields no rows (same as the
+    # pre-change snapshot filter, which dropped empty topics).
+    assert compute_topic_consensus(graph, topics={("nope", "nothing")}) == ()
