@@ -173,9 +173,7 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
     material), legal text finalization (counsel).
   - ~~**`scigraph report` HTML template:**~~ RESOLVED — `explorer.render_claim_graph_html` now renders on the `--sg-*` AXIOM token layer (light paper theme, honesty line) with all content preserved.
   - ~~**Benchmark depth:**~~ RESOLVED — `GET /api/v1/benchmark/audit` serves the additive audit bundle (per-paper outcomes, per-decoy results, reports) off the same cached run as `/api/v1/benchmark`; S09 renders per-extraction-path breakdown, per-paper outcomes, and retained failure cases.
-  - **PROPOSED components:** several registry components ship unregistered
-    states (specimen seam, graph inspector drawer, gap cells); promote per
-    DESIGN_GOVERNANCE after a design QA pass.
+  - **PROPOSED components:** implementation audit done — 11 shipped-but-unregistered components documented in `SCIGRAPH_COMPONENT_REGISTRY.md` (app shell, KPI tiles, epistemic banner, auth suite, skeleton tag, report frame, specimen seam, graph inspector, condition-matrix alias, absence marker, inline empty state) plus dead-CSS candidates. All ship as PROPOSED pending the 6-gate design QA pass; one QA flag raised — the specimen seam's signal-green edge may violate the phosphor rule (matches approved mock s06; needs human intent confirmation).
   - ~~**Verify queue persistence:**~~ RESOLVED (read side) — `GET /api/v1/needs-review` + S04 staged panel; write/resolve endpoints remain a TODO-13 residual.
   - ~~**Graph traverse motion:**~~ RESOLVED — S05 node selection reveals the edge neighborhood over 240ms (`--sg-motion-traverse`), inspector commits in; `prefers-reduced-motion` collapses all of it.
 - **Context:** `docs/adr/015-branded-product-ui.md`,
