@@ -56,14 +56,10 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 
 - **Resolution:** `verify --all` removed (it was a documented no-op alias of the default); `--hmac-key` (env:VAR/file:PATH spec, literals rejected) wired into `provenance build|verify` and `workspace export-bundle`; `/metrics` now requires a token when AuthGate is enabled while `/openapi.json` stays intentionally public (published API contract); `AuthGate` rejects duplicate `token_sha256` digests at construction; `/api/v1/audit` requires `adjudicator`; `--webhook-url` on `alert` and `workspace watch add` accepts `env:`/`file:` indirection; wall-clock perf asserts in test_scale_perf.py/test_exporters_perf.py are opt-in via `SCIGRAPH_PERF_ASSERTS=1`.
 
-## TODO-8: Design-doc residue (exploratory artifacts)
+## TODO-8: Design-doc residue (exploratory artifacts) — RESOLVED
 
-- **What:** 4 residual design-checklist findings on docs/design artifacts: extreme negative tracking on directions/03 (decorative), signal-color decoration on directions/05 (violates own accent_rule), 9px honesty caption on screens/s14 (below declared scale), 120px 404 numeral on screens/s25 (above display-xl token).
-- **Why:** Exploratory direction files are aspirational, not the approved system; screens/s14 tiny-text is on an approved screen and worth a token decision.
-- **Context:** Ship-pass-1 design-lite + batched-design findings.
-- **Effort estimate:** human S.
-- **Priority:** P3 — next design pass.
-- **Depends on / blocked by:** none.
+- **Resolution:** `screens/s14` sub-scale type fixed — the three 9px/9.5px declarations (sidebar section heads, command-output dim column, honesty caption) now sit at the 10px `mono-tag` floor. `screens/s25`'s 120px numeral is within the `poster` token (≥64px Archivo Black, C-register — the 404 is a marketing surface; the shipped `site/404.html` uses `clamp(80px,16vw,160px)` in the same register). `directions/03` + `directions/05` findings are exploratory direction files, aspirational by design — left as-is per the item's own scoping.
+- **Systemic note for the next design pass:** sub-10px mono is pervasive across the *specimen* library (~50 declarations of 8–9.5px across s01–s08) — specimens predate the typography scale and are fixed-size artboards; normalizing them is a design-pass decision, not a token patch. Shipped surfaces are compliant: `site/assets/site.css` floors at 11px, `src/scigraph/ui/sg.css` at 9px only inside `.sg-glyph` (48px graphical relation-glyph cells — symbols, not text; the registered lozenge is itself a 9px element).
 
 ## TODO-9: Pass-2 residual items (design calls) — RESOLVED
 
