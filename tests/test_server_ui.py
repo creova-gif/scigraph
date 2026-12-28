@@ -568,11 +568,18 @@ def test_experiment_runs_post_requires_adjudicator(tmp_path: Path) -> None:
     )
     assert status == 403
 
-    # Adjudicator -> 200, actor label recorded.
+    # Adjudicator -> 200, actor label recorded. Experiment IDs are
+    # content-derived (TODO-11(o)); fetch the real one.
+    status, _, body = app.handle_request(
+        "GET", "/api/v1/contradictions", incoming_header="Bearer exp-adjudicator"
+    )
+    assert status == 200
+    exp_id = json.loads(body)["experiments"][0]["experiment_id"]
+
     status, _, body = app.handle_request(
         "POST",
         "/api/v1/experiments/runs",
-        _run_body("exp-0001", "supported"),
+        _run_body(exp_id, "supported"),
         incoming_header="Bearer exp-adjudicator",
     )
     assert status == 200

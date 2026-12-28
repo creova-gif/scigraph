@@ -1,8 +1,9 @@
 """Contradiction adjudication records, append-only log, and read model (EXP-D).
 
 Adjudications are human decisions on detected contradictions, keyed on the
-semantic ``_contradiction_signature`` — never on positional ``contra-NNNN``
-IDs, which silently retarget on re-ingest. Records are append-only in
+semantic ``_contradiction_signature`` — never on generated ``contra-``/``exp-``
+IDs, which can still shift if claim identity derivation changes. Records are
+append-only in
 ``adjudications.jsonl`` inside the workspace directory (same convention as
 ``audit.jsonl``); supersession is derived at read time so the full history is
 always retained.
