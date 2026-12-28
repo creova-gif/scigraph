@@ -368,6 +368,36 @@ def test_parse_proposals_payload_accepts_flat_claim_shape() -> None:
     assert proposals[0].statistics.p_value == 0.01
 
 
+def test_parse_proposals_payload_salvages_valid_claims() -> None:
+    # Weak local models emit a few malformed claims inside an otherwise
+    # usable payload; valid proposals must not be lost to one bad entry.
+    payload = {
+        "claims": [
+            {"bogus": True},
+            {
+                "claim_tuple": {
+                    "intervention": "DrugX",
+                    "condition": "hypoxia",
+                    "outcome": "BiomarkerY",
+                    "direction": "increases",
+                    "comparator": "placebo",
+                },
+                "statistics": {
+                    "p_operator": "<",
+                    "p_value": 0.01,
+                    "p_value_raw": "p < 0.01",
+                    "sample_size": 120,
+                    "sample_size_raw": "n = 120",
+                },
+                "verbatim_text": _SENTENCE,
+            },
+        ]
+    }
+    proposals = _parse_proposals_payload(json.dumps(payload), "p1")
+    assert len(proposals) == 1
+    assert proposals[0].claim_tuple.intervention == "DrugX"
+
+
 # ---------------------------------------------------------------------------
 # Optional-dependency seam (D10) and endpoint egress classification (D12)
 # ---------------------------------------------------------------------------

@@ -344,7 +344,18 @@ Rules (a deterministic verifier will reject anything that violates them):
   character-for-character, long enough to contain the intervention,
   condition, outcome, direction cue, comparator, and the p/n statistics.
 - p_value_raw / sample_size_raw MUST be the exact raw tokens from the text
-  (e.g. "p < 0.05", "n = 120"); p_value/sample_size are their parsed values.
+  INCLUDING their labels (e.g. "p < 0.05", "n = 120", "P = 0.032");
+  p_value/sample_size are their parsed values. Never emit a bare number
+  like "13" for sample_size_raw — copy the full token as written.
+- direction MUST be exactly one of "increases", "decreases", "no_effect"
+  — never "associated with", "higher", or any other phrasing.
+- comparator MUST be a non-empty string naming the comparison arm
+  (e.g. "placebo", "control"); omit the key entirely if the paper does
+  not name one — never emit null.
+- statistics are REQUIRED for every claim: only emit a claim when the
+  text reports BOTH a p-value (or equivalent test statistic with its
+  operator) AND a sample size verbatim. Claims without reported
+  statistics are not representable — omit them entirely.
 - Only emit claims backed by reported statistics; omit narrative-only
   statements. If no statistical claims exist, return {{"claims": []}}.
 
@@ -416,6 +427,7 @@ def _parse_proposals_payload(payload: str, paper_id: str) -> tuple[ClaimProposal
             f"Provider output for paper '{paper_id}' lacks a 'claims' list"
         )
     proposals: list[ClaimProposal] = []
+    first_error: Exception | None = None
     for raw in raw_claims:
         try:
             # strict=False: provider JSON carries enum values as strings;
@@ -424,9 +436,15 @@ def _parse_proposals_payload(payload: str, paper_id: str) -> tuple[ClaimProposal
                 raw = _nest_flat_proposal(raw)
             proposals.append(ClaimProposal.model_validate(raw, strict=False))
         except Exception as exc:
-            raise ProviderResponseError(
-                f"Provider proposal for paper '{paper_id}' failed validation: {exc}"
-            ) from exc
+            # Weak local models routinely emit a few malformed claims inside
+            # an otherwise usable payload. Salvage the valid proposals; only
+            # fail the paper (triggering repair-retry) when nothing parses.
+            if first_error is None:
+                first_error = exc
+    if raw_claims and not proposals and first_error is not None:
+        raise ProviderResponseError(
+            f"Provider proposal for paper '{paper_id}' failed validation: {first_error}"
+        )
     return tuple(proposals)
 
 
