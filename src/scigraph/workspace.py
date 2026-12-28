@@ -28,6 +28,10 @@ from ingest.extractor import extract_claims_from_paper
 from ingest.providers import (
     ClaimExtractor,
     ExtractionBudget,
+    ExtractionBudgetError,
+    ProviderResponseError,
+    ProviderTimeoutError,
+    ProviderTransportError,
     extract_claims,
 )
 from ingest.verifier import verify_paper_claims
@@ -195,6 +199,21 @@ class AuditEvent(BaseModel):
         return _validate_slug(value, "workspace_id")
 
 
+class PaperExtractionFailure(BaseModel):
+    """A paper skipped because its provider extraction raised.
+
+    Provider errors (timeout, transport, unparseable output, budget
+    violation) are per-paper conditions, not batch-fatal: the rest of the
+    corpus still commits atomically and the failure stays visible here and
+    in the audit detail.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    paper_id: str
+    error: str
+
+
 class IngestSummary(BaseModel):
     """Result of an ingest batch: per-paper verification reports plus
     workspace totals and the consensus flips the batch produced.
@@ -216,6 +235,10 @@ class IngestSummary(BaseModel):
     reports: tuple[PaperVerificationReport, ...]
     # EXP-A moat telemetry (S8): per-batch gate reject-rate-by-reason.
     reject_reason_histogram: dict[str, int] = Field(default_factory=dict)
+    # Papers skipped because the configured provider raised (timeout,
+    # transport, unparseable output, budget violation). Empty on the regex
+    # path, which cannot fail this way.
+    provider_failures: tuple[PaperExtractionFailure, ...] = ()
 
 
 class ConnectorIngestSummary(BaseModel):
@@ -413,6 +436,7 @@ class WorkspaceManager:
         verified_entries: list[tuple[Paper, PaperVerificationReport]] = []
         reports: list[PaperVerificationReport] = []
         staged_items: list[ReviewStagingItem] = []
+        provider_failures: list[PaperExtractionFailure] = []
         verified_count = 0
         rejected_count = 0
 
@@ -421,11 +445,24 @@ class WorkspaceManager:
                 extracted = extract_claims_from_paper(paper)
                 report = verify_paper_claims(paper, extracted)
             else:
-                outcome = extract_claims(
-                    paper,
-                    extractor=claim_extractor,
-                    budget=extraction_budget,
-                )
+                try:
+                    outcome = extract_claims(
+                        paper,
+                        extractor=claim_extractor,
+                        budget=extraction_budget,
+                    )
+                except (
+                    ProviderTimeoutError,
+                    ExtractionBudgetError,
+                    ProviderTransportError,
+                    ProviderResponseError,
+                ) as exc:
+                    provider_failures.append(
+                        PaperExtractionFailure(
+                            paper_id=paper.paper_id, error=str(exc)
+                        )
+                    )
+                    continue
                 report = verify_paper_claims(
                     paper,
                     outcome.claims,
@@ -652,6 +689,7 @@ class WorkspaceManager:
                 consensus_flips=flips,
                 reports=tuple(reports),
                 reject_reason_histogram=dict(sorted(reject_hist.items())),
+                provider_failures=tuple(provider_failures),
             )
 
             status: AuditStatus = (
@@ -661,6 +699,12 @@ class WorkspaceManager:
                 f"Ingested {len(papers)} paper(s): "
                 f"{verified_count} verified claim(s), {rejected_count} rejected claim(s)"
             )
+            if provider_failures:
+                detail += (
+                    f"; provider extraction failed for "
+                    f"{len(provider_failures)} paper(s): "
+                    + ", ".join(f.paper_id for f in provider_failures)
+                )
             if reject_hist:
                 detail += "; gate rejects: " + ", ".join(
                     f"{reason}={count}"

@@ -9,7 +9,11 @@ import pytest
 import scigraph.cli_handlers as cli_handlers
 from evals.benchmark import BENCHMARK_30_PAPERS
 from ingest import extract_paper_from_layout
-from ingest.providers import EgressClass, OpenAICompatExtractor
+from ingest.providers import (
+    EgressClass,
+    OpenAICompatExtractor,
+    ProviderTimeoutError,
+)
 from scigraph.cli import main
 from scigraph.config import SciGraphConfig
 from scigraph.llm_config import build_claim_extractor
@@ -208,3 +212,95 @@ def test_ingest_llm_external_fails_closed_then_opt_in(
     rc = main(ingest_argv)
     assert rc == 0
     assert "ingested" in capsys.readouterr().out
+
+
+class _FlakyExtractor:
+    egress_class: EgressClass = "local"
+
+    def __init__(self, fail_ids: set[str]) -> None:
+        self._fail_ids = fail_ids
+
+    def propose(self, paper: Paper) -> Sequence[ClaimProposal]:
+        if paper.paper_id in self._fail_ids:
+            raise ProviderTimeoutError(f"simulated timeout for {paper.paper_id}")
+        return []
+
+
+def test_ingest_llm_provider_failure_isolated_per_paper(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fail_id = BENCHMARK_30_PAPERS[0].paper_id
+    monkeypatch.setattr(
+        cli_handlers,
+        "build_claim_extractor",
+        lambda _cfg: _FlakyExtractor({fail_id}),
+    )
+    root = tmp_path / "workspaces"
+    _init_workspace(root)
+    capsys.readouterr()
+    corpus = _write_json_corpus(tmp_path)
+
+    rc = main(
+        [
+            "workspace",
+            "ingest",
+            "--root",
+            str(root),
+            "--org",
+            "acme",
+            "--workspace",
+            "ws1",
+            "--input",
+            str(corpus),
+            "--extractor",
+            "llm",
+            "--json",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert "provider extraction failed" in captured.err
+    payload = json.loads(captured.out)
+    assert payload["papers"] == 2
+    assert payload["provider_failures"] == [
+        {"paper_id": fail_id, "error": f"simulated timeout for {fail_id}"}
+    ]
+
+
+def test_ingest_llm_all_papers_failing_returns_2(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(
+        cli_handlers,
+        "build_claim_extractor",
+        lambda _cfg: _FlakyExtractor(
+            {spec.paper_id for spec in BENCHMARK_30_PAPERS[:2]}
+        ),
+    )
+    root = tmp_path / "workspaces"
+    _init_workspace(root)
+    capsys.readouterr()
+    corpus = _write_json_corpus(tmp_path)
+
+    rc = main(
+        [
+            "workspace",
+            "ingest",
+            "--root",
+            str(root),
+            "--org",
+            "acme",
+            "--workspace",
+            "ws1",
+            "--input",
+            str(corpus),
+            "--extractor",
+            "llm",
+        ]
+    )
+    assert rc == 2
+    assert "every paper failed" in capsys.readouterr().err
