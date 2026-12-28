@@ -229,6 +229,58 @@ def test_gate_still_rejects_tuple_fields_absent_from_span() -> None:
     assert "direction_not_supported" in reasons
 
 
+@pytest.mark.parametrize(
+    ("sentence", "direction"),
+    [
+        (
+            "Under hypoxia, DrugX boosted BiomarkerY versus placebo "
+            "(n = 120, p < 0.01).",
+            EffectDirection.INCREASES,
+        ),
+        (
+            "DrugX significantly lowered BiomarkerY compared with placebo "
+            "under hypoxia (n = 120, p < 0.01).",
+            EffectDirection.DECREASES,
+        ),
+        (
+            "DrugX showed no significant difference in BiomarkerY versus "
+            "placebo under hypoxia (n = 120, p < 0.01).",
+            EffectDirection.NO_EFFECT,
+        ),
+    ],
+)
+def test_extended_direction_cues_verify(
+    sentence: str, direction: EffectDirection
+) -> None:
+    # TODO-13 lexicon extension: unambiguous cues outside the original
+    # verb set must satisfy the direction gate for provider proposals.
+    paper = _paper(sentence=sentence)
+    proposal = _proposal(verbatim_text=sentence, direction=direction)
+    outcome = extract_claims(
+        paper, extractor=FixtureClaimExtractor({paper.paper_id: [proposal]})
+    )
+    assert outcome.rejections == ()
+    report = verify_paper_claims(paper, outcome.claims)
+    assert len(report.verified_claims) == 1
+
+
+def test_ambiguous_direction_phrasing_still_rejected() -> None:
+    # "associated with"/"led to" cannot say which way the outcome moved —
+    # they must stay outside the lexicon (fail-closed).
+    sentence = (
+        "DrugX was associated with BiomarkerY under hypoxia versus placebo "
+        "(n = 120, p < 0.01)."
+    )
+    paper = _paper(sentence=sentence)
+    proposal = _proposal(verbatim_text=sentence)
+    outcome = extract_claims(
+        paper, extractor=FixtureClaimExtractor({paper.paper_id: [proposal]})
+    )
+    report = verify_paper_claims(paper, outcome.claims)
+    reasons = {f.value for r in report.claim_results for f in r.failures}
+    assert "direction_not_supported" in reasons
+
+
 # ---------------------------------------------------------------------------
 # Budget enforcement
 # ---------------------------------------------------------------------------
