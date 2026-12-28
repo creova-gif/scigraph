@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 # (method, url, headers, body_bytes) -> (status, response_bytes)
 OrcidTransport = Callable[[str, str, dict[str, str], bytes | None], tuple[int, bytes]]
 
-_ORCID_ID_RE = re.compile(r"^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$")
+ORCID_ID_RE = re.compile(r"^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$")
 _REQUEST_TIMEOUT = 15.0
 
 
@@ -75,14 +75,14 @@ def generate_pkce_pair() -> tuple[str, str]:
 
 def _extract_orcid_id(value: object) -> str | None:
     """ORCID token responses carry the iD as a bare string or a path object."""
-    if isinstance(value, str) and _ORCID_ID_RE.fullmatch(value):
+    if isinstance(value, str) and ORCID_ID_RE.fullmatch(value):
         return value
     if isinstance(value, dict):
         for key in ("path", "value", "uri"):
             candidate = value.get(key)
             if isinstance(candidate, str):
                 tail = candidate.rstrip("/").rsplit("/", 1)[-1]
-                if _ORCID_ID_RE.fullmatch(tail):
+                if ORCID_ID_RE.fullmatch(tail):
                     return tail
     return None
 
@@ -153,7 +153,10 @@ class OrcidClient:
             body=urllib.parse.urlencode(form).encode("utf-8"),
         )
         if status != 200:
-            raise OrcidError(f"ORCID token exchange failed (HTTP {status})")
+            detail = json.dumps(payload)[:200]
+            raise OrcidError(
+                f"ORCID token exchange failed (HTTP {status}): {detail}"
+            )
         access_token = payload.get("access_token")
         orcid_id = _extract_orcid_id(payload.get("orcid"))
         if not isinstance(access_token, str) or not access_token or orcid_id is None:
@@ -168,7 +171,8 @@ class OrcidClient:
             headers={"Accept": "application/json", "Authorization": f"Bearer {access_token}"},
         )
         if status != 200:
-            raise OrcidError(f"ORCID record fetch failed (HTTP {status})")
+            detail = json.dumps(payload)[:200]
+            raise OrcidError(f"ORCID record fetch failed (HTTP {status}): {detail}")
         person = payload.get("person")
         emails_obj = person.get("emails") if isinstance(person, dict) else None
         # ORCID v3 record JSON nests the array under "email" (singular).

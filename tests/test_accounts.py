@@ -559,3 +559,60 @@ def test_account_store_rejects_corrupt_file(tmp_path: Path) -> None:
     path.write_text("{corrupt", encoding="utf-8")
     with pytest.raises(ValueError, match="Invalid accounts file"):
         AccountStore(path)
+
+
+class TestOrcidIdMatching:
+    def test_add_account_with_orcid_id(self, tmp_path: Path) -> None:
+        store = AccountStore(tmp_path / "accounts.json")
+        account = store.add_account(
+            "ada@uni.edu",
+            _PASSWORD,
+            role="reader",
+            org_id="org-1",
+            orcid_id="0000-0002-1825-0097",
+            iterations=1_000,
+        )
+        assert account.orcid_id == "0000-0002-1825-0097"
+
+    def test_add_account_rejects_bad_orcid_id(self, tmp_path: Path) -> None:
+        store = AccountStore(tmp_path / "accounts.json")
+        with pytest.raises(ValueError, match="Invalid ORCID iD"):
+            store.add_account(
+                "ada@uni.edu",
+                _PASSWORD,
+                role="reader",
+                org_id="org-1",
+                orcid_id="not-an-orcid-id",
+                iterations=1_000,
+            )
+
+    def test_issue_session_for_orcid_id(self, tmp_path: Path) -> None:
+        store = AccountStore(tmp_path / "accounts.json")
+        store.add_account(
+            "ada@uni.edu",
+            _PASSWORD,
+            role="reader",
+            org_id="org-1",
+            orcid_id="0000-0002-1825-0097",
+            iterations=1_000,
+        )
+        token = store.issue_session_for_orcid_id("0000-0002-1825-0097")
+        assert token is not None
+        info = store.session_info(token)
+        assert info is not None and info["email"] == "ada@uni.edu"
+        assert store.issue_session_for_orcid_id("0000-0000-0000-0001") is None
+
+    def test_issue_session_for_orcid_id_disabled_account(
+        self, tmp_path: Path
+    ) -> None:
+        store = AccountStore(tmp_path / "accounts.json")
+        store.add_account(
+            "ada@uni.edu",
+            _PASSWORD,
+            role="reader",
+            org_id="org-1",
+            orcid_id="0000-0002-1825-0097",
+            iterations=1_000,
+        )
+        store.set_disabled("ada@uni.edu", True)
+        assert store.issue_session_for_orcid_id("0000-0002-1825-0097") is None

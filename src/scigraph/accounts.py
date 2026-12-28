@@ -29,6 +29,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from scigraph.io_utils import atomic_write_text
+from scigraph.orcid import ORCID_ID_RE
 from scigraph.security import ApiRole, TokenPolicy, hash_bearer_token
 
 # OWASP PBKDF2-HMAC-SHA256 recommendation (2023). Stored per-password so the
@@ -210,6 +211,7 @@ class AccountStore:
         org_id: str,
         label: str | None = None,
         workspace_id: str | None = None,
+        orcid_id: str | None = None,
         iterations: int = _PASSWORD_ITERATIONS,
     ) -> Account:
         """Create a user. Raises ValueError on bad input or duplicate email."""
@@ -223,6 +225,8 @@ class AccountStore:
             raise ValueError("org_id must be a non-empty string")
         if workspace_id is not None and not workspace_id.strip():
             raise ValueError("workspace_id must be a non-empty slug or null")
+        if orcid_id is not None and not ORCID_ID_RE.fullmatch(orcid_id):
+            raise ValueError(f"Invalid ORCID iD: {orcid_id}")
         account = Account(
             email=normalized,
             password_hash=hash_password(password, iterations=iterations),
@@ -233,6 +237,7 @@ class AccountStore:
             workspace_id=(
                 workspace_id.strip() if workspace_id is not None else None
             ),
+            orcid_id=orcid_id,
         )
         with self._lock:
             if normalized in self._accounts:
@@ -354,6 +359,21 @@ class AccountStore:
             if account is None or account.disabled:
                 return None
             return self._mint_session_locked(normalized)
+
+    def issue_session_for_orcid_id(self, orcid_id: str) -> str | None:
+        """Mint a session for the enabled account linked to ``orcid_id``.
+
+        Primary ORCID sign-in match: the iD comes back in ORCID's own token
+        response, so it is verified upstream and needs no email visibility.
+        """
+        with self._lock:
+            for account in self._accounts.values():
+                if (
+                    account.orcid_id == orcid_id
+                    and not account.disabled
+                ):
+                    return self._mint_session_locked(account.email)
+            return None
 
     def link_orcid_id(self, email: str, orcid_id: str) -> bool:
         """Record the ORCID iD on an account; first link wins. Returns success."""

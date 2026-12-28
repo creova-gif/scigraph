@@ -1677,6 +1677,25 @@ class SciGraphApp:
 
         try:
             access_token, orcid_id = client.exchange_code(code, pending[1])
+        except OrcidError as exc:
+            return self._orcid_error_page(f"ORCID verification failed: {exc}")
+
+        # Primary match: the account provisioned with this ORCID iD. The iD
+        # comes from ORCID's token response, so it is verified upstream and
+        # works even when the member's emails are not publicly visible.
+        token = store.issue_session_for_orcid_id(orcid_id)
+        if token is not None:
+            info = store.session_info(token)
+            return _orcid_success_page(
+                token,
+                email=str(info["email"]) if info else "",
+                role=str(info["role"]) if info else "",
+                orcid_id=orcid_id,
+            )
+
+        # Fallback: match ORCID-verified emails against provisioned accounts,
+        # then record the iD link for future sign-ins.
+        try:
             emails = client.fetch_verified_emails(access_token, orcid_id)
         except OrcidError as exc:
             return self._orcid_error_page(f"ORCID verification failed: {exc}")

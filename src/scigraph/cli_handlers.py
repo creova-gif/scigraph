@@ -1749,6 +1749,7 @@ def _cmd_account(args: argparse.Namespace) -> int:
                 org_id=args.org,
                 label=args.label,
                 workspace_id=getattr(args, "workspace", None),
+                orcid_id=getattr(args, "orcid", None),
             )
             sys.stdout.write(
                 f"Created account {account.email} "
