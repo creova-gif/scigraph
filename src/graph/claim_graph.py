@@ -22,6 +22,12 @@ from scigraph.models import (
     rederive_untrusted_doi_provenance,
 )
 
+# Bound on claims per (intervention, outcome) topic group. Edge construction
+# is O(k²) per group, so an unbounded group lets a crafted bundle pin load
+# (TODO-11 q). Honest corpora stay far below this; exceeding it fails loud
+# rather than silently dropping edges (which could hide contradictions).
+MAX_TOPIC_GROUP_CLAIMS = 1024
+
 
 def _paper_doi_key(doi: str) -> str:
     """DOI identity for replay detection — DOIs are case-insensitive."""
@@ -134,6 +140,13 @@ def topic_edges_for_claims(
     ordering (claims sorted by ``claim_id``), same relation/rationale rules,
     same content-derived ``edge_id``.
     """
+    if len(claims) > MAX_TOPIC_GROUP_CLAIMS:
+        raise ValueError(
+            f"Topic group {topic_key[0]!r}/{topic_key[1]!r} has {len(claims)} "
+            f"claims (max {MAX_TOPIC_GROUP_CLAIMS}): edge construction is "
+            "quadratic per group — split the corpus or raise the bound "
+            "deliberately"
+        )
     norm_intervention, norm_outcome = topic_key
     ordered = sorted(claims, key=lambda claim: claim.claim_id)
     edges: list[EvidenceEdge] = []

@@ -5,8 +5,11 @@ import os
 import time
 from pathlib import Path
 
+import pytest
+
+import graph.claim_graph as claim_graph
 from evals.benchmark import BENCHMARK_30_PAPERS
-from graph.claim_graph import ClaimGraph
+from graph.claim_graph import ClaimGraph, TopicKeyer, topic_edges_for_claims
 from ingest import extract_paper_from_layout
 from scigraph.models import (
     ClaimTuple,
@@ -156,3 +159,46 @@ def test_concurrent_workspace_ingest_threads(tmp_path: Path) -> None:
     ingest_events = [event for event in events if event.action == "ingest"]
     assert len(ingest_events) == 4
     assert all(event.paper_count == 1 for event in ingest_events)
+
+
+def _oversized_group_claim(idx: int) -> ScientificClaim:
+    return ScientificClaim(
+        claim_id=f"cap-claim-{idx:05d}",
+        paper_id=f"cap-paper-{idx:05d}",
+        doi=f"10.1234/cap.{idx:05d}",
+        claim_tuple=ClaimTuple(
+            intervention="Compound-X",
+            condition="adult cohort",
+            outcome="Biomarker-Y",
+            direction=(
+                EffectDirection.INCREASES if idx % 2 else EffectDirection.DECREASES
+            ),
+            comparator="placebo",
+        ),
+        statistics=StatisticalEvidence(
+            p_operator=ComparisonOperator.EQ,
+            p_value=0.01,
+            p_value_raw="p = 0.01",
+            sample_size=10,
+            sample_size_raw="n = 10",
+        ),
+        evidence_span=EvidenceSpan(
+            section=SectionKind.RESULTS,
+            start_char=0,
+            end_char=10,
+            verbatim_text="verbatim!!",
+        ),
+    )
+
+
+def test_oversized_topic_group_fails_loud_instead_of_quadratic_build() -> None:
+    # TODO-11(q): edge construction is O(k²) per topic group — a crafted
+    # bundle must fail fast, not pin load. The shared builder raises before
+    # materializing any edges, covering build_edges and the incremental
+    # store path alike.
+    claims = [
+        _oversized_group_claim(i)
+        for i in range(claim_graph.MAX_TOPIC_GROUP_CLAIMS + 1)
+    ]
+    with pytest.raises(ValueError, match="quadratic per group"):
+        topic_edges_for_claims(claims, ("compound-x", "biomarker-y"), TopicKeyer())
