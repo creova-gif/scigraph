@@ -267,6 +267,7 @@ def test_ingest_llm_provider_failure_isolated_per_paper(
     assert payload["provider_failures"] == [
         {"paper_id": fail_id, "error": f"simulated timeout for {fail_id}"}
     ]
+    assert payload["reject_reasons"] == {}
 
 
 def test_ingest_llm_all_papers_failing_returns_2(

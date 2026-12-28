@@ -189,6 +189,13 @@ def _write_or_stdout(rendered: str, output: str | None) -> int:
     return 0
 
 
+def _format_reject_reasons(histogram: dict[str, int]) -> str:
+    if not histogram:
+        return ""
+    joined = ", ".join(f"{reason}×{count}" for reason, count in histogram.items())
+    return f", reject reasons: {joined}"
+
+
 def _cmd_benchmark(as_json: bool) -> int:
     metrics = evaluate_benchmark()
     if as_json:
@@ -847,13 +854,15 @@ def _cmd_workspace(args: argparse.Namespace) -> int:
                         failure.model_dump(mode="json")
                         for failure in ingest.provider_failures
                     ],
+                    "reject_reasons": ingest.reject_reason_histogram,
                 }
                 sys.stdout.write(json.dumps(summary, sort_keys=True, indent=2) + "\n")
             else:
                 sys.stdout.write(
                     f"Workspace {org_id}/{workspace_id}: ingested papers={ingest.papers_submitted} "
                     f"verified_claims={ingest.verified_claim_count} "
-                    f"rejected_claims={ingest.rejected_claim_count}\n"
+                    f"rejected_claims={ingest.rejected_claim_count}"
+                    f"{_format_reject_reasons(ingest.reject_reason_histogram)}\n"
                 )
             return 0
 
@@ -1720,6 +1729,11 @@ def _cmd_watch(
                 "total_papers": summary.total_papers,
                 "total_claims": summary.total_claims,
                 "total_edges": summary.total_edges,
+                "reject_reasons": summary.reject_reason_histogram,
+                "provider_failures": [
+                    failure.model_dump(mode="json")
+                    for failure in summary.provider_failures
+                ],
             }
             sys.stdout.write(json.dumps(payload, sort_keys=True) + "\n")
         else:
@@ -1727,7 +1741,8 @@ def _cmd_watch(
                 f"watch: ingested {summary.papers_submitted} paper(s) from "
                 f"{names} -> {org}/{workspace_id} "
                 f"(workspace totals: papers={summary.total_papers} "
-                f"claims={summary.total_claims} edges={summary.total_edges})\n"
+                f"claims={summary.total_claims} edges={summary.total_edges})"
+                f"{_format_reject_reasons(summary.reject_reason_histogram)}\n"
             )
             sys.stdout.flush()
 
