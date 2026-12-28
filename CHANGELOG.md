@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Canonicalizer config survives persistence:** `ClaimGraph.to_dict`/`from_dict` and `GraphSQLiteStore` now round-trip custom `EntityCanonicalizer` alias rules — JSON bundles carry a `canonicalizer_rules` key (absent → defaults, `[]` → no rules) and SQLite stores persist them in `graph_meta`; `save_graph`, `load_graph`, `batch_transaction`, and the v2 column backfill all derive topic keys with the graph's own canonicalizer instead of silently reverting to defaults.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

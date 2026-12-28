@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from itertools import combinations
 from typing import Any
 
-from graph.canonicalizer import EntityCanonicalizer, EntityCategory
+from graph.canonicalizer import AliasRule, EntityCanonicalizer, EntityCategory
 from ingest.verifier import verify_claim_verbatim
 from scigraph.io_utils import strip_format_chars
 from scigraph.models import (
@@ -97,6 +97,10 @@ class TopicKeyer:
             self.key(claim_tuple.intervention, "intervention"),
             self.key(claim_tuple.outcome, "outcome"),
         )
+
+    @property
+    def rules(self) -> tuple[AliasRule, ...]:
+        return self._canonicalizer.rules
 
 
 def same_condition(
@@ -204,6 +208,13 @@ class ClaimGraph:
         All topic-level grouping (edges, consensus, contradictions) keys on this
         so alias surface forms merge into one topic."""
         return self._keyer.key(text, category)
+
+    @property
+    def canonicalizer_rules(self) -> tuple[AliasRule, ...]:
+        return self._keyer.rules
+
+    def claim_topic_key(self, claim_tuple: ClaimTuple) -> tuple[str, str]:
+        return self._keyer.claim_topic_key(claim_tuple)
 
     @property
     def papers(self) -> tuple[Paper, ...]:
@@ -424,6 +435,9 @@ class ClaimGraph:
             "papers": [paper.model_dump(mode="json") for paper in self._papers.values()],
             "claims": [claim.model_dump(mode="json") for claim in self._claims.values()],
             "edges": [edge.model_dump(mode="json") for edge in self._edges.values()],
+            "canonicalizer_rules": [
+                rule.model_dump(mode="json") for rule in self._keyer.rules
+            ],
         }
 
     @classmethod
@@ -441,7 +455,20 @@ class ClaimGraph:
                 "ClaimGraph dictionary requires list values for 'papers', 'claims', and 'edges'"
             )
 
-        graph = cls()
+        # Payloads written before canonicalizer serialization omit the key
+        # and load under the default alias table; an explicit empty list
+        # means "no alias rules" and is honored as such.
+        canonicalizer: EntityCanonicalizer | None = None
+        if "canonicalizer_rules" in data:
+            raw_rules = data["canonicalizer_rules"]
+            if not isinstance(raw_rules, list):
+                raise ValueError("'canonicalizer_rules' must be a list")
+            rules = tuple(
+                AliasRule.model_validate(rule, strict=False) for rule in raw_rules
+            )
+            canonicalizer = EntityCanonicalizer(rules=rules)
+
+        graph = cls(canonicalizer)
         # Reject replayed source material: two papers sharing a DOI or
         # identical normalized text would mint REPLICATES edges between
         # "independent" papers that are really one source.
