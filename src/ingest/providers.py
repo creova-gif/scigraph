@@ -35,10 +35,16 @@ from dataclasses import dataclass
 from types import ModuleType
 from typing import Any, Literal, Protocol
 
-from ingest.extractor import claim_content_id, resolve_section_for_offset
+from ingest.extractor import (
+    DIRECTION_VERBS,
+    claim_content_id,
+    resolve_section_for_offset,
+)
+from ingest.verifier import _N_TOKEN_PATTERN, _P_TOKEN_PATTERN, _parse_operator
 from scigraph.models import (
     ClaimProposal,
     ClaimVerificationResult,
+    EffectDirection,
     EvidenceSpan,
     Paper,
     ReviewStagingItem,
@@ -327,6 +333,19 @@ def extract_claims(
 # JSON chat provider base + OpenAI-compatible concrete provider (D10 extra)
 # ---------------------------------------------------------------------------
 
+def _direction_cues_text() -> str:
+    """Render the verifier's closed direction-cue lexicon for the prompt.
+
+    Derived from ``DIRECTION_VERBS`` so the prompt can never drift from the
+    gate it describes.
+    """
+    parts: list[str] = []
+    for direction in EffectDirection:
+        cues = [c for c, mapped in DIRECTION_VERBS.items() if mapped is direction]
+        parts.append(f'"{direction.value}" -> ' + "/".join(f'"{c}"' for c in cues))
+    return "; ".join(parts)
+
+
 _EXTRACTION_PROMPT = """\
 Extract every statistical claim from the paper text below as JSON.
 
@@ -341,17 +360,24 @@ Return ONLY a JSON object of the form:
 
 Rules (a deterministic verifier will reject anything that violates them):
 - verbatim_text MUST be an exact substring of the paper text, copied
-  character-for-character, long enough to contain the intervention,
-  condition, outcome, direction cue, comparator, and the p/n statistics.
+  character-for-character. It MUST literally contain the exact strings
+  you use for intervention, condition, outcome, and comparator —
+  case-sensitive, so copy capitalization exactly ("Body weight", not
+  "body weight"). If the results sentence does not name the condition,
+  extend verbatim_text to a longer contiguous span that does, or omit
+  the claim.
+- Entity fields must be minimal noun phrases that literally appear inside
+  verbatim_text — do not add dosage, route, or population detail that is
+  not in the span ("DrugX", not "DrugX 50 mg daily").
+- comparator MUST be a string literally present in verbatim_text naming
+  the comparison arm (e.g. "placebo"); never emit null.
+- direction MUST be exactly one of "increases", "decreases", "no_effect",
+  AND the span must contain a supporting cue word: {direction_cues}.
+  If no cue is present, omit the claim.
 - p_value_raw / sample_size_raw MUST be the exact raw tokens from the text
   INCLUDING their labels (e.g. "p < 0.05", "n = 120", "P = 0.032");
   p_value/sample_size are their parsed values. Never emit a bare number
   like "13" for sample_size_raw — copy the full token as written.
-- direction MUST be exactly one of "increases", "decreases", "no_effect"
-  — never "associated with", "higher", or any other phrasing.
-- comparator MUST be a non-empty string naming the comparison arm
-  (e.g. "placebo", "control"); omit the key entirely if the paper does
-  not name one — never emit null.
 - statistics are REQUIRED for every claim: only emit a claim when the
   text reports BOTH a p-value (or equivalent test statistic with its
   operator) AND a sample size verbatim. Claims without reported
@@ -394,24 +420,59 @@ _STATISTICS_FIELDS = frozenset(
 
 
 def _nest_flat_proposal(raw: dict[str, Any]) -> dict[str, Any]:
-    """Map the flat claim shape onto ``ClaimProposal``'s nested schema.
+    """Map the flat/near-miss claim shapes onto ``ClaimProposal``'s schema.
 
     Tolerated because weaker local models (and the pre-fix prompt) emit
-    ``{"intervention": ..., "p_value": ..., "verbatim_text": ...}`` flat.
-    Nested payloads pass through untouched; anything else still fails
-    pydantic validation with the same error surface.
+    ``{"intervention": ..., "p_value": ..., "verbatim_text": ...}`` flat,
+    or nest ``statistics``/``verbatim_text`` *inside* ``claim_tuple``.
+    Anything else still fails pydantic validation with the same error
+    surface.
     """
-    if "claim_tuple" in raw or "statistics" in raw:
-        return raw
-    return {
-        "claim_tuple": {
-            key: raw[key] for key in _CLAIM_TUPLE_FIELDS if key in raw
-        },
-        "statistics": {
-            key: raw[key] for key in _STATISTICS_FIELDS if key in raw
-        },
-        "verbatim_text": raw.get("verbatim_text"),
-    }
+    out = dict(raw)
+    claim_tuple = out.get("claim_tuple")
+    if isinstance(claim_tuple, dict):
+        claim_tuple = dict(claim_tuple)
+        for key in ("statistics", "verbatim_text"):
+            if key in claim_tuple:
+                out.setdefault(key, claim_tuple.pop(key))
+        out["claim_tuple"] = claim_tuple
+    elif "claim_tuple" not in out:
+        tuple_fields = {k: raw[k] for k in _CLAIM_TUPLE_FIELDS if k in raw}
+        if tuple_fields:
+            out["claim_tuple"] = tuple_fields
+    if "statistics" not in out:
+        stat_fields = {k: raw[k] for k in _STATISTICS_FIELDS if k in raw}
+        if stat_fields:
+            out["statistics"] = stat_fields
+    for key in _CLAIM_TUPLE_FIELDS | _STATISTICS_FIELDS:
+        out.pop(key, None)
+    return out
+
+
+def _reconcile_statistics(proposal: ClaimProposal) -> ClaimProposal:
+    """Derive ``p_operator``/``p_value``/``sample_size`` from the raw tokens.
+
+    The verifier re-parses ``p_value_raw``/``sample_size_raw`` and requires
+    the structured fields to match exactly; providers routinely emit the
+    right raw token with a wrong parsed field (e.g. ``"p = 0.002"`` paired
+    with ``p_operator="<"``). Reconciliation uses the verifier's own token
+    patterns, so it can only make a proposal self-consistent with the
+    verbatim-checked raw text — it never weakens the gate.
+    """
+    stats = proposal.statistics
+    p_match = _P_TOKEN_PATTERN.match(stats.p_value_raw.strip())
+    n_match = _N_TOKEN_PATTERN.match(stats.sample_size_raw.strip())
+    if p_match is None and n_match is None:
+        return proposal
+    updates: dict[str, Any] = {}
+    if p_match is not None:
+        updates["p_operator"] = _parse_operator(p_match.group(1))
+        updates["p_value"] = float(p_match.group(2))
+    if n_match is not None:
+        updates["sample_size"] = int(n_match.group(1))
+    return proposal.model_copy(
+        update={"statistics": stats.model_copy(update=updates)}
+    )
 
 
 def _parse_proposals_payload(payload: str, paper_id: str) -> tuple[ClaimProposal, ...]:
@@ -434,7 +495,11 @@ def _parse_proposals_payload(payload: str, paper_id: str) -> tuple[ClaimProposal
             # the verbatim gate — not pydantic strictness — is the moat.
             if isinstance(raw, dict):
                 raw = _nest_flat_proposal(raw)
-            proposals.append(ClaimProposal.model_validate(raw, strict=False))
+            proposals.append(
+                _reconcile_statistics(
+                    ClaimProposal.model_validate(raw, strict=False)
+                )
+            )
         except Exception as exc:
             # Weak local models routinely emit a few malformed claims inside
             # an otherwise usable payload. Salvage the valid proposals; only
@@ -463,7 +528,10 @@ class JsonChatExtractor:
         raise NotImplementedError
 
     def propose(self, paper: Paper) -> Sequence[ClaimProposal]:
-        prompt = _EXTRACTION_PROMPT.format(paper_text=paper.full_text)
+        prompt = _EXTRACTION_PROMPT.format(
+            paper_text=paper.full_text,
+            direction_cues=_direction_cues_text(),
+        )
         raw = self._complete(prompt)
         try:
             return _parse_proposals_payload(raw, paper.paper_id)
