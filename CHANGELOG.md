@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **LLM claim extraction operator surface:** `scigraph.toml` gains `llm_model`, `llm_base_url`, `llm_api_key_env` (env var *name*, never the key), and `llm_timeout_seconds`. `scigraph workspace ingest --extractor llm` and `scigraph watch --extractor llm` build an OpenAI-compatible provider (hosted API or local Ollama/LM Studio) via `scigraph.llm_config.build_claim_extractor`; proposals still pass the deterministic verbatim gate unchanged. New `scigraph workspace egress-opt-in` command records/revokes (`--disable`) the per-workspace D12 egress opt-in from the CLI — external endpoints fail closed with an actionable hint until opted in, loopback endpoints need no key or opt-in. Requires the `axiom-scigraph[llm]` extra. Single-store `ingest`/`pipeline`/`serve` paths intentionally remain regex-only.
+
 ### Fixed
 
 - **Canonicalizer config survives persistence:** `ClaimGraph.to_dict`/`from_dict` and `GraphSQLiteStore` now round-trip custom `EntityCanonicalizer` alias rules — JSON bundles carry a `canonicalizer_rules` key (absent → defaults, `[]` → no rules) and SQLite stores persist them in `graph_meta`; `save_graph`, `load_graph`, `batch_transaction`, and the v2 column backfill all derive topic keys with the graph's own canonicalizer instead of silently reverting to defaults.

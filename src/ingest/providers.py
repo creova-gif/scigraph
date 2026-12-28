@@ -445,6 +445,13 @@ def _egress_class_for_base_url(base_url: str | None) -> EgressClass:
     return "external"
 
 
+def egress_class_for_base_url(base_url: str | None) -> EgressClass:
+    """Public wrapper around :func:`_egress_class_for_base_url` for config
+    resolution that needs the same classification without constructing a
+    provider."""
+    return _egress_class_for_base_url(base_url)
+
+
 class OpenAICompatExtractor(JsonChatExtractor):
     """OpenAI-compatible chat-completions provider (works with hosted APIs and
     local servers such as Ollama/LM Studio via ``base_url``).
