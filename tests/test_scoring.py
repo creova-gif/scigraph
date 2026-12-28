@@ -534,3 +534,89 @@ def test_compute_topic_consensus_topics_scope_matches_full_compute() -> None:
     # Scoping to a topic with no claims yields no rows (same as the
     # pre-change snapshot filter, which dropped empty topics).
     assert compute_topic_consensus(graph, topics={("nope", "nothing")}) == ()
+
+
+def test_contradiction_and_experiment_ids_are_content_derived() -> None:
+    """TODO-11(o): solver artifact IDs must not renumber under reordering
+    or a same-count different-claims payload."""
+    from solver import propose_falsifiable_experiments
+
+    def build(order: tuple[int, ...]) -> ClaimGraph:
+        graph = ClaimGraph()
+        claims = [
+            _make_paper_and_claim(
+                paper_id=f"p-{idx}",
+                doi=f"10.1000/todo11o.{idx}",
+                claim_id=f"c-{idx}",
+                intervention="Metformin",
+                condition="T2DM",
+                outcome="blood glucose",
+                direction=(
+                    EffectDirection.INCREASES if idx % 2 == 0
+                    else EffectDirection.DECREASES
+                ),
+                p_value_raw="p = 0.01",
+                p_value=0.01,
+                sample_size_raw="n = 200",
+                sample_size=200,
+            )
+            for idx in (1, 2, 3)
+        ]
+        for idx in order:
+            graph.add_verified_claim(*claims[idx - 1])
+        return graph
+
+    graph_a = build((1, 2, 3))
+    graph_b = build((3, 1, 2))
+
+    ids_a = [p.contradiction_id for p in detect_contradictions(graph_a)]
+    ids_b = [p.contradiction_id for p in detect_contradictions(graph_b)]
+    assert sorted(ids_a) == sorted(ids_b)
+    # 3 claims (INC, DEC, INC) yield 2 opposing-direction pairs.
+    assert len(set(ids_a)) == len(ids_a) == 2
+
+    exp_ids_a = [
+        e.experiment_id
+        for e in propose_falsifiable_experiments(detect_contradictions(graph_a))
+    ]
+    exp_ids_b = [
+        e.experiment_id
+        for e in propose_falsifiable_experiments(detect_contradictions(graph_b))
+    ]
+    assert sorted(exp_ids_a) == sorted(exp_ids_b)
+
+    # A same-count but different claim set must mint different IDs —
+    # positional numbering would have reused contra-0001/exp-0001.
+    graph_c = ClaimGraph()
+    p, c = _make_paper_and_claim(
+        paper_id="p-x",
+        doi="10.1000/todo11o.x",
+        claim_id="c-x-1",
+        intervention="Metformin",
+        condition="T2DM",
+        outcome="blood glucose",
+        direction=EffectDirection.INCREASES,
+        p_value_raw="p = 0.01",
+        p_value=0.01,
+        sample_size_raw="n = 200",
+        sample_size=200,
+    )
+    graph_c.add_verified_claim(p, c)
+    p2, c2 = _make_paper_and_claim(
+        paper_id="p-y",
+        doi="10.1000/todo11o.y",
+        claim_id="c-y-1",
+        intervention="Metformin",
+        condition="T2DM",
+        outcome="blood glucose",
+        direction=EffectDirection.DECREASES,
+        p_value_raw="p = 0.02",
+        p_value=0.02,
+        sample_size_raw="n = 150",
+        sample_size=150,
+    )
+    graph_c.add_verified_claim(p2, c2)
+
+    ids_c = [p.contradiction_id for p in detect_contradictions(graph_c)]
+    assert len(ids_c) == 1
+    assert ids_c[0] not in ids_a

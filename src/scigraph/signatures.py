@@ -106,8 +106,8 @@ def contradiction_signature_for_edge_claims(
     """Signature for the contradiction a CONTRADICTS edge instantiates.
 
     Lets scoring map a persisted edge back to the same signature the
-    adjudication records key on, without depending on positional
-    ``contra-NNNN``/``edge-NNNN`` identifiers.
+    adjudication records key on, independent of generated artifact
+    identifiers (``contra-``/``exp-``/``edge-`` digests).
     """
     return contradiction_signature_for_claims(
         graph, claim_a, claim_b, edge_contradiction_kind(claim_a, claim_b)

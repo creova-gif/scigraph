@@ -1,3 +1,4 @@
+import hashlib
 import math
 import re
 from collections.abc import Sequence
@@ -23,6 +24,18 @@ _PCT_PATTERN = re.compile(r"\b(?:reduction|delta)\s*=\s*(?P<val>[+-]?\d+(?:\.\d+
 
 _Z_ALPHA_001 = 2.5758
 _Z_POWER_090 = 1.2816
+
+
+def _content_id(prefix: str, *parts: str) -> str:
+    """Content-derived identity for solver artifacts (TODO-11(o)).
+
+    Unlike positional ``contra-0001``/``exp-0001`` numbering, a digest bound
+    to the artifact's inputs is stable under reordering and cannot be
+    renumbered by an unrelated same-count payload — matching the
+    ``edge-<sha256(claim_a|claim_b)>`` convention in ``claim_graph``.
+    """
+    digest = hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:16]
+    return f"{prefix}-{digest}"
 
 
 def parse_standardized_effect_size(effect_size_raw: str | None) -> float | None:
@@ -139,7 +152,6 @@ def detect_contradictions(graph: ClaimGraph) -> tuple[ContradictionPair, ...]:
         by_io.setdefault(io_key, []).append(claim)
 
     contradictions: list[ContradictionPair] = []
-    counter = 1
 
     for (norm_i, norm_o), group in sorted(by_io.items()):
         ordered = sorted(group, key=lambda claim: claim.claim_id)
@@ -202,7 +214,12 @@ def detect_contradictions(graph: ClaimGraph) -> tuple[ContradictionPair, ...]:
 
             contradictions.append(
                 ContradictionPair(
-                    contradiction_id=f"contra-{counter:04d}",
+                    contradiction_id=_content_id(
+                        "contra",
+                        claim_a.claim_id,
+                        claim_b.claim_id,
+                        kind.value,
+                    ),
                     claim_a=claim_a,
                     claim_b=claim_b,
                     kind=kind,
@@ -210,7 +227,6 @@ def detect_contradictions(graph: ClaimGraph) -> tuple[ContradictionPair, ...]:
                     discriminating_factor=discriminating,
                 )
             )
-            counter += 1
 
     return tuple(contradictions)
 
@@ -219,7 +235,7 @@ def propose_falsifiable_experiments(
     contradictions: Sequence[ContradictionPair],
 ) -> tuple[FalsifiableExperiment, ...]:
     experiments: list[FalsifiableExperiment] = []
-    for idx, pair in enumerate(contradictions, start=1):
+    for pair in contradictions:
         ca = pair.claim_a
         cb = pair.claim_b
         recommended_n = compute_powered_sample_size(ca, cb)
@@ -255,7 +271,7 @@ def propose_falsifiable_experiments(
 
         experiments.append(
             FalsifiableExperiment(
-                experiment_id=f"exp-{idx:04d}",
+                experiment_id=_content_id("exp", pair.contradiction_id),
                 contradiction_id=pair.contradiction_id,
                 hypothesis=hypothesis,
                 intervention=ca.claim_tuple.intervention,
