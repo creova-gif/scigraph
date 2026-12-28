@@ -202,9 +202,13 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
     (`/api/v1/auth/orcid/start|callback`, `scigraph.orcid`, config keys
     `orcid_client_id`/`orcid_client_secret`/`orcid_redirect_uri`/
     `orcid_member_base_url`/`orcid_public_api_url`). Email-match to
-    provisioned accounts only — no auto-provisioning. Remaining step is
-    operational: register a free ORCID public client and set
-    `orcid_client_id` in `scigraph.toml`.
+    provisioned accounts only — no auto-provisioning. **Live-verified
+    against production ORCID** (2026-12-28): confidential public client
+    `APP-P18P5YBVGT9U1VPT` with PKCE + `client_secret` in `scigraph.toml`;
+    sign-in matches pre-linked ORCID iD first (email-match fallback —
+    `/read-limited` is Member-API-only so limited-visibility emails are
+    unreachable for public clients). Operator links with
+    `scigraph account add --orcid <iD>`.
   - **Self-serve password reset:** reset is operator-mediated via
     `scigraph account passwd`; an email-based reset flow needs an email
     dependency the local-first tool does not otherwise have.
@@ -222,5 +226,5 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Context:** `docs/adr/016-accounts-and-sales-led-commercial-surface.md`.
 - **Effort estimate:** human M / CC M total.
 - **Priority:** P3.
-- **Depends on / blocked by:** ORCID needs provider decision; reset flow
-  needs email infrastructure decision.
+- **Depends on / blocked by:** reset flow needs email infrastructure
+  decision; ORCID done (live-verified).

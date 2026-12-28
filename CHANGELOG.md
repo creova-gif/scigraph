@@ -7,22 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- **ORCID sign-in (TODO-16):** optional OAuth2 authorization-code flow against ORCID (`/authenticate` scope only). Configure `orcid_client_id` (+ optional `orcid_client_secret`, `orcid_redirect_uri`, sandbox base URLs) in `scigraph.toml` and run `scigraph serve --accounts …` — the sign-in screen then shows a working CONTINUE WITH ORCID button. `GET /api/v1/auth/orcid/start` redirects to ORCID with a single-use, 10-minute state nonce; `GET /api/v1/auth/orcid/callback` exchanges the code, reads ORCID-verified emails from the member record, and email-matches them to operator-provisioned accounts — ORCID never auto-provisions. The matched account's `orcid_id` is recorded on first link; sessions appear in the admin session panel like password logins. All ORCID traffic uses an injectable transport (no new dependencies). **Live-verified against production ORCID** — confidential public client with PKCE + client secret.
+
 ### Changed
 
 - **Positioning:** product name/description updated to "SciGraph — the reasoning memory layer for R&D labs" across `pyproject.toml` (PyPI), README, the CLI help tagline, and the moat/strategy doc set, matching the marketing-site positioning.
-
-### Changed
-
 - **ORCID sign-in matching:** accounts can now be provisioned with a pre-linked ORCID iD (`scigraph account add --orcid 0000-…`) which is the primary sign-in match — it works even when the member's emails are not publicly visible (the free Public API client cannot read limited-visibility emails). ORCID-verified email match remains as a fallback and still records the iD link on first use. ORCID token/record error responses now surface ORCID's own error detail on the sign-in error page.
+- **Marketing site:** added `robots.txt`, `sitemap.xml`, and Open Graph/Twitter card metadata on `legal.html`.
 
 ### Fixed
 
 - **ORCID sign-in:** added mandatory PKCE (S256) to the authorization-code flow — public ORCID clients reject token exchange without it (live sign-in failed with HTTP 401). The verifier is stored with the single-use state nonce; confidential clients accept PKCE too.
 - **Marketing site + product UI accessibility pass:** added the `ink-62` tertiary-text token (WCAG AA on paper; `ink-45` is now decorative/disabled only per the token spec) across `site.css` and `sg.css`; fixed footer `.honesty` chip rendering ink-on-ink (invisible text on every page); fixed `.section`/`.hero`/`.honesty` padding shorthands zeroing `.wrap`'s horizontal inset on index/methodology/pricing/careers; raised sub-11px functional text to the 11–12px floor; fixed an undefined `--sg-ink-65` token in the onboarding steps; repositioned marketing copy as "the reasoning memory layer for R&D labs — captures why experiments failed and pivoted."
-
-### Added
-
-- **ORCID sign-in (TODO-16):** optional OAuth2 authorization-code flow against ORCID (`/authenticate` scope only). Configure `orcid_client_id` (+ optional `orcid_client_secret`, `orcid_redirect_uri`, sandbox base URLs) in `scigraph.toml` and run `scigraph serve --accounts …` — the sign-in screen then shows a working CONTINUE WITH ORCID button. `GET /api/v1/auth/orcid/start` redirects to ORCID with a single-use, 10-minute state nonce; `GET /api/v1/auth/orcid/callback` exchanges the code, reads ORCID-verified emails from the member record, and email-matches them to operator-provisioned accounts — ORCID never auto-provisions. The matched account's `orcid_id` is recorded on first link; sessions appear in the admin session panel like password logins. All ORCID traffic uses an injectable transport (no new dependencies).
 
 ## [0.4.0] - 2026-12-03
 
