@@ -282,6 +282,9 @@ def build_parser() -> argparse.ArgumentParser:
                             "org-level accounts).")
             sp.add_argument("--label", type=str, default=None,
                             help="Display label (default: email).")
+            sp.add_argument("--orcid", type=str, default=None,
+                            help="ORCID iD (0000-0000-0000-0000) to pre-link "
+                            "for ORCID sign-in matching.")
             sp.add_argument("--password-stdin", action="store_true",
                             help="Read the password from stdin (one line) instead of prompting.")
         if name == "passwd":

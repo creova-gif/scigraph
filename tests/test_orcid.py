@@ -348,6 +348,29 @@ def test_orcid_callback_no_matching_account(tmp_path: Path) -> None:
     assert "no SciGraph account" in resp.body
 
 
+def test_orcid_callback_orcid_id_match_skips_record_fetch(
+    tmp_path: Path,
+) -> None:
+    """Pre-linked iD signs in without reading the member record."""
+    calls: list[tuple[str, str]] = []
+    app = _app(tmp_path, calls)
+    store = app.account_store
+    assert store is not None
+    assert store.link_orcid_id("ada@uni.edu", "0000-0002-1825-0097")
+    state = _callback_state(app)
+    resp = app._dispatch(
+        "GET",
+        f"/api/v1/auth/orcid/callback?code=abc&state={state}",
+        b"",
+        None,
+        "test",
+    )
+    assert resp.status == 200
+    assert "ada@uni.edu" in resp.body
+    # Only the token exchange ran — no /record fetch needed.
+    assert calls == [("POST", "https://orcid.org/oauth/token")]
+
+
 def test_orcid_callback_orcid_error_param(tmp_path: Path) -> None:
     calls: list[tuple[str, str]] = []
     app = _app(tmp_path, calls)
