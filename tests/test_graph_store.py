@@ -8,6 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from graph import ClaimGraph, GraphSQLiteStore, load_graph_json, save_graph_json
+from graph.canonicalizer import AliasRule, EntityCanonicalizer
 from graph.store import SCHEMA_VERSION
 from ingest.verifier import verify_claim_verbatim
 from scigraph.models import (
@@ -214,7 +215,12 @@ def test_save_and_load_graph_json_round_trip(tmp_path: Path) -> None:
     assert [p.name for p in out_path.parent.iterdir()] == ["bundle.json"]
 
     parsed = json.loads(first_bytes)
-    assert list(parsed.keys()) == ["claims", "edges", "papers"]
+    assert list(parsed.keys()) == [
+        "canonicalizer_rules",
+        "claims",
+        "edges",
+        "papers",
+    ]
 
     loaded = load_graph_json(out_path)
     assert loaded.papers == graph.papers
@@ -269,6 +275,88 @@ def test_sqlite_store_round_trip_and_schema(tmp_path: Path) -> None:
     assert replaced.papers == ()
     assert replaced.claims == ()
     assert replaced.edges == ()
+
+
+def _custom_canonicalizer() -> EntityCanonicalizer:
+    """Alias table that merges 'Berberine' into 'metformin' — deliberately
+    absent from DEFAULT_SCIENTIFIC_ALIASES so custom-rule round-trips are
+    observable."""
+    return EntityCanonicalizer(
+        rules=(
+            AliasRule(
+                canonical="metformin",
+                aliases=("Berberine",),
+                category="intervention",
+            ),
+        )
+    )
+
+
+def _build_custom_canonicalizer_graph() -> ClaimGraph:
+    graph = ClaimGraph(_custom_canonicalizer())
+    paper, claim = _make_paper_and_claim(
+        paper_id="paper-010",
+        doi="10.1038/scigraph.2025.010",
+        claim_id="claim-010",
+        intervention="Berberine",
+        condition="Normoglycemic Adults",
+        outcome="Hepatic Gluconeogenesis",
+        direction=EffectDirection.DECREASES,
+    )
+    graph.add_verified_claim(paper, claim)
+    graph.build_edges()
+    return graph
+
+
+def test_canonicalizer_rules_round_trip_json() -> None:
+    graph = _build_custom_canonicalizer_graph()
+
+    assert graph.canonical_topic_key("Berberine", "intervention") == "metformin"
+
+    loaded = ClaimGraph.from_dict(graph.to_dict())
+    assert loaded.canonical_topic_key("Berberine", "intervention") == "metformin"
+    assert loaded.claims == graph.claims
+    assert loaded.edges == graph.edges
+
+
+def test_from_dict_canonicalizer_rules_absent_and_empty() -> None:
+    graph = _build_sample_graph()
+    payload = graph.to_dict()
+
+    # Pre-serialization payloads omit the key — default rules apply.
+    del payload["canonicalizer_rules"]
+    loaded_default = ClaimGraph.from_dict(payload)
+    assert (
+        loaded_default.canonical_topic_key("Berberine", "intervention")
+        == ClaimGraph().canonical_topic_key("Berberine", "intervention")
+    )
+
+    # An explicit empty list means "no alias rules", not "use defaults".
+    payload["canonicalizer_rules"] = []
+    loaded_empty = ClaimGraph.from_dict(payload)
+    assert loaded_empty.canonical_topic_key("Berberine", "intervention") == "berberine"
+
+
+def test_sqlite_store_preserves_canonicalizer_rules(tmp_path: Path) -> None:
+    store = GraphSQLiteStore(tmp_path / "custom.sqlite3")
+    graph = _build_custom_canonicalizer_graph()
+
+    store.save_graph(graph)
+    loaded = store.load_graph()
+
+    assert loaded.canonical_topic_key("Berberine", "intervention") == "metformin"
+    assert loaded.claims == graph.claims
+    assert loaded.edges == graph.edges
+
+    # Derived topic columns on write used the custom rules too.
+    conn = sqlite3.connect(tmp_path / "custom.sqlite3")
+    try:
+        (topic_i,) = conn.execute(
+            "SELECT topic_i_key FROM claims WHERE claim_id = 'claim-010'"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert topic_i == "metformin"
 
 
 def test_verify_claim_verbatim_rejects_mismatched_paper_id() -> None:

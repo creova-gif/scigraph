@@ -5,7 +5,9 @@ import sqlite3
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Protocol
 
+from graph.canonicalizer import AliasRule, EntityCanonicalizer
 from graph.claim_graph import (
     ClaimGraph,
     TopicKeyer,
@@ -13,11 +15,19 @@ from graph.claim_graph import (
 )
 from scigraph.io_utils import atomic_write_text
 from scigraph.models import (
+    ClaimTuple,
     EffectDirection,
     EvidenceEdge,
     Paper,
     ScientificClaim,
 )
+
+
+class _ClaimTopicKeyer(Protocol):
+    """Anything that maps a claim tuple to its canonical topic key —
+    ``TopicKeyer`` for batch writes, ``ClaimGraph`` for full saves."""
+
+    def claim_topic_key(self, claim_tuple: ClaimTuple) -> tuple[str, str]: ...
 
 # SQLite schema version stamped via `PRAGMA user_version`. Migration rule:
 # schema changes must be ADDITIVE (new columns/tables with defaults, new
@@ -73,7 +83,14 @@ CREATE TABLE IF NOT EXISTS ingest_state (
     seen_keys_json TEXT NOT NULL DEFAULT '[]',
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS graph_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
+
+_META_CANONICALIZER_RULES = "canonicalizer_rules"
 
 # Derived columns added by schema v2, as (table, column, ddl-type) tuples.
 # Applied via ALTER TABLE on pre-v2 databases; CREATE TABLE above already
@@ -122,7 +139,7 @@ def _paper_column_values(paper: Paper) -> tuple[object, ...]:
 
 
 def _claim_column_values(
-    claim: ScientificClaim, keyer: TopicKeyer
+    claim: ScientificClaim, keyer: _ClaimTopicKeyer
 ) -> tuple[object, ...]:
     topic_key = keyer.claim_topic_key(claim.claim_tuple)
     return (
@@ -133,6 +150,36 @@ def _claim_column_values(
         claim.model_dump_json(),
         topic_key[0],
         topic_key[1],
+    )
+
+
+def _canonicalizer_rules_json(graph: ClaimGraph) -> str:
+    return json.dumps(
+        [rule.model_dump(mode="json") for rule in graph.canonicalizer_rules]
+    )
+
+
+def _stored_canonicalizer_rules(conn: sqlite3.Connection) -> list[object] | None:
+    """Serialized alias rules persisted by ``save_graph``; ``None`` for
+    stores written before ``graph_meta`` existed (default rules apply)."""
+    row = conn.execute(
+        "SELECT value FROM graph_meta WHERE key = ?", (_META_CANONICALIZER_RULES,)
+    ).fetchone()
+    if row is None:
+        return None
+    rules = json.loads(row[0])
+    return rules if isinstance(rules, list) else None
+
+
+def _keyer_from_rules_json(rules: list[object] | None) -> TopicKeyer:
+    if rules is None:
+        return TopicKeyer()
+    return TopicKeyer(
+        EntityCanonicalizer(
+            rules=tuple(
+                AliasRule.model_validate(rule, strict=False) for rule in rules
+            )
+        )
     )
 
 
@@ -207,7 +254,7 @@ class GraphSQLiteStore:
         # papers.publication_year and claims.topic_i_key are always populated
         # by v2 writes, so NULL marks an unmigrated row (v2 claim writes store
         # '' for genuinely empty canonical keys, never NULL).
-        keyer = TopicKeyer()
+        keyer = _keyer_from_rules_json(_stored_canonicalizer_rules(conn))
         for rowid, payload in conn.execute(
             "SELECT rowid, payload_json FROM papers WHERE publication_year IS NULL"
         ).fetchall():
@@ -269,11 +316,17 @@ class GraphSQLiteStore:
 
     def save_graph(self, graph: ClaimGraph) -> None:
         """Persist the full ClaimGraph, replacing any previously stored state."""
-        keyer = TopicKeyer()
+        # Derived topic columns must use the graph's own canonicalizer —
+        # ClaimGraph.claim_topic_key matches what build_edges grouped on.
+        keyer = graph
         with self._connection() as conn:
             conn.execute("DELETE FROM edges")
             conn.execute("DELETE FROM claims")
             conn.execute("DELETE FROM papers")
+            conn.execute(
+                "INSERT OR REPLACE INTO graph_meta (key, value) VALUES (?, ?)",
+                (_META_CANONICALIZER_RULES, _canonicalizer_rules_json(graph)),
+            )
 
             conn.executemany(
                 """
@@ -326,14 +379,16 @@ class GraphSQLiteStore:
                 json.loads(row[0])
                 for row in conn.execute("SELECT payload_json FROM edges ORDER BY rowid")
             ]
+            rules = _stored_canonicalizer_rules(conn)
 
-        return ClaimGraph.from_dict(
-            {
-                "papers": papers,
-                "claims": claims,
-                "edges": edges,
-            }
-        )
+        payload: dict[str, object] = {
+            "papers": papers,
+            "claims": claims,
+            "edges": edges,
+        }
+        if rules is not None:
+            payload["canonicalizer_rules"] = rules
+        return ClaimGraph.from_dict(payload)
 
     def load_claims_and_edges(
         self,
@@ -618,7 +673,9 @@ class GraphSQLiteStore:
         """
         with self._connection() as conn:
             conn.execute("BEGIN")
-            yield GraphBatch(conn)
+            yield GraphBatch(conn, _keyer_from_rules_json(
+                _stored_canonicalizer_rules(conn)
+            ))
 
 
 class GraphBatch:
@@ -628,9 +685,11 @@ class GraphBatch:
     visible outside the transaction until the context manager commits.
     """
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(
+        self, conn: sqlite3.Connection, keyer: TopicKeyer | None = None
+    ) -> None:
         self._conn = conn
-        self._keyer = TopicKeyer()
+        self._keyer = keyer or TopicKeyer()
 
     def upsert_papers(self, papers: Sequence[Paper]) -> None:
         self._conn.executemany(
