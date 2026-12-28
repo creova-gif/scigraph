@@ -342,6 +342,32 @@ def test_parse_proposals_payload_rejects_non_claims_list() -> None:
         )
 
 
+def test_parse_proposals_payload_accepts_flat_claim_shape() -> None:
+    # Weaker local models (and the pre-fix prompt) emit tuple/statistics
+    # fields flat; the parser nests them deterministically.
+    flat = {
+        "claims": [
+            {
+                "intervention": "DrugX",
+                "condition": "hypoxia",
+                "outcome": "BiomarkerY",
+                "direction": "increases",
+                "comparator": "placebo",
+                "p_operator": "<",
+                "p_value": 0.01,
+                "p_value_raw": "p < 0.01",
+                "sample_size": 120,
+                "sample_size_raw": "n = 120",
+                "verbatim_text": _SENTENCE,
+            }
+        ]
+    }
+    proposals = _parse_proposals_payload(json.dumps(flat), "p1")
+    assert len(proposals) == 1
+    assert proposals[0].claim_tuple.intervention == "DrugX"
+    assert proposals[0].statistics.p_value == 0.01
+
+
 # ---------------------------------------------------------------------------
 # Optional-dependency seam (D10) and endpoint egress classification (D12)
 # ---------------------------------------------------------------------------

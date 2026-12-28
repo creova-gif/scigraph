@@ -331,10 +331,12 @@ _EXTRACTION_PROMPT = """\
 Extract every statistical claim from the paper text below as JSON.
 
 Return ONLY a JSON object of the form:
-{{"claims": [{{"intervention": str, "condition": str, "outcome": str,
-  "direction": "increases"|"decreases"|"no_effect", "comparator": str,
-  "p_operator": "<"|"<="|"="|">=", "p_value": float, "p_value_raw": str,
-  "sample_size": int, "sample_size_raw": str, "effect_size_raw": str|null,
+{{"claims": [{{"claim_tuple": {{"intervention": str, "condition": str,
+  "outcome": str, "direction": "increases"|"decreases"|"no_effect",
+  "comparator": str}},
+  "statistics": {{"p_operator": "<"|"<="|"="|">=", "p_value": float,
+  "p_value_raw": str, "sample_size": int, "sample_size_raw": str,
+  "effect_size_raw": str|null}},
   "verbatim_text": str}}]}}
 
 Rules (a deterministic verifier will reject anything that violates them):
@@ -365,6 +367,42 @@ class ProviderTransportError(ValueError):
     """
 
 
+_CLAIM_TUPLE_FIELDS = frozenset(
+    {"intervention", "condition", "outcome", "direction", "comparator"}
+)
+_STATISTICS_FIELDS = frozenset(
+    {
+        "p_operator",
+        "p_value",
+        "p_value_raw",
+        "sample_size",
+        "sample_size_raw",
+        "effect_size_raw",
+    }
+)
+
+
+def _nest_flat_proposal(raw: dict[str, Any]) -> dict[str, Any]:
+    """Map the flat claim shape onto ``ClaimProposal``'s nested schema.
+
+    Tolerated because weaker local models (and the pre-fix prompt) emit
+    ``{"intervention": ..., "p_value": ..., "verbatim_text": ...}`` flat.
+    Nested payloads pass through untouched; anything else still fails
+    pydantic validation with the same error surface.
+    """
+    if "claim_tuple" in raw or "statistics" in raw:
+        return raw
+    return {
+        "claim_tuple": {
+            key: raw[key] for key in _CLAIM_TUPLE_FIELDS if key in raw
+        },
+        "statistics": {
+            key: raw[key] for key in _STATISTICS_FIELDS if key in raw
+        },
+        "verbatim_text": raw.get("verbatim_text"),
+    }
+
+
 def _parse_proposals_payload(payload: str, paper_id: str) -> tuple[ClaimProposal, ...]:
     try:
         data = json.loads(payload)
@@ -382,6 +420,8 @@ def _parse_proposals_payload(payload: str, paper_id: str) -> tuple[ClaimProposal
         try:
             # strict=False: provider JSON carries enum values as strings;
             # the verbatim gate — not pydantic strictness — is the moat.
+            if isinstance(raw, dict):
+                raw = _nest_flat_proposal(raw)
             proposals.append(ClaimProposal.model_validate(raw, strict=False))
         except Exception as exc:
             raise ProviderResponseError(
