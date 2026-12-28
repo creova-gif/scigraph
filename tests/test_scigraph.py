@@ -139,6 +139,39 @@ def test_deterministic_verifier_rejects_fabricated_doi_p_value_and_sample_size()
         graph.add_verified_claim(paper, decoys[1])
 
 
+@pytest.mark.parametrize(
+    ("verb", "direction"),
+    [
+        ("boosted", EffectDirection.INCREASES),
+        ("downregulated", EffectDirection.DECREASES),
+        ("had no effect on", EffectDirection.NO_EFFECT),
+    ],
+)
+def test_prose_extractor_uses_extended_direction_lexicon(
+    verb: str, direction: EffectDirection
+) -> None:
+    # The regex template's verb alternation is generated from
+    # DIRECTION_VERBS, so lexicon additions reach the regex path too.
+    paper = Paper(
+        paper_id="lex-1",
+        doi="10.5555/lex.001",
+        title="Direction lexicon fixture",
+        authors=("Ada Lovelace",),
+        publication_year=2025,
+        venue="Journal of Tests",
+        full_text=(
+            "DOI: 10.5555/lex.001\n"
+            f"Abstract: Treatment with DrugX under hypoxia {verb} "
+            "BiomarkerY compared with placebo (n = 120, p < 0.01)."
+        ),
+    )
+    claims = extract_claims_from_paper(paper)
+    assert len(claims) == 1
+    assert claims[0].claim_tuple.direction is direction
+    report = verify_paper_claims(paper, claims)
+    assert len(report.verified_claims) == 1
+
+
 def test_claim_graph_contradiction_solver_and_experiment_synthesis() -> None:
     graph = ClaimGraph()
     for spec in BENCHMARK_30_PAPERS[:10]:

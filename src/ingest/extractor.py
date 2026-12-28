@@ -27,29 +27,77 @@ _HEADING_MAP: dict[str, SectionKind] = {
     "discussion": SectionKind.DISCUSSION,
 }
 
+# Closed directional-cue lexicon. Single source for three consumers: the
+# verbatim gate's direction check (verifier._DIRECTION_CUES), the LLM
+# proposer prompt (providers._direction_cues_text), and the regex extractor
+# template below. Cues must be unambiguous about direction — bidirectional
+# phrasing ("associated with", "led to") is deliberately excluded because a
+# bare cue cannot say which way the outcome moved. Substring matching means
+# negated contexts ("not increased") still satisfy a cue; that is the
+# documented lexical-gate limitation, not a bug.
 DIRECTION_VERBS: dict[str, EffectDirection] = {
     "increased": EffectDirection.INCREASES,
+    "increases": EffectDirection.INCREASES,
     "elevated": EffectDirection.INCREASES,
+    "elevates": EffectDirection.INCREASES,
     "improved": EffectDirection.INCREASES,
+    "improves": EffectDirection.INCREASES,
     "enhanced": EffectDirection.INCREASES,
+    "enhances": EffectDirection.INCREASES,
     "accelerated": EffectDirection.INCREASES,
+    "accelerates": EffectDirection.INCREASES,
     "upregulated": EffectDirection.INCREASES,
+    "upregulates": EffectDirection.INCREASES,
+    "up-regulated": EffectDirection.INCREASES,
+    "raised": EffectDirection.INCREASES,
+    "raises": EffectDirection.INCREASES,
+    "boosted": EffectDirection.INCREASES,
+    "stimulated": EffectDirection.INCREASES,
+    "promoted": EffectDirection.INCREASES,
+    "augmented": EffectDirection.INCREASES,
+    "potentiated": EffectDirection.INCREASES,
+    "significantly higher": EffectDirection.INCREASES,
+    "significantly greater": EffectDirection.INCREASES,
     "decreased": EffectDirection.DECREASES,
+    "decreases": EffectDirection.DECREASES,
     "reduced": EffectDirection.DECREASES,
+    "reduces": EffectDirection.DECREASES,
     "suppressed": EffectDirection.DECREASES,
+    "suppresses": EffectDirection.DECREASES,
     "inhibited": EffectDirection.DECREASES,
+    "inhibits": EffectDirection.DECREASES,
     "attenuated": EffectDirection.DECREASES,
+    "attenuates": EffectDirection.DECREASES,
     "lowered": EffectDirection.DECREASES,
+    "lowers": EffectDirection.DECREASES,
+    "downregulated": EffectDirection.DECREASES,
+    "down-regulated": EffectDirection.DECREASES,
+    "diminished": EffectDirection.DECREASES,
+    "blunted": EffectDirection.DECREASES,
+    "impaired": EffectDirection.DECREASES,
+    "significantly lower": EffectDirection.DECREASES,
+    "significantly fewer": EffectDirection.DECREASES,
+    "significantly smaller": EffectDirection.DECREASES,
     "did not significantly alter": EffectDirection.NO_EFFECT,
     "had no significant effect on": EffectDirection.NO_EFFECT,
     "showed no significant change in": EffectDirection.NO_EFFECT,
+    "no significant difference": EffectDirection.NO_EFFECT,
+    "no statistically significant difference": EffectDirection.NO_EFFECT,
+    "no significant effect": EffectDirection.NO_EFFECT,
+    "not significantly different": EffectDirection.NO_EFFECT,
+    "did not differ": EffectDirection.NO_EFFECT,
+    "remained unchanged": EffectDirection.NO_EFFECT,
+    "had no effect on": EffectDirection.NO_EFFECT,
 }
+
+# Longest-first so multiword cues win over any shorter overlapping prefix.
+_VERB_ALTERNATION = "|".join(
+    re.escape(verb) for verb in sorted(DIRECTION_VERBS, key=len, reverse=True)
+)
 
 _PROSE_CLAIM_PATTERN = re.compile(
     r"Treatment with (?P<intervention>[^,;]+?) under (?P<condition>[^,;]+?) "
-    r"(?P<verb>increased|elevated|improved|enhanced|accelerated|upregulated|"
-    r"decreased|reduced|suppressed|inhibited|attenuated|lowered|"
-    r"did not significantly alter|had no significant effect on|showed no significant change in) "
+    rf"(?P<verb>{_VERB_ALTERNATION}) "
     r"(?P<outcome>[^,;()]+?) compared with (?P<comparator>[^,;()]+?) "
     r"\((?:(?P<effect>[^;()]+?);\s*)?(?P<n_raw>[nN]\s*=\s*(?P<n_val>\d+)),\s*"
     r"(?P<p_raw>p\s*(?P<p_op><=|>=|<|=)\s*(?P<p_val>0?\.\d+))\)\."
