@@ -215,6 +215,8 @@ llm_timeout_seconds = 60.0
 
 Safety properties are unchanged: the provider only *proposes* claims, and every proposal must still resolve to a verbatim span in the source text and pass the deterministic verifier — fabricated quotes are rejected exactly as before. Install the optional SDK with `pip install 'axiom-scigraph[llm]'`.
 
+Extraction quality is model-dependent. The verifier is deliberately strict — every tuple field must appear verbatim inside the evidence span and direction must be supported by a closed cue lexicon — so small or weak local models (e.g. `medgemma:4b`) frequently produce proposals that are correctly rejected. Hosted frontier models and capable mid-size instruct models (`gpt-4o-mini`, `qwen2.5-7b-instruct`, `llama-3.1-8b-instruct` via Ollama) give substantially better yield. Provider failures are isolated per paper: one bad response never aborts the batch, and failures are reported in the ingest summary (`provider_failures` in `--json` output).
+
 Egress is fail-closed (D12): a loopback `llm_base_url` (Ollama, LM Studio) is `local` and needs no opt-in; any other endpoint is `external` and ingest refuses it until the workspace records an opt-in:
 
 ```bash
