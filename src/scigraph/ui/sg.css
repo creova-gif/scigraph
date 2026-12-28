@@ -68,17 +68,12 @@ body {
 /* ---------- typography scale ---------- */
 .sg-h1 { font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 8px; }
 .sg-h2 { font-size: 20px; line-height: 1.25; font-weight: 600; margin: 0 0 8px; }
-.sg-body { font-size: 15px; line-height: 1.6; }
 .sg-small { font-size: 13px; line-height: 1.5; }
 .sg-caption { font-size: 11px; line-height: 1.4; }
 .sg-mono-data { font-family: var(--sg-font-mono); font-size: 12.5px; line-height: 1.8; font-variant-numeric: tabular-nums; }
 .sg-mono-tag {
   font-family: var(--sg-font-mono); font-size: 11px; line-height: 1.4;
   font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase;
-}
-.sg-mono-kicker {
-  font-family: var(--sg-font-mono); font-size: 11px; letter-spacing: 0.16em;
-  text-transform: uppercase; color: var(--sg-ink-62);
 }
 
 /* ---------- record header strip (chrome on every screen) ---------- */
@@ -165,15 +160,14 @@ body {
 .sg-btn.danger { border-style: dashed; }
 .sg-btn.small { padding: 5px 10px; font-size: 10.5px; }
 
-.sg-input, .sg-select, .sg-textarea {
+.sg-input, .sg-select {
   font-family: var(--sg-font-mono); font-size: 12px; color: var(--sg-ink);
   background: var(--sg-paper); border: var(--sg-rule) solid var(--sg-ink-25);
   padding: 8px 10px; border-radius: 0; width: 100%;
 }
-.sg-input:focus, .sg-select:focus, .sg-textarea:focus {
+.sg-input:focus, .sg-select:focus {
   outline: 2px solid var(--sg-ink); outline-offset: 1px; border-color: var(--sg-ink);
 }
-.sg-textarea { min-height: 120px; resize: vertical; }
 .sg-label {
   display: block; font-family: var(--sg-font-mono); font-size: 11px;
   letter-spacing: 0.14em; text-transform: uppercase; color: var(--sg-ink-62);
@@ -207,8 +201,6 @@ body {
 /* verified-pass uses the signal family: lozenge fill + signal-text label.
    The lozenge keeps its ink border so state survives without color. */
 .sg-lozenge.verified { background: var(--sg-signal); border: 1.5px solid var(--sg-ink); }
-.sg-verified-text { color: var(--sg-signal-text); font-weight: 600; }
-.sg-panel.dark .sg-verified-text { color: var(--sg-signal-dark); }
 
 .sg-tag {
   display: inline-block; font-family: var(--sg-font-mono); font-size: 11px;
@@ -252,7 +244,6 @@ body {
   display: flex; justify-content: space-between; align-items: center; gap: 8px;
   padding: 12px 16px; border-bottom: var(--sg-hairline) solid var(--sg-ink-10);
 }
-.sg-claim-card-body { padding: 14px 16px; }
 .sg-claim-direction { font-size: 17px; font-weight: 600; padding: 8px 16px 0; letter-spacing: -0.01em; }
 .sg-stat-row { display: flex; flex-wrap: wrap; gap: 16px; padding: 0 16px; font-family: var(--sg-font-mono); font-size: 11px; color: var(--sg-ink-70); }
 .sg-tuple {
@@ -287,12 +278,6 @@ body {
 .sg-gate .res.fail { color: var(--sg-ink); text-decoration: line-through; }
 .sg-gate .detail { color: var(--sg-ink-70); overflow-wrap: anywhere; }
 
-.sg-unsat {
-  display: inline-block; font-family: var(--sg-font-mono); font-size: 11px;
-  border: var(--sg-rule) solid var(--sg-ink); padding: 3px 8px; background: var(--sg-inkfield);
-  color: var(--sg-paper); letter-spacing: 0.04em;
-}
-.sg-unsat.expandable { cursor: pointer; }
 .sg-unsat-core { margin: 8px 0 0; padding: 10px 12px; border: var(--sg-hairline) solid var(--sg-ink-25); background: var(--sg-well); }
 .sg-unsat-core code { font-family: var(--sg-font-mono); font-size: 11px; display: block; padding: 2px 0; }
 
@@ -349,25 +334,6 @@ body {
   color: var(--sg-ink-62); line-height: 1.7; text-transform: uppercase;
 }
 .sg-honesty b { color: var(--sg-ink-70); font-weight: 600; }
-
-/* ---------- filter chips / tabs ---------- */
-.sg-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-.sg-chip {
-  font-family: var(--sg-font-mono); font-size: 11px; letter-spacing: 0.1em;
-  border: var(--sg-rule) solid var(--sg-ink); padding: 4px 9px; cursor: pointer;
-  background: transparent; color: var(--sg-ink); text-transform: uppercase;
-}
-.sg-chip[aria-pressed="false"], .sg-chip.off { border-color: var(--sg-ink-25); color: var(--sg-ink-62); }
-.sg-chip:hover { background: var(--sg-well); }
-
-.sg-tabs { display: flex; border-bottom: var(--sg-frame) solid var(--sg-ink); margin-bottom: 16px; overflow-x: auto; }
-.sg-tabs button {
-  font-family: var(--sg-font-mono); font-size: 11px; letter-spacing: 0.14em;
-  text-transform: uppercase; padding: 10px 16px; background: none; border: none;
-  border-bottom: var(--sg-rule) solid transparent; margin-bottom: -2px;
-  color: var(--sg-ink-62); cursor: pointer; white-space: nowrap;
-}
-.sg-tabs button[aria-selected="true"] { color: var(--sg-ink); border-bottom-color: var(--sg-ink); font-weight: 600; }
 
 /* ---------- specimen (S06) ---------- */
 .sg-specimen { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: var(--sg-frame) solid var(--sg-ink); }
@@ -469,12 +435,6 @@ body {
   white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sg-well);
   border: var(--sg-hairline) solid var(--sg-ink-10); padding: 12px;
 }
-.sg-mono-pre {
-  font-family: var(--sg-font-mono); font-size: 11px; line-height: 1.7;
-  background: var(--sg-inkfield); color: var(--sg-paper); padding: 12px;
-  overflow-x: auto; white-space: pre;
-}
-.sg-report-frame { border: var(--sg-frame) solid var(--sg-ink); background: var(--sg-paper); min-height: 480px; }
 .sg-skeleton-tag { font-family: var(--sg-font-mono); font-size: 11px; letter-spacing: 0.14em; color: var(--sg-ink-62); border: var(--sg-hairline) dashed var(--sg-ink-25); padding: 6px 10px; display: inline-block; }
 
 /* ---------- reduced motion: everything collapses to instant ---------- */
