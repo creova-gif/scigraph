@@ -32,8 +32,11 @@ import time
 import urllib.parse
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from types import ModuleType
 from typing import Any, Literal, Protocol
+
+from pydantic import TypeAdapter
 
 from ingest.extractor import (
     DIRECTION_VERBS,
@@ -138,6 +141,74 @@ class FixtureClaimExtractor:
 
     def propose(self, paper: Paper) -> Sequence[ClaimProposal]:
         return self._proposals.get(paper.paper_id, self._default)
+
+    @classmethod
+    def from_json(cls, path: str | Path) -> FixtureClaimExtractor:
+        """Load recorded proposals from a golden-fixture JSON file.
+
+        The on-disk shape is ``{paper_id: [ClaimProposal, ...]}`` produced by
+        :meth:`RecordingClaimExtractor.to_fixture` +
+        :meth:`FixtureClaimExtractor.to_json`.
+        """
+        # JSON-mode validation: strict python-mode ``model_validate`` rejects
+        # enum values serialized as strings; ``validate_json`` accepts them.
+        adapter = TypeAdapter(dict[str, tuple[ClaimProposal, ...]])
+        payload = adapter.validate_json(Path(path).read_text(encoding="utf-8"))
+        return cls(payload)
+
+    def to_json(self, path: str | Path) -> None:
+        """Write keyed proposals as golden-fixture JSON.
+
+        ``default`` proposals are not keyed by paper and cannot be persisted;
+        a fixture carrying them raises rather than silently dropping them.
+        """
+        if self._default:
+            raise ValueError(
+                "FixtureClaimExtractor.to_json cannot persist 'default' proposals"
+            )
+        payload = {
+            paper_id: [proposal.model_dump(mode="json") for proposal in props]
+            for paper_id, props in self._proposals.items()
+        }
+        Path(path).write_text(
+            json.dumps(payload, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+
+
+class RecordingClaimExtractor:
+    """Wraps a provider and captures its proposals per ``paper_id``.
+
+    Golden-fixture workflow: run a real provider once over a pinned corpus,
+    then replay the capture through :class:`FixtureClaimExtractor` so evals
+    stay deterministic and never depend on a live model again. Recording is
+    additive — the wrapped provider's ``propose`` output is returned
+    unchanged.
+    """
+
+    def __init__(self, inner: ClaimExtractor) -> None:
+        self._inner = inner
+        self._recorded: dict[str, list[ClaimProposal]] = {}
+
+    @property
+    def egress_class(self) -> EgressClass:
+        return self._inner.egress_class
+
+    def propose(self, paper: Paper) -> Sequence[ClaimProposal]:
+        proposals = tuple(self._inner.propose(paper))
+        self._recorded.setdefault(paper.paper_id, []).extend(proposals)
+        return proposals
+
+    @property
+    def recorded(self) -> Mapping[str, tuple[ClaimProposal, ...]]:
+        return {
+            paper_id: tuple(proposals)
+            for paper_id, proposals in self._recorded.items()
+        }
+
+    def to_fixture(self) -> FixtureClaimExtractor:
+        """Return a replayable fixture holding everything recorded so far."""
+        return FixtureClaimExtractor(self.recorded)
 
 
 # ---------------------------------------------------------------------------

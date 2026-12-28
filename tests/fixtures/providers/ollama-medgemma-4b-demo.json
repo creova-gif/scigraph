@@ -1,0 +1,154 @@
+{
+  "arxiv-2401.10101": [
+    {
+      "claim_tuple": {
+        "comparator": "vehicle control",
+        "condition": "hypoxic hepatocytes",
+        "direction": "decreases",
+        "intervention": "Metformin",
+        "outcome": "hepatic gluconeogenesis"
+      },
+      "statistics": {
+        "effect_size_raw": null,
+        "p_operator": "=",
+        "p_value": 0.0012,
+        "p_value_raw": "p = 0.0012",
+        "sample_size": 64,
+        "sample_size_raw": "n = 64"
+      },
+      "verbatim_text": "Treatment with Metformin under acute hepatocellular hypoxia decreased hepatic gluconeogenesis compared with vehicle control (d = -1.14; n = 64, p = 0.0012)"
+    },
+    {
+      "claim_tuple": {
+        "comparator": "untreated baseline",
+        "condition": "normoxic hepatocyte culture",
+        "direction": "decreases",
+        "intervention": "Metformin",
+        "outcome": "cellular ATP turnover"
+      },
+      "statistics": {
+        "effect_size_raw": null,
+        "p_operator": "=",
+        "p_value": 0.0084,
+        "p_value_raw": "p = 0.0084",
+        "sample_size": 48,
+        "sample_size_raw": "n = 48"
+      },
+      "verbatim_text": "Treatment with Metformin under normoxic hepatocyte culture decreased cellular ATP turnover compared with untreated baseline (d = -0.62; n = 48, p = 0.0084)"
+    }
+  ],
+  "arxiv-2403.08812": [
+    {
+      "claim_tuple": {
+        "comparator": "bare polypropylene separator",
+        "condition": "2C charge cycling",
+        "direction": "increases",
+        "intervention": "Ti3C2Tx MXene interlayer",
+        "outcome": "specific discharge capacity"
+      },
+      "statistics": {
+        "effect_size_raw": null,
+        "p_operator": "=",
+        "p_value": 0.0004,
+        "p_value_raw": "p = 0.0004",
+        "sample_size": 36,
+        "sample_size_raw": "n = 36"
+      },
+      "verbatim_text": "increased specific discharge capacity compared with bare polypropylene separator (delta = +215 mAh/g; n = 36, p = 0.0004)"
+    },
+    {
+      "claim_tuple": {
+        "comparator": "bare polypropylene separator",
+        "condition": "2C charge cycling",
+        "direction": "decreases",
+        "intervention": "Ti3C2Tx MXene interlayer",
+        "outcome": "cyclic capacity fade rate"
+      },
+      "statistics": {
+        "effect_size_raw": null,
+        "p_operator": "=",
+        "p_value": 0.0019,
+        "p_value_raw": "p = 0.0019",
+        "sample_size": 36,
+        "sample_size_raw": "n = 36"
+      },
+      "verbatim_text": "decreased cyclic capacity fade rate compared with bare polypropylene separator (fade = 0.028%/cycle; n = 36, p = 0.0019)"
+    }
+  ],
+  "arxiv-2405.19204": [
+    {
+      "claim_tuple": {
+        "comparator": "dry nitrogen purge",
+        "condition": "65% relative humidity",
+        "direction": "increases",
+        "intervention": "PEI-Silica Sorbent",
+        "outcome": "CO2 adsorption capacity"
+      },
+      "statistics": {
+        "effect_size_raw": null,
+        "p_operator": "=",
+        "p_value": 0.0021,
+        "p_value_raw": "p = 0.0021",
+        "sample_size": 30,
+        "sample_size_raw": "n = 30"
+      },
+      "verbatim_text": "Treatment with PEI-Silica Sorbent under 65% relative humidity increased CO2 adsorption capacity compared with dry nitrogen purge (delta = +1.42 mmol/g; n = 30, p = 0.0021)."
+    },
+    {
+      "claim_tuple": {
+        "comparator": "90 C steam regeneration",
+        "condition": "130 C oxidative regeneration",
+        "direction": "decreases",
+        "intervention": "PEI-Silica Sorbent",
+        "outcome": "CO2 adsorption capacity"
+      },
+      "statistics": {
+        "effect_size_raw": null,
+        "p_operator": "=",
+        "p_value": 0.0015,
+        "p_value_raw": "p = 0.0015",
+        "sample_size": 30,
+        "sample_size_raw": "n = 30"
+      },
+      "verbatim_text": "Treatment with PEI-Silica Sorbent under 130 C oxidative regeneration decreased CO2 adsorption capacity compared with 90 C steam regeneration (delta = -0.95 mmol/g; n = 30, p = 0.0015)."
+    }
+  ],
+  "pmc-11044921": [
+    {
+      "claim_tuple": {
+        "comparator": "PBS vehicle",
+        "condition": "LPS-induced neuroinflammation",
+        "direction": "decreases",
+        "intervention": "Semaglutide",
+        "outcome": "microglial TNF-alpha secretion"
+      },
+      "statistics": {
+        "effect_size_raw": null,
+        "p_operator": "=",
+        "p_value": 0.0007,
+        "p_value_raw": "p = 0.0007",
+        "sample_size": 52,
+        "sample_size_raw": "n = 52"
+      },
+      "verbatim_text": "Semaglutide under LPS-induced neuroinflammation decreased microglial TNF-alpha secretion compared with PBS vehicle (fold = 0.41x; n = 52, p = 0.0007)"
+    },
+    {
+      "claim_tuple": {
+        "comparator": "PBS vehicle",
+        "condition": "LPS-induced neuroinflammation",
+        "direction": "increases",
+        "intervention": "Semaglutide",
+        "outcome": "hippocampal synaptic PSD95 density"
+      },
+      "statistics": {
+        "effect_size_raw": null,
+        "p_operator": "=",
+        "p_value": 0.0031,
+        "p_value_raw": "p = 0.0031",
+        "sample_size": 52,
+        "sample_size_raw": "n = 52"
+      },
+      "verbatim_text": "Treatment with Semaglutide under LPS-induced neuroinflammation increased hippocampal synaptic PSD95 density compared with PBS vehicle (d = 0.89; n = 52, p = 0.0031)"
+    }
+  ]
+}

@@ -27,6 +27,7 @@ from ingest import (
     ProviderResponseError,
     ProviderTimeoutError,
     ProviderTransportError,
+    RecordingClaimExtractor,
     collect_proposals,
     extract_claims,
     require_llm_sdk,
@@ -155,6 +156,74 @@ def test_claim_ids_are_content_hash_stable_across_runs() -> None:
     second = extract_claims(paper, extractor=extractor).claims[0].claim_id
     assert first == second
     assert first.startswith("claim-")
+
+
+# ---------------------------------------------------------------------------
+# Golden fixtures: record a live provider once, replay deterministically
+# ---------------------------------------------------------------------------
+
+
+def test_recording_extractor_captures_proposals_per_paper() -> None:
+    paper_a = _paper(paper_id="p-a")
+    paper_b = _paper(paper_id="p-b")
+    inner = FixtureClaimExtractor(
+        {"p-a": [_proposal()], "p-b": [_proposal(), _proposal()]}
+    )
+    recorder = RecordingClaimExtractor(inner)
+
+    assert recorder.egress_class == "local"
+    assert len(recorder.propose(paper_a)) == 1
+    assert len(recorder.propose(paper_b)) == 2
+    assert len(recorder.propose(_paper(paper_id="p-unseen"))) == 0
+
+    recorded = recorder.recorded
+    # Papers with zero proposals are recorded too — the fixture pins
+    # "processed, produced nothing" rather than leaving the paper absent.
+    assert set(recorded) == {"p-a", "p-b", "p-unseen"}
+    assert len(recorded["p-a"]) == 1
+    assert len(recorded["p-b"]) == 2
+    assert recorded["p-unseen"] == ()
+    # Recording is additive: replaying the same paper accumulates.
+    recorder.propose(paper_a)
+    assert len(recorder.recorded["p-a"]) == 2
+
+
+def test_fixture_json_round_trip_replays_identically(tmp_path: Path) -> None:
+    paper = _paper()
+    proposals = [_proposal(), _proposal(verbatim_text="not in the paper")]
+    source = FixtureClaimExtractor({paper.paper_id: proposals})
+    path = tmp_path / "golden.json"
+    source.to_json(path)
+
+    loaded = FixtureClaimExtractor.from_json(path)
+    assert set(loaded._proposals) == {paper.paper_id}
+    replayed = loaded.propose(paper)
+    assert [p.verbatim_text for p in replayed] == [
+        p.verbatim_text for p in proposals
+    ]
+    # Round-tripped proposals still flow through the deterministic gate.
+    outcome = extract_claims(paper, extractor=loaded)
+    assert len(outcome.claims) == 1
+    assert len(outcome.rejections) == 1
+
+
+def test_fixture_to_json_rejects_unkeyed_default(tmp_path: Path) -> None:
+    fixture = FixtureClaimExtractor(default=[_proposal()])
+    with pytest.raises(ValueError, match="default"):
+        fixture.to_json(tmp_path / "x.json")
+
+
+def test_recording_to_fixture_feeds_fixture_extractor() -> None:
+    paper = _paper()
+    recorder = RecordingClaimExtractor(
+        FixtureClaimExtractor({paper.paper_id: [_proposal()]})
+    )
+    recorder.propose(paper)
+
+    fixture = recorder.to_fixture()
+    outcome = extract_claims(paper, extractor=fixture)
+    assert len(outcome.claims) == 1
+    assert outcome.rejections == ()
 
 
 def test_missing_span_is_rejected_and_staged_not_admitted() -> None:
