@@ -14,7 +14,7 @@
 ## Wave 3: Launch & Design Partner Validation
 - [x] Publish clean README with reproducible benchmark numbers
 - [x] Add local `/FlateDecode` PDF/JSON corpus ingestion, persistent SQLite/JSON graph store, `query` CLI, and ADR-002
-- [ ] Run first external design-partner or open-source release
+- [x] Run first external design-partner or open-source release — `axiom-scigraph` 0.6.0 published to PyPI 2026-12-29 via tag `v0.6.0` → `release.yaml` trusted publishing (wheel verified downloadable)
 
 ## Wave 4: Full Product Engineering & Scope Expansion
 - [x] Add multi-tenant `WorkspaceManager` (`graph.db` isolation, slug & `is_relative_to` traversal guards, append-only `audit.jsonl`)
