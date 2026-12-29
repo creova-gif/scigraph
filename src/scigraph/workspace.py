@@ -663,7 +663,14 @@ class WorkspaceManager:
                             seen_keys=(ingest_seen_keys or {}).get(source, ()),
                             updated_at=timestamp,
                         )
-            except ValueError as exc:
+            except Exception as exc:
+                # Every pre-commit failure — validation rejections AND
+                # store/edge-build/commit errors — leaves an audit trail;
+                # the transaction rolls back so "error" is accurate. The
+                # post-commit section below is deliberately outside: there
+                # the mutation already persisted, so an "error" event would
+                # misreport a committed ingest.
+                kind = "rejected" if isinstance(exc, ValueError) else "failed"
                 try:
                     self._committed_event(
                         org_id=org_id,
@@ -672,7 +679,7 @@ class WorkspaceManager:
                         paper_count=len(papers),
                         claim_count=verified_count,
                         status="error",
-                        detail=f"Ingest rejected: {exc}",
+                        detail=f"Ingest {kind}: {exc}",
                     )
                 except Exception as audit_exc:
                     safe_warn(f"audit event write failed: {audit_exc}")

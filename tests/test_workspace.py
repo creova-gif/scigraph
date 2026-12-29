@@ -3,12 +3,13 @@ from __future__ import annotations
 import json
 import threading
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 
 import scigraph.workspace as workspace_module
 from graph.claim_graph import ClaimGraph
-from graph.store import load_graph_json
+from graph.store import GraphSQLiteStore, load_graph_json
 from ingest.extractor import extract_claims_from_paper
 from scigraph.cli import main
 from scigraph.models import (
@@ -1302,3 +1303,41 @@ def test_ingest_without_design_label_leaves_signals_none(tmp_path: Path) -> None
     reloaded = manager.load_graph("org-quality", "ws-plain")
     stored = next(p for p in reloaded.papers if p.paper_id == "p-plain")
     assert stored.quality_signals is None
+
+
+def test_ingest_commit_failure_records_error_audit_event(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # protects=audit completeness: every pre-commit ingest failure — not
+    # just ValueError rejections — must leave an error audit event;
+    # fails_when=the except narrows back to ValueError and a store/commit
+    # error propagates with no audit trail; why_new=the audit boundary
+    # only caught ValueError; seam=monkeypatch batch_transaction to raise
+    # RuntimeError inside the commit block; no_claim=does not cover
+    # post-commit failures (deliberately outside — the mutation already
+    # persisted, so an "error" event would misreport it).
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-audit-fail", "ws-audit-fail", "Audit Fail WS")
+
+    paper = _make_paper(
+        paper_id="p-commit-fail",
+        doi="10.5555/commit.fail",
+        sentence=(
+            "Treatment with Metformin under normoxia decreased blood glucose "
+            "compared with placebo (n = 80, p < 0.01)."
+        ),
+    )
+
+    def _boom(self: GraphSQLiteStore) -> NoReturn:
+        raise RuntimeError("disk on fire")
+
+    monkeypatch.setattr("graph.store.GraphSQLiteStore.batch_transaction", _boom)
+    with pytest.raises(RuntimeError, match="disk on fire"):
+        manager.ingest_papers("org-audit-fail", "ws-audit-fail", [paper])
+
+    events = manager.read_audit_log(
+        "org-audit-fail", "ws-audit-fail", action="ingest"
+    )
+    assert len(events) == 1
+    assert events[0].status == "error"
+    assert "Ingest failed: disk on fire" in events[0].detail
