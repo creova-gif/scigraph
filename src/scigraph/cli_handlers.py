@@ -33,6 +33,7 @@ from ingest.extractor import (
     render_blocks_to_pdf_bytes,
 )
 from ingest.providers import ClaimExtractor, ExtractionBudget
+from ingest.quality import deterministic_quality_signals, merge_study_quality
 from ingest.verifier import verify_paper_claims
 from scigraph.accounts import AccountStore
 from scigraph.adjudication import AdjudicationVerdict
@@ -226,13 +227,24 @@ def _ingest_papers_into_graph(
     graph = ClaimGraph()
     reports: list[PaperVerificationReport] = []
     for paper in papers:
+        # EXP-E: the single-store CLI path is regex-only (no provider), so
+        # deterministic design-phrase detection + any corpus-supplied
+        # signals are the only quality sources; consensus merge applies.
+        stored_paper = paper.model_copy(
+            update={
+                "quality_signals": merge_study_quality(
+                    deterministic_quality_signals(paper.full_text),
+                    paper.quality_signals,
+                )
+            }
+        )
         claims = extract_claims_from_paper(paper)
         report = verify_paper_claims(paper, claims)
         reports.append(report)
         if report.admitted:
-            graph.add_paper(paper)
+            graph.add_paper(stored_paper)
             for verified_claim in report.verified_claims:
-                graph.add_verified_claim(paper, verified_claim)
+                graph.add_verified_claim(stored_paper, verified_claim)
     graph.build_edges()
     return graph, reports
 

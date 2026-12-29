@@ -221,6 +221,66 @@ class LayoutBlock(BaseModel):
         return self
 
 
+class StudyDesign(StrEnum):
+    """Fine-grained study design emitted by extraction (EXP-E / TODO-12).
+
+    Complements the coarse ``pub_types`` metadata tier: extraction can
+    distinguish an RCT from a cohort study where connector labels only say
+    "Journal Article". ``OTHER`` is an explicit abstention — it never
+    upgrades a paper above the metadata-derived neutral tier.
+    """
+
+    RANDOMIZED_CONTROLLED_TRIAL = "randomized_controlled_trial"
+    META_ANALYSIS = "meta_analysis"
+    SYSTEMATIC_REVIEW = "systematic_review"
+    COHORT = "cohort"
+    CASE_CONTROL = "case_control"
+    CROSS_SECTIONAL = "cross_sectional"
+    CASE_SERIES = "case_series"
+    OTHER = "other"
+
+
+class RiskOfBias(StrEnum):
+    """Coarse risk-of-bias judgment carried by extraction signals."""
+
+    LOW = "low"
+    SOME_CONCERNS = "some_concerns"
+    HIGH = "high"
+
+
+class StudyQualitySignals(BaseModel):
+    """Extraction-emitted study-quality signals attached to a ``Paper``.
+
+    Every populated signal MUST carry a verbatim evidence quote from the
+    paper's ``full_text``. The ingest layer drops any signal whose evidence
+    is not an exact substring of ``full_text`` (same attestation bar as
+    stat raws, minus the sentence co-location requirement — quality
+    evidence usually lives in Methods while claim evidence lives in
+    Results). Signals merge by consensus: a field survives only when all
+    reporting sources agree; disagreement resolves to absent, never to a
+    guess.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    study_design: StudyDesign | None = None
+    study_design_evidence: str | None = Field(default=None, min_length=8)
+    risk_of_bias: RiskOfBias | None = None
+    risk_of_bias_evidence: str | None = Field(default=None, min_length=8)
+
+    @model_validator(mode="after")
+    def _signals_require_evidence(self) -> Self:
+        if (self.study_design is None) != (self.study_design_evidence is None):
+            raise ValueError(
+                "study_design and study_design_evidence must be set together"
+            )
+        if (self.risk_of_bias is None) != (self.risk_of_bias_evidence is None):
+            raise ValueError(
+                "risk_of_bias and risk_of_bias_evidence must be set together"
+            )
+        return self
+
+
 class PaperSection(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
 
@@ -266,6 +326,12 @@ class Paper(BaseModel):
     # DOI match against corpus papers (ADR-017); raw strings are kept
     # verbatim and unmatched entries simply produce no edge.
     reference_dois: tuple[str, ...] = Field(default=())
+    # Study-quality signals (EXP-E / TODO-12): fine-grained design +
+    # risk-of-bias with verbatim evidence, merged by consensus at ingest
+    # from deterministic phrase detection and provider proposals. None
+    # means "no quality signal survived attestation/consensus" — scoring
+    # treats it as neutral.
+    quality_signals: StudyQualitySignals | None = None
 
     @field_validator("doi")
     @classmethod
@@ -351,6 +417,12 @@ class ClaimProposal(BaseModel):
     claim_tuple: ClaimTuple
     statistics: StatisticalEvidence
     verbatim_text: str = Field(min_length=1)
+    # Optional paper-level quality signal emitted alongside the claim.
+    # Proposals are aggregated by consensus in ``claims_from_proposals`` —
+    # the same signal repeated across claims counts once; conflicting
+    # values drop the field. Evidence must be a verbatim substring of the
+    # paper's ``full_text``.
+    quality: StudyQualitySignals | None = None
 
 
 class ReviewStagingItem(BaseModel):

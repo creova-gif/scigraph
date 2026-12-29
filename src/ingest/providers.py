@@ -51,7 +51,10 @@ from scigraph.models import (
     EvidenceSpan,
     Paper,
     ReviewStagingItem,
+    RiskOfBias,
     ScientificClaim,
+    StudyDesign,
+    StudyQualitySignals,
     VerificationFailureReason,
 )
 from scigraph.net_guard import is_non_public_ip, validate_public_https_url
@@ -248,6 +251,10 @@ class ExtractionOutcome:
     claims: tuple[ScientificClaim, ...]
     rejections: tuple[ClaimVerificationResult, ...]
     review_items: tuple[ReviewStagingItem, ...]
+    # Paper-level quality signals aggregated from proposal ``quality``
+    # fields (EXP-E). ``None`` when no proposal carried an attestable
+    # signal — the ingest layer merges this with deterministic detection.
+    quality_signals: StudyQualitySignals | None = None
 
 
 def _reject_result(
@@ -361,6 +368,54 @@ def claims_from_proposals(
         claims=tuple(claims),
         rejections=tuple(rejections),
         review_items=tuple(review_items),
+        quality_signals=_aggregate_quality_signals(paper, proposals),
+    )
+
+
+def _aggregate_quality_signals(
+    paper: Paper,
+    proposals: Sequence[ClaimProposal],
+) -> StudyQualitySignals | None:
+    """Consensus of provider-emitted quality signals for one paper.
+
+    A ``(value, evidence)`` pair counts only when its evidence is an
+    exact substring of ``paper.full_text`` — the same attestation bar as
+    verbatim spans, minus sentence co-location (quality evidence usually
+    lives in Methods while claim evidence lives in Results). Conflicting
+    values across proposals resolve that field to absent; disagreement
+    is not evidence.
+    """
+    design_votes: dict[StudyDesign, str] = {}
+    rob_votes: dict[RiskOfBias, str] = {}
+    for proposal in proposals:
+        quality = proposal.quality
+        if quality is None:
+            continue
+        if (
+            quality.study_design is not None
+            and quality.study_design_evidence is not None
+            and quality.study_design_evidence in paper.full_text
+        ):
+            design_votes.setdefault(
+                quality.study_design, quality.study_design_evidence
+            )
+        if (
+            quality.risk_of_bias is not None
+            and quality.risk_of_bias_evidence is not None
+            and quality.risk_of_bias_evidence in paper.full_text
+        ):
+            rob_votes.setdefault(
+                quality.risk_of_bias, quality.risk_of_bias_evidence
+            )
+    design = next(iter(design_votes.items())) if len(design_votes) == 1 else None
+    rob = next(iter(rob_votes.items())) if len(rob_votes) == 1 else None
+    if design is None and rob is None:
+        return None
+    return StudyQualitySignals(
+        study_design=design[0] if design is not None else None,
+        study_design_evidence=design[1] if design is not None else None,
+        risk_of_bias=rob[0] if rob is not None else None,
+        risk_of_bias_evidence=rob[1] if rob is not None else None,
     )
 
 
@@ -427,7 +482,13 @@ Return ONLY a JSON object of the form:
   "statistics": {{"p_operator": "<"|"<="|"="|">=", "p_value": float,
   "p_value_raw": str, "sample_size": int, "sample_size_raw": str,
   "effect_size_raw": str|null}},
-  "verbatim_text": str}}]}}
+  "verbatim_text": str,
+  "quality": {{"study_design": "randomized_controlled_trial"|
+    "meta_analysis"|"systematic_review"|"cohort"|"case_control"|
+    "cross_sectional"|"case_series"|"other"|null,
+    "study_design_evidence": str|null,
+    "risk_of_bias": "low"|"some_concerns"|"high"|null,
+    "risk_of_bias_evidence": str|null}}}}]}}
 
 Rules (a deterministic verifier will reject anything that violates them):
 - verbatim_text MUST be an exact substring of the paper text, copied
@@ -455,6 +516,16 @@ Rules (a deterministic verifier will reject anything that violates them):
   statistics are not representable — omit them entirely.
 - Only emit claims backed by reported statistics; omit narrative-only
   statements. If no statistical claims exist, return {{"claims": []}}.
+- quality is OPTIONAL and paper-level: when you can assess the paper's
+  study design or overall risk of bias, repeat the SAME quality object
+  on every claim; omit the key entirely otherwise. Never guess — an
+  absent quality object is correct when the text does not support a
+  judgment.
+- study_design_evidence / risk_of_bias_evidence MUST be exact substrings
+  of the paper text supporting the judgment (e.g. the Methods sentence
+  declaring the design). Never emit a value without its evidence quote.
+- study_design "other" means genuinely unclassifiable — prefer omitting
+  the field over stretching a label that does not fit.
 
 Paper text:
 {paper_text}

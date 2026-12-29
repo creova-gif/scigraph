@@ -26,9 +26,12 @@ from scigraph.models import (
     EvidenceSpan,
     Paper,
     PaperSection,
+    RiskOfBias,
     ScientificClaim,
     SectionKind,
     StatisticalEvidence,
+    StudyDesign,
+    StudyQualitySignals,
 )
 from scigraph.signatures import contradiction_signature_for_edge_claims
 
@@ -56,6 +59,7 @@ def _make_paper_and_claim(
     publication_year: int = 2024,
     pub_types: tuple[str, ...] = (),
     cited_by_count: int | None = None,
+    quality_signals: StudyQualitySignals | None = None,
 ) -> tuple[Paper, ScientificClaim]:
     effect_clause = f", {effect_size_raw}" if effect_size_raw else ""
     statement = (
@@ -86,6 +90,7 @@ def _make_paper_and_claim(
         ),
         pub_types=pub_types,
         cited_by_count=cited_by_count,
+        quality_signals=quality_signals,
     )
     claim = ScientificClaim(
         claim_id=claim_id,
@@ -125,6 +130,7 @@ def _single_claim_graph(
     cited_by_count: int | None = None,
     p_operator: ComparisonOperator = ComparisonOperator.EQ,
     p_value_raw: str = "p = 0.003",
+    quality_signals: StudyQualitySignals | None = None,
 ) -> tuple[ClaimGraph, str]:
     graph = ClaimGraph()
     paper, claim = _make_paper_and_claim(
@@ -136,6 +142,7 @@ def _single_claim_graph(
         cited_by_count=cited_by_count,
         p_operator=p_operator,
         p_value_raw=p_value_raw,
+        quality_signals=quality_signals,
     )
     graph.add_verified_claim(paper, claim)
     graph.build_edges()
@@ -400,3 +407,105 @@ def test_ge_p_operator_gets_no_significance_bonus() -> None:
     eq_score = score_claim_evidence(eq_graph, as_of_year=2024)[eq_id]
     ge_score = score_claim_evidence(ge_graph, as_of_year=2024)[ge_id]
     assert eq_score.evidence_strength > ge_score.evidence_strength
+
+
+# ---------------------------------------------------------------------------
+# EXP-E / TODO-12: extraction-emitted study design + risk-of-bias signals
+# ---------------------------------------------------------------------------
+
+
+def _signals(
+    *,
+    design: StudyDesign | None = None,
+    rob: RiskOfBias | None = None,
+) -> StudyQualitySignals:
+    return StudyQualitySignals(
+        study_design=design,
+        study_design_evidence="a cohort study" if design else None,
+        risk_of_bias=rob,
+        risk_of_bias_evidence="overall high risk of bias" if rob else None,
+    )
+
+
+def test_extracted_design_fills_neutral_metadata_tier() -> None:
+    """A cohort-study signal upgrades neutral metadata to moderate."""
+    graph, claim_id = _single_claim_graph(
+        paper_id="p-cohort",
+        doi="10.1000/q.1",
+        claim_id="c-cohort",
+        quality_signals=_signals(design=StudyDesign.COHORT),
+    )
+    score = score_claim_evidence(graph, as_of_year=2024)[claim_id]
+    assert score.study_design == "moderate"
+    assert score.quality_multiplier == 0.9
+    # 0.505 base * 0.9 moderate factor.
+    assert score.evidence_strength == round(0.505 * 0.9, 4)
+
+
+def test_extracted_design_never_overrides_metadata_tier() -> None:
+    """pubType 'Review' (low) stays low even with an RCT signal — full-text
+    extraction cannot inflate a metadata-graded paper."""
+    graph, claim_id = _single_claim_graph(
+        paper_id="p-review-signal",
+        doi="10.1000/q.2",
+        claim_id="c-review-signal",
+        pub_types=("Review",),
+        quality_signals=_signals(
+            design=StudyDesign.RANDOMIZED_CONTROLLED_TRIAL
+        ),
+    )
+    score = score_claim_evidence(graph, as_of_year=2024)[claim_id]
+    assert score.study_design == "low"
+    assert score.quality_multiplier == 0.7
+
+
+def test_other_design_signal_stays_neutral() -> None:
+    graph, claim_id = _single_claim_graph(
+        paper_id="p-other",
+        doi="10.1000/q.3",
+        claim_id="c-other",
+        quality_signals=_signals(design=StudyDesign.OTHER),
+    )
+    score = score_claim_evidence(graph, as_of_year=2024)[claim_id]
+    assert score.study_design == "neutral"
+    assert score.quality_multiplier == 1.0
+
+
+def test_risk_of_bias_downgrades_multiplier_and_surfaces() -> None:
+    graph, claim_id = _single_claim_graph(
+        paper_id="p-rob",
+        doi="10.1000/q.4",
+        claim_id="c-rob",
+        quality_signals=_signals(
+            design=StudyDesign.RANDOMIZED_CONTROLLED_TRIAL,
+            rob=RiskOfBias.HIGH,
+        ),
+    )
+    score = score_claim_evidence(graph, as_of_year=2024)[claim_id]
+    assert score.study_design == "high"
+    # high design (1.0) * high RoB (0.6).
+    assert score.quality_multiplier == 0.6
+    assert score.risk_of_bias == RiskOfBias.HIGH
+    assert score.evidence_strength == round(0.505 * 0.6, 4)
+
+
+def test_low_risk_of_bias_is_identity_and_surfaced() -> None:
+    graph, claim_id = _single_claim_graph(
+        paper_id="p-low-rob",
+        doi="10.1000/q.5",
+        claim_id="c-low-rob",
+        quality_signals=_signals(rob=RiskOfBias.LOW),
+    )
+    score = score_claim_evidence(graph, as_of_year=2024)[claim_id]
+    assert score.quality_multiplier == 1.0
+    assert score.risk_of_bias == RiskOfBias.LOW
+
+
+def test_no_signals_leaves_risk_of_bias_none() -> None:
+    graph, claim_id = _single_claim_graph(
+        paper_id="p-nosig",
+        doi="10.1000/q.6",
+        claim_id="c-nosig",
+    )
+    score = score_claim_evidence(graph, as_of_year=2024)[claim_id]
+    assert score.risk_of_bias is None

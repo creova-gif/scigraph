@@ -1254,3 +1254,51 @@ def test_experiment_run_log_tolerates_malformed_lines(tmp_path: Path) -> None:
     runs = manager.read_experiment_runs("org-exp", "ws-exp")
     assert len(runs) == 1
     assert runs[0].experiment_id == "exp-0001"
+
+
+def test_ingest_attaches_deterministic_quality_signals(tmp_path: Path) -> None:
+    """EXP-E: design phrases in full_text become Paper.quality_signals."""
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-quality", "ws-quality", "Quality WS")
+
+    paper = _make_paper(
+        paper_id="p-rct",
+        doi="10.5555/quality.001",
+        sentence=(
+            "In this randomized controlled trial, Treatment with Metformin "
+            "under normoxia decreased blood glucose compared with placebo "
+            "(mean diff -1.2 mmol/L; n = 80, p < 0.01)."
+        ),
+    )
+    result = manager.ingest_papers("org-quality", "ws-quality", [paper])
+    assert result.reports[0].admitted
+
+    reloaded = manager.load_graph("org-quality", "ws-quality")
+    stored = next(p for p in reloaded.papers if p.paper_id == "p-rct")
+    assert stored.quality_signals is not None
+    assert stored.quality_signals.study_design is not None
+    assert (
+        stored.quality_signals.study_design.value
+        == "randomized_controlled_trial"
+    )
+    assert stored.quality_signals.study_design_evidence is not None
+    assert "randomized controlled trial" in stored.full_text
+
+
+def test_ingest_without_design_label_leaves_signals_none(tmp_path: Path) -> None:
+    manager = WorkspaceManager(tmp_path)
+    manager.init_workspace("org-quality", "ws-plain", "Plain WS")
+
+    paper = _make_paper(
+        paper_id="p-plain",
+        doi="10.5555/plain.001",
+        sentence=(
+            "Treatment with Metformin under normoxia decreased blood glucose "
+            "compared with placebo (mean diff -1.2 mmol/L; n = 80, p < 0.01)."
+        ),
+    )
+    manager.ingest_papers("org-quality", "ws-plain", [paper])
+
+    reloaded = manager.load_graph("org-quality", "ws-plain")
+    stored = next(p for p in reloaded.papers if p.paper_id == "p-plain")
+    assert stored.quality_signals is None
