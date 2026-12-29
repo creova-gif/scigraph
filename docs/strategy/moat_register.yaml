@@ -16,6 +16,7 @@ moats:
     associated_capabilities:
       - "Core deterministic state machine and schema validation"
       - "Append-only cryptographic audit logging and failure recovery"
+      - "GRADE-style evidence weighting: pubType study-design tiers, recency, citation bonus, and extraction-emitted study-design/risk-of-bias signals merged by verbatim-evidence consensus (TODO-12)"
     implementation_status: "Scaffolded / initial prototype; requires production workload hardening"
     research_dependencies:
       - "docs/research/RESEARCH_AGENDA.md"

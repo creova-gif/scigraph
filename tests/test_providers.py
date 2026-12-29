@@ -41,7 +41,10 @@ from scigraph.models import (
     EffectDirection,
     Paper,
     ReviewStagingItem,
+    RiskOfBias,
     StatisticalEvidence,
+    StudyDesign,
+    StudyQualitySignals,
     VerificationFailureReason,
 )
 from scigraph.pipeline import PipelineConfig, run_pipeline
@@ -875,3 +878,134 @@ def test_openai_compat_empty_completion_is_response_error_no_retry() -> None:
     # _complete-level response errors surface immediately; the repair-retry
     # only covers payloads that were returned but failed to parse.
     assert len(completions.calls) == 1
+
+
+# ---------------------------------------------------------------------------
+# EXP-E: provider-emitted study-quality signals (attestation + consensus)
+# ---------------------------------------------------------------------------
+
+_METHODS = (
+    "Methods: This randomized controlled trial enrolled 120 adults. "
+    "Overall risk of bias was assessed as low."
+)
+
+
+def _quality_paper() -> Paper:
+    return Paper(
+        paper_id="p-quality",
+        doi="10.5555/quality.001",
+        title="Quality signals fixture",
+        authors=("Ada Lovelace",),
+        publication_year=2025,
+        venue="Journal of Deterministic Tests",
+        full_text=f"{_METHODS}\nResults: {_SENTENCE}",
+        sections=(),
+    )
+
+
+def _quality(
+    *,
+    design: StudyDesign | None = None,
+    design_evidence: str | None = None,
+    rob: RiskOfBias | None = None,
+    rob_evidence: str | None = None,
+) -> StudyQualitySignals:
+    return StudyQualitySignals(
+        study_design=design,
+        study_design_evidence=design_evidence,
+        risk_of_bias=rob,
+        risk_of_bias_evidence=rob_evidence,
+    )
+
+
+def _proposal_with_quality(quality: StudyQualitySignals) -> ClaimProposal:
+    return ClaimProposal(
+        claim_tuple=ClaimTuple(
+            intervention="DrugX",
+            condition="hypoxia",
+            outcome="BiomarkerY",
+            direction=EffectDirection.INCREASES,
+            comparator="placebo",
+        ),
+        statistics=StatisticalEvidence(
+            p_operator=ComparisonOperator.LT,
+            p_value=0.01,
+            p_value_raw="p < 0.01",
+            sample_size=120,
+            sample_size_raw="n = 120",
+        ),
+        verbatim_text=_SENTENCE,
+        quality=quality,
+    )
+
+
+def test_proposal_quality_aggregates_when_evidence_attests() -> None:
+    paper = _quality_paper()
+    quality = _quality(
+        design=StudyDesign.RANDOMIZED_CONTROLLED_TRIAL,
+        design_evidence="randomized controlled trial",
+        rob=RiskOfBias.LOW,
+        rob_evidence="risk of bias was assessed as low",
+    )
+    outcome = extract_claims(
+        paper,
+        extractor=FixtureClaimExtractor(
+            {paper.paper_id: [_proposal_with_quality(quality)]}
+        ),
+    )
+    signals = outcome.quality_signals
+    assert signals is not None
+    assert signals.study_design == StudyDesign.RANDOMIZED_CONTROLLED_TRIAL
+    assert signals.study_design_evidence == "randomized controlled trial"
+    assert signals.risk_of_bias == RiskOfBias.LOW
+
+
+def test_proposal_quality_dropped_when_evidence_not_verbatim() -> None:
+    paper = _quality_paper()
+    quality = _quality(
+        design=StudyDesign.RANDOMIZED_CONTROLLED_TRIAL,
+        design_evidence="a phrase that is not in the paper",
+    )
+    outcome = extract_claims(
+        paper,
+        extractor=FixtureClaimExtractor(
+            {paper.paper_id: [_proposal_with_quality(quality)]}
+        ),
+    )
+    assert outcome.quality_signals is None
+
+
+def test_proposal_quality_conflict_across_claims_drops_field() -> None:
+    paper = _quality_paper()
+    cohort = _quality(
+        design=StudyDesign.COHORT,
+        design_evidence="randomized controlled trial",
+        rob=RiskOfBias.LOW,
+        rob_evidence="risk of bias was assessed as low",
+    )
+    rct = _quality(
+        design=StudyDesign.RANDOMIZED_CONTROLLED_TRIAL,
+        design_evidence="randomized controlled trial",
+        rob=RiskOfBias.LOW,
+        rob_evidence="risk of bias was assessed as low",
+    )
+    outcome = extract_claims(
+        paper,
+        extractor=FixtureClaimExtractor(
+            {paper.paper_id: [_proposal_with_quality(cohort), _proposal_with_quality(rct)]}
+        ),
+    )
+    signals = outcome.quality_signals
+    assert signals is not None
+    # Conflicting design votes resolve to absent; agreeing RoB survives.
+    assert signals.study_design is None
+    assert signals.risk_of_bias == RiskOfBias.LOW
+
+
+def test_proposal_without_quality_yields_no_signals() -> None:
+    paper = _quality_paper()
+    outcome = extract_claims(
+        paper,
+        extractor=FixtureClaimExtractor({paper.paper_id: [_proposal()]}),
+    )
+    assert outcome.quality_signals is None

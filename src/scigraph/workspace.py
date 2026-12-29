@@ -34,6 +34,7 @@ from ingest.providers import (
     ProviderTransportError,
     extract_claims,
 )
+from ingest.quality import deterministic_quality_signals, merge_study_quality
 from ingest.verifier import verify_paper_claims
 from scigraph.adjudication import (
     AdjudicationLog,
@@ -62,6 +63,7 @@ from scigraph.models import (
     ReviewResolutionStatus,
     ReviewStagingItem,
     ScientificClaim,
+    StudyQualitySignals,
 )
 from scigraph.net_guard import validate_public_https_url
 from scigraph.signatures import (
@@ -441,6 +443,7 @@ class WorkspaceManager:
         rejected_count = 0
 
         for paper in papers:
+            provider_signals: StudyQualitySignals | None = None
             if claim_extractor is None:
                 extracted = extract_claims_from_paper(paper)
                 report = verify_paper_claims(paper, extracted)
@@ -463,15 +466,28 @@ class WorkspaceManager:
                         )
                     )
                     continue
+                provider_signals = outcome.quality_signals
                 report = verify_paper_claims(
                     paper,
                     outcome.claims,
                     additional_results=outcome.rejections,
                     review_items=outcome.review_items,
                 )
+            # EXP-E study-quality signals: deterministic design-phrase
+            # detection + provider proposals + any signals already on the
+            # incoming paper, merged by per-field consensus. ``None``
+            # clears stale signals a conflicting source neutralized.
+            merged_signals = merge_study_quality(
+                deterministic_quality_signals(paper.full_text),
+                provider_signals,
+                paper.quality_signals,
+            )
+            stored_paper = paper.model_copy(
+                update={"quality_signals": merged_signals}
+            )
             staged_items.extend(report.review_items)
             reports.append(report)
-            verified_entries.append((paper, report))
+            verified_entries.append((stored_paper, report))
             verified_count += len(report.verified_claims)
             rejected_count += len(report.rejected_claim_ids)
 

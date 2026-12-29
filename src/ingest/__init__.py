@@ -38,6 +38,7 @@ from ingest.providers import (
     extract_claims,
     require_llm_sdk,
 )
+from ingest.quality import deterministic_quality_signals, merge_study_quality
 from ingest.tabular import load_papers_from_csv, parse_pubmed_efetch_xml
 from ingest.verifier import verify_claim_verbatim, verify_paper_claims
 
@@ -58,6 +59,7 @@ __all__ = [
     "RecordingClaimExtractor",
     "claims_from_proposals",
     "collect_proposals",
+    "deterministic_quality_signals",
     "extract_claims",
     "extract_claims_from_paper",
     "extract_paper_from_layout",
@@ -69,6 +71,7 @@ __all__ = [
     "fetch_openalex_papers",
     "load_papers_from_csv",
     "load_papers_from_path",
+    "merge_study_quality",
     "normalize_pdf_text",
     "order_layout_blocks",
     "parse_arxiv_atom_xml",

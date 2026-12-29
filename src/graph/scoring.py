@@ -14,7 +14,9 @@ from scigraph.models import (
     EffectDirection,
     EvidenceEdge,
     Paper,
+    RiskOfBias,
     ScientificClaim,
+    StudyDesign,
 )
 from scigraph.signatures import contradiction_signature_for_edge_claims
 
@@ -75,6 +77,29 @@ _STUDY_DESIGN_NEEDLES: tuple[tuple[StudyDesignTier, tuple[str, ...]], ...] = (
 
 _TIER_RANK: dict[StudyDesignTier, int] = {"low": 0, "neutral": -1, "moderate": 1, "high": 2}
 
+# EXP-E: extraction-emitted study designs (``Paper.quality_signals``) fill
+# the tier ONLY when connector pubType metadata was neutral — a
+# full-text signal never overrides or inflates a metadata-graded paper.
+_SIGNAL_DESIGN_TIER: dict[StudyDesign, StudyDesignTier] = {
+    StudyDesign.RANDOMIZED_CONTROLLED_TRIAL: "high",
+    StudyDesign.META_ANALYSIS: "high",
+    StudyDesign.SYSTEMATIC_REVIEW: "high",
+    StudyDesign.COHORT: "moderate",
+    StudyDesign.CASE_CONTROL: "moderate",
+    StudyDesign.CROSS_SECTIONAL: "moderate",
+    StudyDesign.CASE_SERIES: "low",
+    StudyDesign.OTHER: "neutral",
+}
+
+# Risk-of-bias downgrade folded into the quality multiplier (GRADE-style:
+# factors never exceed 1.0). Coarse three-level judgment — an RoB signal
+# can only downgrade, never upgrade.
+_ROB_FACTOR: dict[RiskOfBias, float] = {
+    RiskOfBias.LOW: 1.0,
+    RiskOfBias.SOME_CONCERNS: 0.85,
+    RiskOfBias.HIGH: 0.6,
+}
+
 # Recency: full credit for papers up to _RECENCY_FULL_CREDIT_YEARS old, then a
 # linear decay to _RECENCY_FLOOR. Monotonic non-increasing in paper age.
 _RECENCY_FULL_CREDIT_YEARS = 5
@@ -108,6 +133,10 @@ class ClaimEvidenceScore(BaseModel):
     quality_multiplier: float = Field(default=1.0, ge=0.0, le=1.0)
     citation_bonus: float = Field(default=0.0, ge=0.0, le=_CITATION_BONUS_CAP)
     as_of_year: int | None = None
+    # EXP-E: extraction-emitted risk-of-bias judgment, surfaced for
+    # transparency. Already folded into ``quality_multiplier``; ``None``
+    # means no attestable RoB signal existed.
+    risk_of_bias: RiskOfBias | None = None
 
 
 class TopicConsensus(BaseModel):
@@ -209,21 +238,28 @@ def _resolve_as_of_year(graph: ClaimGraph, as_of_year: int | None) -> int | None
 def _paper_quality_factors(
     paper: Paper | None,
     as_of_year: int | None,
-) -> tuple[StudyDesignTier, float, float]:
-    """(study_design tier, quality multiplier, citation bonus) for a paper.
+) -> tuple[StudyDesignTier, float, float, RiskOfBias | None]:
+    """(study_design tier, quality multiplier, citation bonus, risk_of_bias).
 
-    Risk-of-bias is deliberately neutral (factor folded into the multiplier
-    as 1.0): no RoB signals exist on the Paper model yet — they depend on
-    EXP-A full-text extraction (tracked in TODOS.md). Multipliers are pure
+    Connector ``pub_types`` grade the design tier first; an extraction
+    signal (``quality_signals.study_design``) fills in only when metadata
+    was neutral. The RoB judgment multiplies the quality factor —
+    downgrade-only, so it can never inflate a score. All inputs are pure
     functions of stored paper fields.
     """
     if paper is None:
-        return "neutral", 1.0, 0.0
+        return "neutral", 1.0, 0.0, None
+    signals = paper.quality_signals
     tier = study_design_tier(paper.pub_types)
+    if tier == "neutral" and signals is not None and signals.study_design is not None:
+        tier = _SIGNAL_DESIGN_TIER[signals.study_design]
     multiplier = _DESIGN_FACTOR[tier]
+    risk_of_bias = signals.risk_of_bias if signals is not None else None
+    if risk_of_bias is not None:
+        multiplier *= _ROB_FACTOR[risk_of_bias]
     if as_of_year is not None:
         multiplier *= _recency_factor(paper.publication_year, as_of_year)
-    return tier, multiplier, _citation_bonus(paper.cited_by_count)
+    return tier, multiplier, _citation_bonus(paper.cited_by_count), risk_of_bias
 
 
 def score_claim_evidence(
@@ -314,6 +350,7 @@ def score_claim_evidence(
             study_design,
             quality_multiplier,
             citation_bonus,
+            risk_of_bias,
         ) = _paper_quality_factors(
             papers_by_id.get(claim.paper_id), resolved_as_of_year
         )
@@ -343,6 +380,7 @@ def score_claim_evidence(
             quality_multiplier=quality_multiplier,
             citation_bonus=citation_bonus,
             as_of_year=resolved_as_of_year,
+            risk_of_bias=risk_of_bias,
         )
 
     return scores
