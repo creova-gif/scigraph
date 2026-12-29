@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "axiom-scigraph"
-version = "0.5.0"
+version = "0.6.0"
 description = "SciGraph — the reasoning memory layer for R&D labs"
 readme = "README.md"
 license = {text = "MIT"}
