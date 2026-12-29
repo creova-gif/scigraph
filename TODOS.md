@@ -136,7 +136,7 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Residuals:**
   - **Risk-of-bias:** no RoB fields exist on `Paper`/`ScientificClaim` — EXP-A full-text extraction is partial, so the RoB factor is a documented neutral (1.0). When EXP-A emits per-claim quality signals, add optional fields and a real RoB multiplier.
   - **Study design granularity:** design tier comes only from connector pubType labels (abstract-level metadata). Full-text design/RoB extraction (allocation concealment, blinding, attrition) is EXP-A-dependent.
-  - **OpenAlex citations:** skipped — no OpenAlex connector exists; adding one is out of EXP-E scope. EuropePMC `citedByCount` covers the MED/PMC corpus; arXiv/local corpora stay explicitly neutral.
+  - ~~**OpenAlex citations:**~~ RESOLVED — the OpenAlex connector now exists (`fetch_openalex_papers`/`parse_openalex_json`/`fetch_openalex_page` in `src/ingest/connectors.py`, `scigraph fetch --source openalex`, and `ingest_source(source="openalex")` via `_PAGE_FETCHERS`). OpenAlex `cited_by_count` populates `Paper.cited_by_count` for that corpus; arXiv/local corpora stay explicitly neutral.
   - **Neutral = identity:** absent metadata yields multiplier 1.0 (no penalty), preserving pre-EXP-E scores for metadata-poor corpora; recognized low-rigor labels ("Review", "Case Reports", "Letter", "Editorial", "Comment") downgrade to 0.7.
 - **Context:** Plan D7 / EXP-E in `docs/plans/2026-11-28-scigraph-ceo-plan.md`. Depends on EXP-A for the remaining GRADE dimensions.
 - **Effort estimate:** human M / CC M (mostly EXP-A gating).

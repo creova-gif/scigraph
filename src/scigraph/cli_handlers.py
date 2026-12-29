@@ -23,6 +23,7 @@ from ingest.connectors import (
     enrich_reference_dois,
     fetch_arxiv_papers,
     fetch_europepmc_papers,
+    fetch_openalex_papers,
 )
 from ingest.corpus_loader import load_papers_from_path
 from ingest.extractor import (
@@ -1165,6 +1166,10 @@ def _cmd_fetch(
             )
             if include_references:
                 papers = enrich_reference_dois(papers)
+        elif source == "openalex":
+            papers = _resolve_cli_attr("fetch_openalex_papers", fetch_openalex_papers)(
+                query, max_results=max_results
+            )
         else:
             raise ValueError(f"Unsupported fetch source: {source!r}")
         payload = {"papers": [paper.model_dump(mode="json") for paper in papers]}

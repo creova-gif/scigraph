@@ -18,6 +18,7 @@ from ingest.connectors import (
     SourcePullConfig,
     fetch_arxiv_page,
     fetch_europepmc_page,
+    fetch_openalex_page,
     iter_source_pages,
 )
 from scigraph.models import (
@@ -90,6 +91,24 @@ def _epmc_payload(*, hit_count: int, page: int, page_size: int) -> bytes:
     return json.dumps({"hitCount": hit_count, "resultList": {"result": results}}).encode()
 
 
+def _openalex_payload(*, count: int, page: int, per_page: int) -> bytes:
+    first = (page - 1) * per_page + 1
+    n = max(0, min(per_page, count - first + 1))
+    results = [
+        {
+            "id": f"https://openalex.org/W{first + i}",
+            "display_name": f"OpenAlex Paper {first + i}",
+            "publication_year": 2024,
+            "abstract_inverted_index": {"Abstract": [0], f"text{i}": [1]},
+        }
+        for i in range(n)
+    ]
+    return json.dumps(
+        {"meta": {"count": count, "page": page, "per_page": per_page},
+         "results": results}
+    ).encode()
+
+
 # ---------------------------------------------------------------------------
 # Connector pagination + politeness
 # ---------------------------------------------------------------------------
@@ -142,6 +161,28 @@ def test_fetch_europepmc_page_paginates_by_hitcount() -> None:
     assert seen_pages == [1, 2, 3]
 
 
+def test_fetch_openalex_page_paginates_by_page_cursor() -> None:
+    seen_pages: list[int] = []
+
+    def fetcher(url: str) -> bytes:
+        page = int(url.rsplit("page=", 1)[1])
+        seen_pages.append(page)
+        return _openalex_payload(count=5, page=page, per_page=2)
+
+    page1 = fetch_openalex_page("sleep", cursor=None, page_size=2, fetcher=fetcher)
+    assert len(page1.papers) == 2
+    assert page1.next_cursor == "1"
+    assert page1.total_results == 5
+
+    page2 = fetch_openalex_page("sleep", cursor=page1.next_cursor, page_size=2, fetcher=fetcher)
+    assert page2.next_cursor == "2"
+
+    page3 = fetch_openalex_page("sleep", cursor=page2.next_cursor, page_size=2, fetcher=fetcher)
+    assert len(page3.papers) == 1
+    assert page3.next_cursor is None
+    assert seen_pages == [1, 2, 3]
+
+
 def test_iter_source_pages_resumes_cursor_bounds_and_politeness() -> None:
     sleeps: list[float] = []
 
@@ -185,6 +226,13 @@ def test_connector_page_fetch_wraps_failures() -> None:
 
     with pytest.raises(ConnectorFetchError):
         fetch_europepmc_page(
+            "q",
+            page_size=2,
+            fetcher=lambda url: b"not json at all",
+        )
+
+    with pytest.raises(ConnectorFetchError):
+        fetch_openalex_page(
             "q",
             page_size=2,
             fetcher=lambda url: b"not json at all",
