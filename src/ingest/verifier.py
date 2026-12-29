@@ -1,3 +1,4 @@
+import bisect
 import re
 import time
 import unicodedata
@@ -577,26 +578,29 @@ def _normalize_boundary_text(text: str) -> str:
     return _PUNCT_RUN.sub(_collapse_punct_run, tail)
 
 
-def _raw_token_in_span(
+def _raw_token_positions(
     raw: str,
     full_text: str,
     span_start: int,
     span_end: int,
     claimed: frozenset[str] = frozenset(),
-) -> bool:
-    """True iff ``raw`` occurs inside ``full_text[span_start:span_end]`` at a
-    real token boundary.
+) -> list[int]:
+    """Start offsets of every valid ``raw`` occurrence inside the span.
 
-    Boundaries are judged against the full text, not the span slice, so a
+    Same predicate as the historical ``_raw_token_in_span`` bool check —
+    boundaries are judged against the full text, not the span slice, so a
     forged span cannot end mid-token to hide a continuing digit
     (``p < 0.05`` carved out of ``p < 0.051``). The right boundary is
     evaluated on a normalized tail window (Cf-stripped, whitespace- and
     punct-collapsed) so invisible or repetitive filler can neither hide a
-    continuation marker nor push it past the window."""
+    continuation marker nor push it past the window. Positions are returned
+    so callers can additionally require stat co-location (TODO-11 v).
+    """
     stripped = raw.strip()
     if not stripped:
-        return False
+        return []
     pattern = re.compile(r"(?<![\w.+-])" + re.escape(stripped))
+    positions: list[int] = []
     for match in pattern.finditer(full_text):
         if not (span_start <= match.start() and match.end() <= span_end):
             continue
@@ -633,7 +637,8 @@ def _raw_token_in_span(
         while True:
             cont = _RAW_RIGHT_CONTINUATION.match(rest)
             if cont is None:
-                return True
+                positions.append(match.start())
+                break
             seg = re.sub(r"^[^\w]+", "", cont.group(0).lstrip())
             # Only digit-leading segs can be claimed raws (effect sizes
             # are ``1.8-fold``/``1.8x``/numeric-shaped); a letter-leading
@@ -643,7 +648,53 @@ def _raw_token_in_span(
                 rest = rest[cont.end() :]
                 continue
             break
-    return False
+    return positions
+
+
+# TODO-11(v): stat raws must co-occur inside ONE sentence of the evidence
+# span. Sentence ends are terminal ``.!?`` runs (plus closing quotes /
+# brackets) followed by whitespace; decimals never match because their
+# inner period is not followed by whitespace. Abbreviation tails
+# (``et al.``, ``e.g.``, ``Fig.``, ``ca.``, initials, single letters) do
+# NOT split — a missed split only weakens the check, while a false split
+# could reject an honest claim, so the guard errs toward merging.
+_SENTENCE_END = re.compile(r"[.!?]+[\"'”’)\]]*\s+")
+
+_ABBREVIATION_TAIL = re.compile(
+    r"(?:^|[\s(\[{])(?:"
+    r"e\.g|i\.e|etc|vs|cf|al|fig|dr|mr|mrs|ms|prof|sr|jr|st|vol|no|"
+    r"approx|ca|est|pp|ed|inc|ltd|co|jan|feb|mar|apr|jun|jul|aug|sep|"
+    r"sept|oct|nov|dec|a\.m|p\.m|[a-z]"
+    r")$",
+    re.IGNORECASE,
+)
+
+
+def _sentence_end_offsets(
+    full_text: str, span_start: int, span_end: int
+) -> list[int]:
+    """Offsets just past each in-span sentence boundary (post-whitespace)."""
+    ends: list[int] = []
+    for match in _SENTENCE_END.finditer(full_text, span_start, span_end):
+        prefix = full_text[max(0, match.start() - 24) : match.start()]
+        if _ABBREVIATION_TAIL.search(prefix):
+            continue
+        ends.append(match.end())
+    return ends
+
+
+def _stats_share_sentence(
+    position_lists: list[list[int]],
+    sentence_ends: list[int],
+) -> bool:
+    """True iff some sentence window contains an occurrence of every raw."""
+    if not position_lists:
+        return True
+    index_sets = [
+        {bisect.bisect_right(sentence_ends, pos) for pos in positions}
+        for positions in position_lists
+    ]
+    return bool(set.intersection(*index_sets))
 
 
 # EXP-A tuple-field gate: entity fields must appear verbatim (whitespace-
@@ -728,25 +779,33 @@ def verify_claim_verbatim(
             failures.append(VerificationFailureReason.SPAN_TEXT_MISMATCH)
 
     stats = claim.statistics
-    stat_raws = {stats.p_value_raw, stats.sample_size_raw}
+    stat_raws = [stats.p_value_raw, stats.sample_size_raw]
     if stats.effect_size_raw is not None:
-        stat_raws.add(stats.effect_size_raw)
+        stat_raws.append(stats.effect_size_raw)
     claimed_norm = frozenset(
         _normalize_boundary_text(r.strip())
         for r in stat_raws
         if _EFFECT_TOKEN_PATTERN.search(r.strip())
     )
 
-    def _in_span(raw: str) -> bool:
-        return _raw_token_in_span(
+    # Positions are computed once per raw and reused for both the
+    # verbatim-presence check and the TODO-11(v) same-sentence
+    # co-location requirement.
+    positioned: list[tuple[str, list[int]]] = [
+        (
             raw,
-            paper.full_text,
-            span.start_char,
-            span.end_char,
-            claimed_norm - {_normalize_boundary_text(raw)},
+            _raw_token_positions(
+                raw,
+                paper.full_text,
+                span.start_char,
+                span.end_char,
+                claimed_norm - {_normalize_boundary_text(raw)},
+            ),
         )
+        for raw in stat_raws
+    ]
 
-    if not _in_span(stats.p_value_raw):
+    if not positioned[0][1]:
         failures.append(VerificationFailureReason.P_VALUE_NOT_VERBATIM)
     else:
         p_match = _P_TOKEN_PATTERN.match(stats.p_value_raw.strip())
@@ -759,7 +818,7 @@ def verify_claim_verbatim(
             if expected_op != stats.p_operator or parsed_val != stats.p_value:
                 failures.append(VerificationFailureReason.P_VALUE_NUMERIC_MISMATCH)
 
-    if not _in_span(stats.sample_size_raw):
+    if not positioned[1][1]:
         failures.append(VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM)
     else:
         n_match = _N_TOKEN_PATTERN.match(stats.sample_size_raw.strip())
@@ -768,9 +827,22 @@ def verify_claim_verbatim(
 
     if stats.effect_size_raw is not None and (
         _EFFECT_TOKEN_PATTERN.search(stats.effect_size_raw.strip()) is None
-        or not _in_span(stats.effect_size_raw)
+        or not positioned[2][1]
     ):
         failures.append(VerificationFailureReason.EFFECT_SIZE_NOT_VERBATIM)
+
+    # TODO-11(v): every attested stat raw must share one sentence inside
+    # the span — independent per-raw attestation anywhere in the span let
+    # a multi-sentence quote recombine statistics stated in different
+    # sentences. Runs only when all raws are verbatim-present so it never
+    # double-reports a NOT_VERBATIM failure.
+    if all(positions for _, positions in positioned) and not _stats_share_sentence(
+        [positions for _, positions in positioned],
+        _sentence_end_offsets(
+            paper.full_text, span.start_char, span.end_char
+        ),
+    ):
+        failures.append(VerificationFailureReason.STAT_EVIDENCE_NOT_COLOCATED)
 
     failures.extend(_tuple_field_failures(claim))
 
