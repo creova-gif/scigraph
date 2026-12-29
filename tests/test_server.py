@@ -143,6 +143,29 @@ def test_app_health_and_openapi() -> None:
         assert route in spec["paths"]
 
 
+def test_app_benchmark_endpoints_return_500_on_audit_failure() -> None:
+    # protects=API contract: a benchmark-audit exception must surface as a
+    # JSON 500, not a dropped connection/handler crash; fails_when the
+    # try/except around _benchmark_audit is removed; why_new=the audit call
+    # had no error boundary at either benchmark route; seam=patch on the
+    # server module global; no_claim=does not cover cache state after a
+    # failure (payload stays None — retried next request by design).
+    app = SciGraphApp(_build_populated_graph())
+    with patch(
+        "scigraph.server.run_benchmark_audit",
+        side_effect=ValueError("admit guard tripped"),
+    ):
+        status, ctype, body = app.handle_request("GET", "/api/v1/benchmark")
+        audit_status, _, audit_body = app.handle_request(
+            "GET", "/api/v1/benchmark/audit"
+        )
+    assert status == 500
+    assert ctype == "application/json"
+    assert "Benchmark audit failed" in json.loads(body)["error"]
+    assert audit_status == 500
+    assert "Benchmark audit failed" in json.loads(audit_body)["error"]
+
+
 def test_app_claims_filtering_and_invalid_direction() -> None:
     app = SciGraphApp(_build_populated_graph())
 

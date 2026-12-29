@@ -1274,6 +1274,56 @@ def test_write_path_enforces_replay_guards() -> None:
         graph.add_paper(fabricated_replay)
 
 
+def test_replay_guard_indexes_track_remove_replace_and_load() -> None:
+    # protects=store integrity: admit guards run off maintained DOI/text
+    # indexes — removal, DOI-replacing rewrites, from_dict loads, and
+    # snapshots must keep them exact, or a stale entry falsely blocks a
+    # legitimate paper while a missing one admits replayed source text.
+    paper = _text_paper("p1", "DOI: 10.5555/x.001 Results: n = 100, p < 0.051.")
+    graph = ClaimGraph()
+    graph.add_paper(paper)
+
+    # from_dict populates the same indexes: a loaded graph still rejects.
+    loaded = ClaimGraph.from_dict(graph.to_dict())
+    assert loaded.papers == graph.papers
+    with pytest.raises(ValueError, match="already held by paper"):
+        loaded.add_paper(paper.model_copy(update={"paper_id": "p9"}))
+
+    # remove_paper frees both identities for a different paper_id.
+    graph.remove_paper("p1")
+    heir = paper.model_copy(update={"paper_id": "p2"})
+    graph.add_paper(heir)
+
+    # Re-admitting p2 under a new DOI frees the old DOI for p3.
+    moved = heir.model_copy(
+        update={"doi": "10.5555/x.777",
+                "full_text": "DOI: 10.5555/x.777 Fresh text."}
+    )
+    graph.add_paper(moved)
+    takeover = paper.model_copy(
+        update={"paper_id": "p3",
+                "full_text": "DOI: 10.5555/x.001 Third text."}
+    )
+    graph.add_paper(takeover)
+
+    # p2's old text no longer blocks (it was rewritten), but p3's
+    # identical-text replay still does.
+    stale_text = heir.model_copy(
+        update={"paper_id": "p4", "doi": "10.5555/x.999"}
+    )
+    graph.add_paper(stale_text)
+    replay = takeover.model_copy(
+        update={"paper_id": "p5", "doi": "10.5555/x.998"}
+    )
+    with pytest.raises(ValueError, match="identical full text"):
+        graph.add_paper(replay)
+
+    # snapshot() carries the indexes — guards still fire on the copy.
+    snap = graph.snapshot()
+    with pytest.raises(ValueError, match="already held by paper"):
+        snap.add_paper(takeover.model_copy(update={"paper_id": "p6"}))
+
+
 def test_add_paper_content_change_evicts_stale_claims() -> None:
     # protects=store integrity: overwriting a paper with different content
     # invalidates its claims — they are evicted so a save/load roundtrip

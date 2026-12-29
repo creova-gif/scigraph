@@ -55,7 +55,12 @@ def paper_text_fingerprint(full_text: str) -> str:
     the identical-text replay guard with an indexed lookup instead of
     hydrating every stored ``full_text``.
     """
-    return hashlib.sha256(_paper_text_key(full_text).encode("utf-8")).hexdigest()
+    return _fingerprint_text_key(_paper_text_key(full_text))
+
+
+def _fingerprint_text_key(text_key: str) -> str:
+    """Fingerprint a precomputed ``_paper_text_key`` result."""
+    return hashlib.sha256(text_key.encode("utf-8")).hexdigest()
 
 
 def _edge_id_for(source_claim_id: str, target_claim_id: str) -> str:
@@ -214,6 +219,12 @@ class ClaimGraph:
         self._papers: dict[str, Paper] = {}
         self._claims: dict[str, ScientificClaim] = {}
         self._edges: dict[str, EvidenceEdge] = {}
+        # Replay-guard indexes keyed to paper_id: casefolded DOI (real
+        # DOIs only — fabricated 10.0000/* stems are exempt) and the
+        # normalized-text fingerprint (same identity the store's
+        # papers.text_key column enforces).
+        self._doi_index: dict[str, str] = {}
+        self._text_index: dict[str, str] = {}
 
     def canonical_topic_key(self, text: str, category: EntityCategory) -> str:
         """Single canonical topic key: alias-canonicalized, then entity-normalized.
@@ -255,6 +266,8 @@ class ClaimGraph:
         snap._papers = dict(self._papers)
         snap._claims = dict(self._claims)
         snap._edges = dict(self._edges)
+        snap._doi_index = dict(self._doi_index)
+        snap._text_index = dict(self._text_index)
         return snap
 
     def _admit_paper(self, paper: Paper) -> None:
@@ -273,27 +286,29 @@ class ClaimGraph:
         as declared (the graph cannot re-adjudicate producer attestation
         without breaking the ``--trust-connector-provenance`` flow), so
         untrusted-byte boundaries must re-derive it before admission."""
-        for other in self._papers.values():
-            if other.paper_id == paper.paper_id:
-                continue
-            # Fabricated 10.0000/* DOIs are auto-generated identities
-            # (stem-derived), not asserted source identity — sanitized-stem
-            # collisions are legitimate, and identical text is caught by
-            # the text-key guard below.
-            if not paper.doi.startswith("10.0000/") and _paper_doi_key(
-                other.doi
-            ) == _paper_doi_key(paper.doi):
+        # Fabricated 10.0000/* DOIs are auto-generated identities
+        # (stem-derived), not asserted source identity — sanitized-stem
+        # collisions are legitimate, and identical text is caught by
+        # the text-key guard below. They are also excluded from the DOI
+        # index: a 10.0000/* key can never equal a real DOI key anyway.
+        doi_key = (
+            None
+            if paper.doi.startswith("10.0000/")
+            else _paper_doi_key(paper.doi)
+        )
+        text_fp = paper_text_fingerprint(paper.full_text)
+        if doi_key is not None:
+            holder = self._doi_index.get(doi_key)
+            if holder is not None and holder != paper.paper_id:
                 raise ValueError(
-                    f"DOI '{paper.doi}' is already held by paper "
-                    f"'{other.paper_id}'"
+                    f"DOI '{paper.doi}' is already held by paper '{holder}'"
                 )
-            if _paper_text_key(other.full_text) == _paper_text_key(
-                paper.full_text
-            ):
-                raise ValueError(
-                    f"Papers '{other.paper_id}' and '{paper.paper_id}' "
-                    f"carry identical full text"
-                )
+        text_holder = self._text_index.get(text_fp)
+        if text_holder is not None and text_holder != paper.paper_id:
+            raise ValueError(
+                f"Papers '{text_holder}' and '{paper.paper_id}' "
+                f"carry identical full text"
+            )
         existing = self._papers.get(paper.paper_id)
         if existing is not None and (
             existing.doi != paper.doi
@@ -308,7 +323,22 @@ class ClaimGraph:
             ]
             for claim_id in stale_ids:
                 del self._claims[claim_id]
+        if existing is not None:
+            self._unindex_paper(existing)
+        if doi_key is not None:
+            self._doi_index[doi_key] = paper.paper_id
+        self._text_index[text_fp] = paper.paper_id
         self._papers[paper.paper_id] = paper
+
+    def _unindex_paper(self, paper: Paper) -> None:
+        """Drop ``paper``'s replay-guard index entries (replace/remove)."""
+        if not paper.doi.startswith("10.0000/"):
+            doi_key = _paper_doi_key(paper.doi)
+            if self._doi_index.get(doi_key) == paper.paper_id:
+                del self._doi_index[doi_key]
+        text_fp = paper_text_fingerprint(paper.full_text)
+        if self._text_index.get(text_fp) == paper.paper_id:
+            del self._text_index[text_fp]
 
     def add_paper(self, paper: Paper) -> None:
         self._admit_paper(paper)
@@ -383,7 +413,8 @@ class ClaimGraph:
         """Remove a paper, its claims, and rebuild edges; return removed claim count."""
         if paper_id not in self._papers:
             raise KeyError(f"Unknown paper_id: {paper_id}")
-        del self._papers[paper_id]
+        paper = self._papers.pop(paper_id)
+        self._unindex_paper(paper)
         claim_ids = [
             claim_id
             for claim_id, claim in self._claims.items()
@@ -508,7 +539,11 @@ class ClaimGraph:
                     f"identical full text in payload"
                 )
             seen_texts[text_key] = paper.paper_id
-            graph._papers[paper.paper_id] = rederive_untrusted_doi_provenance(paper)
+            stored = rederive_untrusted_doi_provenance(paper)
+            graph._papers[paper.paper_id] = stored
+            if not stored.doi.startswith("10.0000/"):
+                graph._doi_index[_paper_doi_key(stored.doi)] = stored.paper_id
+            graph._text_index[_fingerprint_text_key(text_key)] = stored.paper_id
         for raw_claim in raw_claims:
             claim = ScientificClaim.model_validate(raw_claim, strict=False)
             if claim.claim_id in graph._claims:
@@ -565,6 +600,12 @@ class ClaimGraph:
         graph._papers = {paper.paper_id: paper for paper in papers}
         graph._claims = {claim.claim_id: claim for claim in claims}
         graph._edges = {edge.edge_id: edge for edge in edges}
+        for paper in graph._papers.values():
+            if not paper.doi.startswith("10.0000/"):
+                graph._doi_index[_paper_doi_key(paper.doi)] = paper.paper_id
+            graph._text_index[paper_text_fingerprint(paper.full_text)] = (
+                paper.paper_id
+            )
         return graph
 
     def edges_for_claim(self, claim_id: str) -> tuple[EvidenceEdge, ...]:

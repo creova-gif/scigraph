@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 
@@ -411,3 +412,36 @@ def test_status_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     assert rc == 2
     rc = main(["status", "--store", str(tmp_path / "graph.txt")])
     assert rc == 2
+
+
+def test_benchmark_command_returns_2_on_audit_failure(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # protects=CLI contract: a benchmark-audit exception must surface as a
+    # clean exit-2 + stderr line, not an uncaught traceback; fails_when the
+    # try/except around evaluate_benchmark is removed; why_new=the audit
+    # call sat outside every error boundary in _cmd_benchmark;
+    # seam=monkeypatch on the cli_handlers module global; no_claim=does not
+    # cover the --json output branch on success (covered elsewhere).
+    def _boom() -> NoReturn:
+        raise ValueError("admit guard tripped")
+
+    monkeypatch.setattr("scigraph.cli_handlers.evaluate_benchmark", _boom)
+    assert main(["benchmark"]) == 2
+    assert "Benchmark evaluation failed" in capsys.readouterr().err
+
+
+def test_report_command_returns_2_on_audit_failure(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # protects=CLI contract: the benchmark-backed report path (no --input)
+    # must degrade to exit-2 like the --input corpus path does; fails_when
+    # the try/except around run_benchmark_audit is removed; why_new=that
+    # call sat outside the ingest try/except; seam=monkeypatch on the
+    # cli_handlers module global; no_claim=does not cover --open interplay.
+    def _boom() -> NoReturn:
+        raise RuntimeError("audit exploded")
+
+    monkeypatch.setattr("scigraph.cli_handlers.run_benchmark_audit", _boom)
+    assert main(["report", "--format", "json"]) == 2
+    assert "Benchmark audit failed" in capsys.readouterr().err

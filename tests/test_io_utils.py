@@ -90,3 +90,24 @@ def test_safe_warn_never_raises_under_warnings_as_errors(
         safe_warn("dispatch target unreachable")
     captured = capsys.readouterr()
     assert "warning: dispatch target unreachable" in captured.err
+
+
+def test_safe_warn_silent_when_stderr_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Value: protects=the last-resort contract — when warnings are errors
+    # AND stderr is gone (daemonized/closed interpreter), safe_warn must
+    # still not raise; fails_when=the inner except-pass branch is removed
+    # or sys.stderr=None crashes the fallback; why_new=the -W error test
+    # leaves stderr functional — the dead-stderr branch was uncovered;
+    # seam=none; no_claim=does not cover a stderr.write raising OSError.
+    class _DeadStderr:
+        def write(self, text: str) -> int:
+            raise OSError("stderr gone")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        monkeypatch.setattr("sys.stderr", None)
+        safe_warn("nowhere to write")
+        monkeypatch.setattr("sys.stderr", _DeadStderr())
+        safe_warn("still nowhere to write")
