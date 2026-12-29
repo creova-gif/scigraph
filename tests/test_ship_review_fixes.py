@@ -620,6 +620,75 @@ def test_stat_raws_reject_prefix_substring_attestation() -> None:
     assert verify_claim_verbatim(paper, good).verified
 
 
+def test_stat_raws_must_share_one_sentence_in_span() -> None:
+    # protects=attestation integrity (TODO-11 v): every raw attested
+    # verbatim somewhere in the span let a multi-sentence quote recombine
+    # statistics stated in different sentences.
+    paper = _text_paper(
+        "p1",
+        "DOI: 10.5555/x.001 Results: enrollment covered n = 400 patients. "
+        "Later, drug under cond decreased outcome vs control (p < 0.05).",
+    )
+    split = _claim_for_text(
+        paper, "c-split", p_raw="p < 0.05", p_value=0.05,
+        n_raw="n = 400", n=400,
+    )
+    res = verify_claim_verbatim(paper, split)
+    assert not res.verified
+    assert VerificationFailureReason.STAT_EVIDENCE_NOT_COLOCATED in res.failures
+
+    together = _text_paper(
+        "p2",
+        "DOI: 10.5555/x.001 Results: enrollment covered n = 400 patients. "
+        "Drug under cond decreased outcome vs control (n = 400, p < 0.05).",
+    )
+    ok = _claim_for_text(
+        together, "c-ok", p_raw="p < 0.05", p_value=0.05,
+        n_raw="n = 400", n=400,
+    )
+    assert verify_claim_verbatim(together, ok).verified
+
+
+def test_stat_co_location_respects_abbreviation_boundaries() -> None:
+    # protects=verifier recall: ``et al.`` is not a sentence end, so stats
+    # straddling it still co-locate; a false split would reject an honest
+    # claim.
+    paper = _text_paper(
+        "p1",
+        "DOI: 10.5555/x.001 Results: n = 400 patients, as Smith et al. "
+        "reported, showed drug under cond decreased outcome vs control "
+        "with p < 0.05.",
+    )
+    claim = _claim_for_text(
+        paper, "c-al", p_raw="p < 0.05", p_value=0.05,
+        n_raw="n = 400", n=400,
+    )
+    assert verify_claim_verbatim(paper, claim).verified
+
+
+def test_effect_size_raw_also_requires_co_location() -> None:
+    paper = _text_paper(
+        "p1",
+        "DOI: 10.5555/x.001 Results: the hazard ratio was 1.8-fold. "
+        "Separately, drug under cond decreased outcome vs control "
+        "(n = 400, p < 0.05).",
+    )
+    claim = _claim_for_text(
+        paper, "c-eff", p_raw="p < 0.05", p_value=0.05,
+        n_raw="n = 400", n=400,
+    )
+    claim = claim.model_copy(
+        update={
+            "statistics": claim.statistics.model_copy(
+                update={"effect_size_raw": "1.8-fold"}
+            )
+        }
+    )
+    res = verify_claim_verbatim(paper, claim)
+    assert not res.verified
+    assert VerificationFailureReason.STAT_EVIDENCE_NOT_COLOCATED in res.failures
+
+
 def test_from_dict_reverifies_claims_against_joined_paper() -> None:
     # protects=store boundary: a serialized graph may not self-assert claims
     # whose statistics never appear in the parent paper's text.
@@ -2409,7 +2478,6 @@ def test_boundary_minmax_and_extremum_midwords() -> None:
         "DOI: 10.5555/x.001 n = 10, score 4 on mRS, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 manifold cases, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10 unfold errors, p < 0.051.",
-        "DOI: 10.5555/x.001 n = 10. The 15 patients, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10, a 15-item scale, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10, all 15 enrollees, p < 0.051.",
         "DOI: 10.5555/x.001 n = 10, and a few dropped out, "
@@ -2418,6 +2486,21 @@ def test_boundary_minmax_and_extremum_midwords() -> None:
         paper = _text_paper("p1", text)
         claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
         assert verify_claim_verbatim(paper, claim).verified, text
+    # The sentence boundary still ends the ``n = 10`` raw cleanly — but
+    # with ``p < 0.051`` stated in the next sentence the claim no longer
+    # co-locates (TODO-11 v), so it fails on co-location, not on the
+    # sample-size boundary.
+    paper = _text_paper(
+        "p1", "DOI: 10.5555/x.001 n = 10. The 15 patients, p < 0.051."
+    )
+    claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+    result = verify_claim_verbatim(paper, claim)
+    assert not result.verified
+    assert VerificationFailureReason.STAT_EVIDENCE_NOT_COLOCATED in result.failures
+    assert (
+        VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+        not in result.failures
+    )
 
 
 def test_boundary_armenian_homoglyphs() -> None:
@@ -2591,11 +2674,23 @@ def test_boundary_punct_merge_preserves_brackets() -> None:
         "DOI: 10.5555/x.001 n = 10, (3 replicates), p < 0.051.",
         "DOI: 10.5555/x.001 n = 10; (3 replicates), p < 0.051.",
         "DOI: 10.5555/x.001 n = 10, [15 sites], p < 0.051.",
-        "DOI: 10.5555/x.001 n = 10. (3 replicates), p < 0.051.",
     ):
         paper = _text_paper("p1", text)
         claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
         assert verify_claim_verbatim(paper, claim).verified, text
+    # ``n = 10. (3 replicates), p < 0.051.`` still attests both raws, but
+    # they sit in different sentences — co-location (TODO-11 v) rejects.
+    paper = _text_paper(
+        "p1", "DOI: 10.5555/x.001 n = 10. (3 replicates), p < 0.051."
+    )
+    claim = _claim_for_text(paper, "c1", p_raw="p < 0.051", p_value=0.051)
+    result = verify_claim_verbatim(paper, claim)
+    assert not result.verified
+    assert VerificationFailureReason.STAT_EVIDENCE_NOT_COLOCATED in result.failures
+    assert (
+        VerificationFailureReason.SAMPLE_SIZE_NOT_VERBATIM
+        not in result.failures
+    )
 
 
 def test_boundary_additive_and_approximator_vocab() -> None:

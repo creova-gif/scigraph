@@ -184,6 +184,10 @@ class VerificationFailureReason(StrEnum):
     SAMPLE_SIZE_NOT_VERBATIM = "sample_size_not_verbatim"
     SAMPLE_SIZE_NUMERIC_MISMATCH = "sample_size_numeric_mismatch"
     EFFECT_SIZE_NOT_VERBATIM = "effect_size_not_verbatim"
+    # TODO-11(v): statistic raws must co-occur inside one sentence of the
+    # evidence span — independent attestation anywhere in the span let a
+    # multi-sentence quote recombine stats stated in different sentences.
+    STAT_EVIDENCE_NOT_COLOCATED = "stat_evidence_not_colocated"
     # EXP-A strengthened tuple-field gate + provider span resolution.
     INTERVENTION_NOT_VERBATIM = "intervention_not_verbatim"
     CONDITION_NOT_VERBATIM = "condition_not_verbatim"
