@@ -3,9 +3,11 @@ from ingest.connectors import (
     fetch_arxiv_papers,
     fetch_europepmc_papers,
     fetch_europepmc_references,
+    fetch_openalex_papers,
     parse_arxiv_atom_xml,
     parse_europepmc_fulltext_xml,
     parse_europepmc_json,
+    parse_openalex_json,
 )
 from ingest.corpus_loader import load_papers_from_path
 from ingest.extractor import (
@@ -64,6 +66,7 @@ __all__ = [
     "fetch_arxiv_papers",
     "fetch_europepmc_papers",
     "fetch_europepmc_references",
+    "fetch_openalex_papers",
     "load_papers_from_csv",
     "load_papers_from_path",
     "normalize_pdf_text",
@@ -71,6 +74,7 @@ __all__ = [
     "parse_arxiv_atom_xml",
     "parse_europepmc_json",
     "parse_europepmc_fulltext_xml",
+    "parse_openalex_json",
     "parse_pubmed_efetch_xml",
     "render_blocks_to_pdf_bytes",
     "require_llm_sdk",

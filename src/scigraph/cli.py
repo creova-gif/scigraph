@@ -8,6 +8,7 @@ from typing import get_args
 from ingest.connectors import (  # noqa: F401 - re-exported for test monkeypatching
     fetch_arxiv_papers,
     fetch_europepmc_papers,
+    fetch_openalex_papers,
 )
 from scigraph.alerts import (  # noqa: F401 - re-exported for test monkeypatching
     dispatch_webhook_alert,
@@ -580,7 +581,7 @@ def build_parser() -> argparse.ArgumentParser:
     fetch_p = sub.add_parser("fetch", help="Fetch papers from external scientific APIs.")
     fetch_p.add_argument(
         "--source",
-        choices=("arxiv", "europepmc"),
+        choices=("arxiv", "europepmc", "openalex"),
         required=True,
         help="External paper source API.",
     )

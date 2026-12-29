@@ -142,6 +142,37 @@ def test_fetch_arxiv_writes_atomic_corpus_and_handles_errors(
     assert rc_err == 2
 
 
+def test_fetch_openalex_writes_corpus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    sample = _make_sample_paper(paper_id="openalex:W123")
+    recorded: dict[str, object] = {}
+
+    def _fake_fetch_openalex(query: str, max_results: int = 10) -> list[Paper]:
+        recorded["query"] = query
+        recorded["max_results"] = max_results
+        return [sample]
+
+    monkeypatch.setattr("scigraph.cli.fetch_openalex_papers", _fake_fetch_openalex)
+
+    output_path = tmp_path / "fetched.json"
+    rc = main(
+        [
+            "fetch",
+            "--source",
+            "openalex",
+            "--query",
+            "sleep deprivation",
+            "--output",
+            str(output_path),
+            "--max-results",
+            "3",
+        ]
+    )
+    assert rc == 0
+    assert recorded == {"query": "sleep deprivation", "max_results": 3}
+    written = json.loads(output_path.read_text(encoding="utf-8"))
+    assert written["papers"][0]["paper_id"] == "openalex:W123"
+
+
 def test_provenance_build_and_verify_intact_and_tampered(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

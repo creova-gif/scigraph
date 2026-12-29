@@ -76,7 +76,7 @@ def _parse_pub_types(raw: object) -> tuple[str, ...]:
 
 
 def _parse_cited_by_count(raw: object) -> int | None:
-    """Parse EuropePMC ``citedByCount``; absent/invalid → None (unknown)."""
+    """Parse a connector citation count; absent/invalid → None (unknown)."""
     if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 0:
         return raw
     return None
@@ -306,6 +306,146 @@ def parse_europepmc_json(payload_bytes: bytes) -> list[Paper]:
     return papers
 
 
+_OPENALEX_WORKS_URL = "https://api.openalex.org/works"
+_MAX_OPENALEX_AUTHORS = 50
+
+
+def _openalex_work_key(raw_id: object, fallback: str) -> str:
+    """Extract the ``W…`` work key from an OpenAlex id URL (or use fallback)."""
+    if isinstance(raw_id, str):
+        tail = raw_id.rstrip("/").rsplit("/", 1)[-1].strip()
+        if tail:
+            return tail
+    return fallback
+
+
+def _openalex_abstract(inverted_index: object) -> str:
+    """Reconstruct abstract prose from OpenAlex ``abstract_inverted_index``.
+
+    The index maps each word to its positions; sorting placements restores
+    reading order. Missing/malformed index → ``""`` (caller skips the work,
+    matching the other connectors' no-abstract rule).
+    """
+    if not isinstance(inverted_index, dict):
+        return ""
+    placed: list[tuple[int, str]] = []
+    for word, positions in inverted_index.items():
+        if not isinstance(word, str) or not word or not isinstance(positions, list):
+            continue
+        for pos in positions:
+            if isinstance(pos, int) and not isinstance(pos, bool) and pos >= 0:
+                placed.append((pos, word))
+    if not placed:
+        return ""
+    placed.sort(key=lambda item: item[0])
+    return _normalize_whitespace(" ".join(word for _, word in placed))
+
+
+def _openalex_doi(raw_doi: object) -> str:
+    """Normalize an OpenAlex ``doi`` field (a DOI URL or bare DOI) to a DOI."""
+    if not isinstance(raw_doi, str):
+        return ""
+    candidate = raw_doi.strip()
+    lowered = candidate.lower()
+    for prefix in ("https://doi.org/", "http://doi.org/", "doi:"):
+        if lowered.startswith(prefix):
+            candidate = candidate[len(prefix):].strip()
+            break
+    return candidate if DOI_PATTERN.match(candidate) else ""
+
+
+def _openalex_pub_types(raw_type: object) -> tuple[str, ...]:
+    """Map the OpenAlex work ``type`` to a pubType-style label.
+
+    Only the coarse work-type label is emitted — OpenAlex does not expose
+    trial-design metadata, so finer study-design signals stay absent
+    (neutral in ``study_design_tier``) rather than invented. Recognized
+    labels still flow through: ``review``/``editorial``/``letter`` classify
+    low, matching the EuropePMC treatment.
+    """
+    if isinstance(raw_type, str) and raw_type.strip():
+        return (_normalize_whitespace(raw_type),)
+    return ()
+
+
+def parse_openalex_json(payload_bytes: bytes) -> list[Paper]:
+    """Parse an OpenAlex ``/works`` JSON payload into Paper models."""
+    try:
+        payload: object = json.loads(payload_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Invalid OpenAlex JSON payload: {exc}") from exc
+
+    if not isinstance(payload, dict):
+        raise ValueError("OpenAlex payload must be a JSON object")
+
+    results = payload.get("results")
+    if results is None:
+        return []
+    if not isinstance(results, list):
+        raise ValueError("OpenAlex 'results' must be a JSON list")
+
+    papers: list[Paper] = []
+    for idx, entry in enumerate(results):
+        if not isinstance(entry, dict):
+            continue
+
+        raw_title = entry.get("display_name")
+        if not isinstance(raw_title, str):
+            continue
+        title = _normalize_whitespace(raw_title)
+        abstract = _openalex_abstract(entry.get("abstract_inverted_index"))
+        if not title or not abstract:
+            continue
+
+        work_key = _openalex_work_key(entry.get("id"), f"w-{idx}")
+        paper_id = f"openalex:{work_key}"
+        doi = _openalex_doi(entry.get("doi"))
+        if not doi:
+            doi = f"10.0000/openalex.{_sanitize_doi_suffix(work_key)}"
+
+        authors: list[str] = []
+        authorships = entry.get("authorships")
+        if isinstance(authorships, list):
+            for authorship in authorships:
+                if not isinstance(authorship, dict):
+                    continue
+                author = authorship.get("author")
+                if not isinstance(author, dict):
+                    continue
+                raw_name = author.get("display_name")
+                if isinstance(raw_name, str):
+                    cleaned_name = _normalize_whitespace(raw_name)
+                    if cleaned_name:
+                        authors.append(cleaned_name)
+                if len(authors) >= _MAX_OPENALEX_AUTHORS:
+                    break
+        author_tuple = tuple(authors) if authors else ("Unknown",)
+
+        venue = "OpenAlex"
+        location = entry.get("primary_location")
+        if isinstance(location, dict):
+            source = location.get("source")
+            if isinstance(source, dict):
+                raw_venue = source.get("display_name")
+                if isinstance(raw_venue, str) and raw_venue.strip():
+                    venue = _normalize_whitespace(raw_venue)
+
+        papers.append(
+            _build_abstract_paper(
+                paper_id=paper_id,
+                doi=doi,
+                title=title,
+                authors=author_tuple,
+                publication_year=_parse_year(entry.get("publication_year")),
+                venue=venue,
+                abstract=abstract,
+                pub_types=_openalex_pub_types(entry.get("type")),
+                cited_by_count=_parse_cited_by_count(entry.get("cited_by_count")),
+            )
+        )
+    return papers
+
+
 def _validate_query_and_limit(query: str, max_results: int) -> tuple[str, int]:
     cleaned_query = query.strip()
     if not cleaned_query:
@@ -345,6 +485,22 @@ def fetch_europepmc_papers(
     )
     active_fetcher = fetcher if fetcher is not None else default_https_fetcher
     return parse_europepmc_json(active_fetcher(url))
+
+
+def fetch_openalex_papers(
+    query: str,
+    max_results: int = 10,
+    fetcher: Fetcher | None = None,
+) -> list[Paper]:
+    """Query the OpenAlex ``/works`` API and parse results into Paper models."""
+    cleaned_query, limit = _validate_query_and_limit(query, max_results)
+    encoded_query = urllib.parse.quote_plus(cleaned_query)
+    url = (
+        f"{_OPENALEX_WORKS_URL}"
+        f"?search={encoded_query}&per-page={limit}&page=1"
+    )
+    active_fetcher = fetcher if fetcher is not None else default_https_fetcher
+    return parse_openalex_json(active_fetcher(url))
 
 
 # ---------------------------------------------------------------------------
@@ -468,9 +624,55 @@ def fetch_europepmc_page(
                          total_results=total_results)
 
 
+def fetch_openalex_page(
+    query: str,
+    *,
+    cursor: str | None = None,
+    page_size: int = 50,
+    fetcher: Fetcher | None = None,
+) -> ConnectorPage:
+    """Fetch one OpenAlex ``/works`` page; ``cursor`` is the 0-based page index."""
+    cleaned_query, limit = _validate_query_and_limit(query, page_size)
+    page_index = _decode_cursor(cursor)
+    page_number = (page_index if page_index is not None else 0) + 1
+    encoded_query = urllib.parse.quote_plus(cleaned_query)
+    url = (
+        f"{_OPENALEX_WORKS_URL}"
+        f"?search={encoded_query}&per-page={limit}&page={page_number}"
+    )
+    payload = _fetch_page_bytes(url, fetcher)
+    try:
+        papers = parse_openalex_json(payload)
+    except ValueError as exc:
+        raise ConnectorFetchError(f"Malformed OpenAlex feed: {exc}") from exc
+
+    total_results: int | None = None
+    try:
+        decoded: object = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        decoded = None
+    if isinstance(decoded, dict):
+        meta = decoded.get("meta")
+        if isinstance(meta, dict):
+            count = meta.get("count")
+            if isinstance(count, int) and not isinstance(count, bool):
+                total_results = count
+
+    if total_results is not None:
+        has_more = page_number * limit < total_results
+    else:
+        has_more = len(papers) == limit
+    next_cursor = (
+        _encode_cursor(page_number) if has_more else None
+    )
+    return ConnectorPage(papers=tuple(papers), next_cursor=next_cursor,
+                         total_results=total_results)
+
+
 _PAGE_FETCHERS: dict[str, Callable[..., ConnectorPage]] = {
     "arxiv": fetch_arxiv_page,
     "europepmc": fetch_europepmc_page,
+    "openalex": fetch_openalex_page,
 }
 
 
