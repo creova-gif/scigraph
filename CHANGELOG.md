@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
 ### Added
 
 - **OpenAlex connector (TODO-12):** `fetch_openalex_papers` / `parse_openalex_json` query the OpenAlex `/works` API (SSRF-guarded `default_https_fetcher`, `10 MiB` cap) and reconstruct abstracts from `abstract_inverted_index`; works without a usable DOI get a deterministic `10.0000/openalex.<work-key>` fallback, `cited_by_count` and work `type` now populate the existing Paper metadata fields (previously EuropePMC-only). `fetch_openalex_page` joins `_PAGE_FETCHERS`, so `WorkspaceManager.ingest_source(source="openalex", …)` gets cursor pagination, dedup, and politeness for free; `scigraph fetch --source openalex` is exposed alongside arxiv/europepmc.
