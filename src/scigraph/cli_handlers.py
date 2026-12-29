@@ -199,7 +199,11 @@ def _format_reject_reasons(histogram: dict[str, int]) -> str:
 
 
 def _cmd_benchmark(as_json: bool) -> int:
-    metrics = evaluate_benchmark()
+    try:
+        metrics = evaluate_benchmark()
+    except (ValueError, RuntimeError) as exc:
+        sys.stderr.write(f"Benchmark evaluation failed: {exc}\n")
+        return 2
     if as_json:
         payload = json.dumps(metrics.model_dump(mode="json"), sort_keys=True, indent=2)
         sys.stdout.write(payload + "\n")
@@ -359,7 +363,11 @@ def _cmd_report(
             metrics=None,
         )
     else:
-        bundle = run_benchmark_audit()
+        try:
+            bundle = run_benchmark_audit()
+        except (ValueError, RuntimeError) as exc:
+            sys.stderr.write(f"Benchmark audit failed: {exc}\n")
+            return 2
         reports = list(bundle.reports)
         contradictions = bundle.contradictions
         rendered = _render_report(

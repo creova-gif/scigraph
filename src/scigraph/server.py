@@ -1812,11 +1812,23 @@ class SciGraphApp:
 
     def _handle_benchmark(self) -> ServerResponse:
         """Deterministic 30-paper benchmark; payload cached after first run."""
-        return _json_response(HTTPStatus.OK, self._benchmark_audit()["metrics"])
+        try:
+            return _json_response(HTTPStatus.OK, self._benchmark_audit()["metrics"])
+        except (ValueError, RuntimeError) as exc:
+            return _error_response(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                f"Benchmark audit failed: {exc}",
+            )
 
     def _handle_benchmark_audit(self) -> ServerResponse:
         """Full audit bundle: per-paper outcomes, reports, and decoy results."""
-        return _json_response(HTTPStatus.OK, self._benchmark_audit())
+        try:
+            return _json_response(HTTPStatus.OK, self._benchmark_audit())
+        except (ValueError, RuntimeError) as exc:
+            return _error_response(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                f"Benchmark audit failed: {exc}",
+            )
 
     def _handle_needs_review(self, params: dict[str, list[str]]) -> ServerResponse:
         """Read-only view of the workspace's staged needs_review.jsonl queue."""
