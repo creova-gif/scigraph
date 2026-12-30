@@ -229,5 +229,8 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Priority:** P3.
 - **Depends on / blocked by:** all listed residuals resolved (ORCID
   live-verified; reset via operator webhook; multi-org stores via
-  ADR-018). Remaining follow-up: a first-class mailer would remove the
+  ADR-018). Delivery bridge shipped: `scigraph.reset_bridge` +
+  `scripts/password_reset_bridge.py` (SMTP relay, env-only config,
+  path-secret auth, runbook in `docs/ops/password-reset-bridge.md`).
+  Remaining follow-up: a first-class mailer would remove the
   webhook-bridge step but is a deliberate non-goal for local-first.

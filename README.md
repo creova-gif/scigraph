@@ -118,6 +118,8 @@ rate_window_seconds = 60.0
 #   to that HTTPS endpoint; point it at a mail gateway, chatops bridge, or
 #   ticketing hook that forwards the token to the user. SSRF-guarded like
 #   pipeline alert webhooks (public HTTPS + connect-time DNS pinning).
+#   Reference bridge: `python scripts/password_reset_bridge.py` relays the
+#   webhook to SMTP — see docs/ops/password-reset-bridge.md.
 # Optional LLM claim extraction (`workspace ingest --extractor llm`,
 # `watch --extractor llm`; needs `pip install 'axiom-scigraph[llm]'`):
 # llm_model = "gpt-4o-mini"

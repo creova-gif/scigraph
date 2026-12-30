@@ -398,6 +398,7 @@ body {
    Edges stay achromatic — emphasis is stroke weight + neighbor dimming,
    never hue (GRAPHIC_LANGUAGE edge grammar is fixed). */
 .sg-edge-g line, .sg-edge-g path {
+  stroke: var(--sg-ink);
   transition: stroke-width var(--sg-motion-traverse), opacity var(--sg-motion-traverse);
 }
 .sg-graph-field.traversing .sg-edge-g { opacity: 0.28; }
