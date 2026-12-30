@@ -30,7 +30,12 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from scigraph.io_utils import atomic_write_text
 from scigraph.orcid import ORCID_ID_RE
-from scigraph.security import ApiRole, TokenPolicy, hash_bearer_token
+from scigraph.security import (
+    _ROLE_RANK,
+    ApiRole,
+    TokenPolicy,
+    hash_bearer_token,
+)
 
 # OWASP PBKDF2-HMAC-SHA256 recommendation (2023). Stored per-password so the
 # work factor can be raised later without invalidating existing hashes.
@@ -45,6 +50,13 @@ _RESET_TOKEN_PREFIX = "sgreset_"
 _STORE_VERSION: Literal[1] = 1
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class _KeepWorkspace:
+    """Sentinel type for ``update_account``'s tri-state workspace_id."""
+
+
+_KEEP_WORKSPACE = _KeepWorkspace()
 
 
 def _utcnow() -> datetime:
@@ -332,6 +344,55 @@ class AccountStore:
             del self._accounts[normalized]
             self._revoke_sessions_for_locked(normalized)
             self._persist_locked()
+
+    def update_account(
+        self,
+        email: str,
+        *,
+        role: ApiRole | None = None,
+        org_id: str | None = None,
+        label: str | None = None,
+        workspace_id: str | None | _KeepWorkspace = _KEEP_WORKSPACE,
+    ) -> Account:
+        """Update role/org/label/workspace without recreating the account.
+
+        Sessions resolve role and scope live from the account record, so a
+        change takes effect on the next request — no revocation needed.
+        ``workspace_id`` is tri-state: ``_KEEP_WORKSPACE`` (default) leaves
+        it unchanged, ``None`` clears the workspace scope, a slug sets it.
+        """
+        normalized = normalize_email(email)
+        if org_id is not None and not org_id.strip():
+            raise ValueError("org_id must be a non-empty string")
+        if isinstance(workspace_id, str) and not workspace_id.strip():
+            raise ValueError("workspace_id must be a non-empty slug or null")
+        if label is not None and not label.strip():
+            raise ValueError("label must be a non-empty string")
+        if role is not None and role not in _ROLE_RANK:
+            raise ValueError(f"Unknown role: {role}")
+        with self._lock:
+            account = self._accounts.get(normalized)
+            if account is None:
+                raise ValueError(f"Unknown account: {normalized}")
+            updates: dict[str, object] = {}
+            if role is not None:
+                updates["role"] = role
+            if org_id is not None:
+                updates["org_id"] = org_id.strip()
+            if label is not None:
+                updates["label"] = label.strip()[:200]
+            if not isinstance(workspace_id, _KeepWorkspace):
+                updates["workspace_id"] = (
+                    workspace_id.strip()
+                    if isinstance(workspace_id, str)
+                    else None
+                )
+            if not updates:
+                return account
+            updated = account.model_copy(update=updates)
+            self._accounts[normalized] = updated
+            self._persist_locked()
+            return updated
 
     # ---------- password reset ----------
 

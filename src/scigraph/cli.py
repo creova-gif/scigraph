@@ -260,6 +260,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("enable", "Re-enable a disabled account."),
         ("passwd", "Rotate an account password (revokes its sessions)."),
         ("remove", "Delete an account and revoke its sessions."),
+        ("update", "Change role/org/workspace/label (sessions pick it up live)."),
     ):
         sp = account_sub.add_parser(name, help=helptext)
         sp.add_argument(
@@ -292,6 +293,17 @@ def build_parser() -> argparse.ArgumentParser:
             sp.add_argument("--password-stdin", action="store_true",
                             help="Read the new password from stdin (one line) "
                             "instead of prompting.")
+        if name == "update":
+            sp.add_argument("--role", type=str, default=None,
+                            choices=["reader", "ingestor", "adjudicator", "admin"])
+            sp.add_argument("--org", type=str, default=None,
+                            help="New organization ID.")
+            sp.add_argument("--workspace", type=str, default=None,
+                            help="New workspace ID slug (ADR-018 routed mode).")
+            sp.add_argument("--clear-workspace", action="store_true",
+                            help="Clear the workspace scope (org-level account).")
+            sp.add_argument("--label", type=str, default=None,
+                            help="New display label.")
 
     consensus_p = sub.add_parser(
         "consensus",

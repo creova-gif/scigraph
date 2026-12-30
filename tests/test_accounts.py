@@ -886,3 +886,200 @@ class TestPasswordResetEndpoints:
             json.dumps({"email": "a@b.co"}).encode(),
         )
         assert status == 404
+
+
+class TestUpdateAccount:
+    def test_update_role_org_label_workspace(self, tmp_path: Path) -> None:
+        store = _store(tmp_path)
+        updated = store.update_account(
+            "alice@example.edu",
+            role="adjudicator",
+            org_id="other-org",
+            label="Alice A.",
+            workspace_id="ws-9",
+        )
+        assert updated.role == "adjudicator"
+        assert updated.org_id == "other-org"
+        assert updated.label == "Alice A."
+        assert updated.workspace_id == "ws-9"
+        # Persisted and visible to policy resolution.
+        reloaded = AccountStore(tmp_path / "accounts.json")
+        account = reloaded.get_account("alice@example.edu")
+        assert account is not None
+        assert account.role == "adjudicator"
+        assert account.workspace_id == "ws-9"
+
+    def test_workspace_tri_state(self, tmp_path: Path) -> None:
+        store = _store(tmp_path)
+        store.update_account("alice@example.edu", workspace_id="ws-1")
+        # Default sentinel keeps the value untouched.
+        kept = store.update_account("alice@example.edu", role="ingestor")
+        assert kept.workspace_id == "ws-1"
+        # Explicit None clears it.
+        cleared = store.update_account("alice@example.edu", workspace_id=None)
+        assert cleared.workspace_id is None
+
+    def test_noop_returns_account_unchanged(self, tmp_path: Path) -> None:
+        store = _store(tmp_path)
+        before = store.get_account("alice@example.edu")
+        after = store.update_account("alice@example.edu")
+        assert after == before
+
+    def test_unknown_account_and_bad_values(self, tmp_path: Path) -> None:
+        store = _store(tmp_path)
+        with pytest.raises(ValueError, match="Unknown account"):
+            store.update_account("nobody@example.edu", role="admin")
+        with pytest.raises(ValueError, match="Unknown role"):
+            store.update_account("alice@example.edu", role="superuser")  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="org_id"):
+            store.update_account("alice@example.edu", org_id="  ")
+        with pytest.raises(ValueError, match="workspace_id"):
+            store.update_account("alice@example.edu", workspace_id=" ")
+        with pytest.raises(ValueError, match="label"):
+            store.update_account("alice@example.edu", label="")
+
+    def test_sessions_pick_up_role_change_live(self, tmp_path: Path) -> None:
+        store = _store(tmp_path)
+        token = store.authenticate("alice@example.edu", _PASSWORD)
+        assert token is not None
+        policy = store.resolve_session_policy(token)
+        assert policy is not None and policy.role == "reader"
+        store.update_account("alice@example.edu", role="admin")
+        policy = store.resolve_session_policy(token)
+        assert policy is not None and policy.role == "admin"
+        # The session itself is not revoked by an account update.
+        assert store.session_info(token) is not None
+
+    def test_update_does_not_disturb_orcid_link(self, tmp_path: Path) -> None:
+        store = _store(tmp_path)
+        store.link_orcid_id("alice@example.edu", "0000-0002-1825-0097")
+        store.update_account("alice@example.edu", role="admin")
+        account = store.get_account("alice@example.edu")
+        assert account is not None
+        assert account.orcid_id == "0000-0002-1825-0097"
+
+
+class TestAccountAdminEndpoints:
+    def _admin_app(self, tmp_path: Path) -> tuple[SciGraphApp, AccountStore, str, str]:
+        store = AccountStore(tmp_path / "accounts.json")
+        store.add_account(
+            "admin@example.edu", _PASSWORD, role="admin",
+            org_id="demo-org", iterations=1_000,
+        )
+        store.add_account(
+            "alice@example.edu", _PASSWORD, role="reader",
+            org_id="demo-org", iterations=1_000,
+        )
+        gate = AuthGate((), session_resolver=store.resolve_session_policy)
+        app = SciGraphApp(auth_gate=gate, org_id="demo-org", account_store=store)
+
+        def login(email: str) -> str:
+            status, _, body = app.handle_request(
+                "POST", "/api/v1/auth/login",
+                json.dumps({"email": email, "password": _PASSWORD}).encode(),
+            )
+            assert status == 200
+            return str(json.loads(body)["token"])
+
+        return app, store, login("admin@example.edu"), login("alice@example.edu")
+
+    def test_list_accounts_sanitized(self, tmp_path: Path) -> None:
+        app, _, admin_token, reader_token = self._admin_app(tmp_path)
+
+        status, _, body = app.handle_request(
+            "GET", "/api/v1/auth/accounts",
+            incoming_header=f"Bearer {admin_token}",
+        )
+        assert status == 200
+        accounts = json.loads(body)["accounts"]
+        assert len(accounts) == 2
+        for entry in accounts:
+            assert "password_hash" not in entry
+        alice = next(a for a in accounts if a["email"] == "alice@example.edu")
+        assert alice["role"] == "reader"
+        assert alice["org_id"] == "demo-org"
+
+        # Reader role is denied; unauthenticated is gated.
+        status, _, _ = app.handle_request(
+            "GET", "/api/v1/auth/accounts",
+            incoming_header=f"Bearer {reader_token}",
+        )
+        assert status == 403
+        status, _, _ = app.handle_request("GET", "/api/v1/auth/accounts")
+        assert status == 401
+
+    def test_update_via_endpoint(self, tmp_path: Path) -> None:
+        app, store, admin_token, _ = self._admin_app(tmp_path)
+
+        status, _, body = app.handle_request(
+            "POST", "/api/v1/auth/accounts/update",
+            json.dumps(
+                {
+                    "email": "alice@example.edu",
+                    "role": "ingestor",
+                    "org_id": "other-org",
+                    "workspace_id": "ws-3",
+                    "label": "Alice",
+                }
+            ).encode(),
+            incoming_header=f"Bearer {admin_token}",
+        )
+        assert status == 200
+        account = json.loads(body)["account"]
+        assert account["role"] == "ingestor"
+        assert account["workspace_id"] == "ws-3"
+        assert "password_hash" not in account
+        stored = store.get_account("alice@example.edu")
+        assert stored is not None and stored.role == "ingestor"
+
+        # workspace_id:null clears; absent key keeps.
+        status, _, body = app.handle_request(
+            "POST", "/api/v1/auth/accounts/update",
+            json.dumps({"email": "alice@example.edu", "workspace_id": None}).encode(),
+            incoming_header=f"Bearer {admin_token}",
+        )
+        assert status == 200
+        assert json.loads(body)["account"]["workspace_id"] is None
+
+        # Bad payloads and unknown accounts fail closed.
+        for bad in (
+            b"not json",
+            b"[1]",
+            b"{}",
+            b'{"email": 1}',
+            b'{"email": "alice@example.edu", "role": 1}',
+            b'{"email": "alice@example.edu", "workspace_id": 1}',
+        ):
+            status, _, _ = app.handle_request(
+                "POST", "/api/v1/auth/accounts/update", bad,
+                incoming_header=f"Bearer {admin_token}",
+            )
+            assert status == 400
+        status, _, _ = app.handle_request(
+            "POST", "/api/v1/auth/accounts/update",
+            json.dumps({"email": "alice@example.edu", "role": "superuser"}).encode(),
+            incoming_header=f"Bearer {admin_token}",
+        )
+        assert status == 400
+        status, _, _ = app.handle_request(
+            "POST", "/api/v1/auth/accounts/update",
+            json.dumps({"email": "ghost@example.edu", "role": "admin"}).encode(),
+            incoming_header=f"Bearer {admin_token}",
+        )
+        assert status == 400
+
+        # Method check.
+        status, _, _ = app.handle_request(
+            "GET", "/api/v1/auth/accounts/update",
+            incoming_header=f"Bearer {admin_token}",
+        )
+        assert status == 405
+
+    def test_update_requires_accounts(self) -> None:
+        app = SciGraphApp()
+        status, _, _ = app.handle_request("GET", "/api/v1/auth/accounts")
+        assert status == 404
+        status, _, _ = app.handle_request(
+            "POST", "/api/v1/auth/accounts/update", b"{}"
+        )
+        assert status == 404

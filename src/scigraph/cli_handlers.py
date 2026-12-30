@@ -35,7 +35,7 @@ from ingest.extractor import (
 from ingest.providers import ClaimExtractor, ExtractionBudget
 from ingest.quality import deterministic_quality_signals, merge_study_quality
 from ingest.verifier import verify_paper_claims
-from scigraph.accounts import AccountStore
+from scigraph.accounts import _KEEP_WORKSPACE, AccountStore, _KeepWorkspace
 from scigraph.adjudication import AdjudicationVerdict
 from scigraph.alerts import build_alert_payload, dispatch_webhook_alert
 from scigraph.config import load_scigraph_config
@@ -1970,6 +1970,37 @@ def _cmd_account(args: argparse.Namespace) -> int:
         if action == "remove":
             store.remove_account(args.email)
             sys.stdout.write(f"Removed {args.email} (sessions revoked).\n")
+            return 0
+
+        if action == "update":
+            if args.workspace is not None and args.clear_workspace:
+                sys.stderr.write(
+                    "account update: --workspace and --clear-workspace are "
+                    "mutually exclusive\n"
+                )
+                return 2
+            workspace_id: str | None | _KeepWorkspace = _KEEP_WORKSPACE
+            if args.clear_workspace:
+                workspace_id = None
+            elif args.workspace is not None:
+                workspace_id = args.workspace
+            account = store.update_account(
+                args.email,
+                role=args.role,
+                org_id=args.org,
+                label=args.label,
+                workspace_id=workspace_id,
+            )
+            sys.stdout.write(
+                f"Updated {account.email} "
+                f"(role={account.role}, org={account.org_id}"
+                + (
+                    f", workspace={account.workspace_id}"
+                    if account.workspace_id
+                    else ", workspace=—"
+                )
+                + ")\n"
+            )
             return 0
 
         sys.stderr.write(f"Unknown account action: {action}\n")

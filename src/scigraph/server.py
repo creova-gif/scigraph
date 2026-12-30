@@ -17,7 +17,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import FrameType
-from typing import Any, get_args
+from typing import Any, cast, get_args
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -29,7 +29,7 @@ from graph.scoring import compute_topic_consensus, score_claim_evidence
 from graph.store import GraphSQLiteStore, load_graph_json
 from ingest.extractor import extract_claims_from_paper
 from ingest.verifier import verify_paper_claims
-from scigraph.accounts import AccountStore
+from scigraph.accounts import _KEEP_WORKSPACE, AccountStore, _KeepWorkspace
 from scigraph.adjudication import (
     AdjudicationReadModel,
     AdjudicationRequest,
@@ -1034,6 +1034,8 @@ class SciGraphApp:
                 or (path.startswith("/api/v1/watches/") and method == "DELETE")
                 or path == "/api/v1/auth/sessions"
                 or path == "/api/v1/auth/sessions/revoke"
+                or path == "/api/v1/auth/accounts"
+                or path == "/api/v1/auth/accounts/update"
             )
             required_role: ApiRole = (
                 "admin"
@@ -1203,6 +1205,18 @@ class SciGraphApp:
                     allow="POST",
                 )
             return self._handle_auth_sessions_revoke(body)
+        if path == "/api/v1/auth/accounts":
+            return self._require_get(
+                method, lambda: self._handle_auth_accounts()
+            )
+        if path == "/api/v1/auth/accounts/update":
+            if method != "POST":
+                return _error_response(
+                    HTTPStatus.METHOD_NOT_ALLOWED,
+                    f"Method {method} not allowed",
+                    allow="POST",
+                )
+            return self._handle_auth_accounts_update(body)
         if path == "/api/v1/auth/orcid/start":
             if method != "GET":
                 return _error_response(
@@ -1818,6 +1832,85 @@ class SciGraphApp:
                 HTTPStatus.BAD_REQUEST, "unknown or already-revoked session"
             )
         return _json_response(HTTPStatus.OK, {"revoked": True})
+
+    # ---------- account administration ----------
+
+    def _handle_auth_accounts(self) -> ServerResponse:
+        store = self.account_store
+        if store is None:
+            return _error_response(
+                HTTPStatus.NOT_FOUND, "Account auth is not enabled on this server"
+            )
+        # password_hash never leaves the store boundary.
+        accounts = [
+            account.model_dump(exclude={"password_hash"})
+            for account in store.list_accounts()
+        ]
+        return _json_response(HTTPStatus.OK, {"accounts": accounts})
+
+    def _handle_auth_accounts_update(self, body: bytes) -> ServerResponse:
+        store = self.account_store
+        if store is None:
+            return _error_response(
+                HTTPStatus.NOT_FOUND, "Account auth is not enabled on this server"
+            )
+        if len(body) > MAX_REQUEST_BYTES:
+            return _error_response(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                f"Request body exceeds {MAX_REQUEST_BYTES} bytes",
+            )
+        try:
+            decoded = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, f"Invalid JSON payload: {exc}")
+        if not isinstance(decoded, dict):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST, "Request body must be a JSON object"
+            )
+        email = decoded.get("email")
+        if not isinstance(email, str) or not email:
+            return _error_response(
+                HTTPStatus.BAD_REQUEST, "Request body must contain 'email' string"
+            )
+        role = decoded.get("role")
+        if role is not None and not isinstance(role, str):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST, "'role' must be a string"
+            )
+        org_id = decoded.get("org_id")
+        if org_id is not None and not isinstance(org_id, str):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST, "'org_id' must be a string"
+            )
+        label = decoded.get("label")
+        if label is not None and not isinstance(label, str):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST, "'label' must be a string"
+            )
+        # workspace_id is tri-state: absent keeps, null clears, string sets.
+        workspace_id: str | None | _KeepWorkspace = _KEEP_WORKSPACE
+        if "workspace_id" in decoded:
+            raw_workspace = decoded["workspace_id"]
+            if raw_workspace is not None and not isinstance(raw_workspace, str):
+                return _error_response(
+                    HTTPStatus.BAD_REQUEST,
+                    "'workspace_id' must be a string or null",
+                )
+            workspace_id = raw_workspace
+        try:
+            account = store.update_account(
+                email,
+                role=cast(ApiRole, role) if role is not None else None,
+                org_id=org_id,
+                label=label,
+                workspace_id=workspace_id,
+            )
+        except ValueError as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
+        return _json_response(
+            HTTPStatus.OK,
+            {"account": account.model_dump(exclude={"password_hash"})},
+        )
 
     # ---------- password reset ----------
 
