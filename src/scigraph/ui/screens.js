@@ -1192,6 +1192,7 @@
         api("/api/v1/adjudications"),
         SG.accountsEnabled() ? api("/api/v1/auth/me") : Promise.resolve(null),
         SG.accountsEnabled() ? api("/api/v1/auth/sessions") : Promise.resolve(null),
+        SG.accountsEnabled() ? api("/api/v1/auth/accounts") : Promise.resolve(null),
       ]);
       var health = results[0].status === "fulfilled" ? results[0].value : null;
       var audit = results[1].status === "fulfilled" ? (results[1].value.events || []) : null;
@@ -1200,6 +1201,8 @@
       var me = results[4].status === "fulfilled" ? results[4].value : null;
       var sessionsResp = results[5].status === "fulfilled" ? results[5].value : null;
       var sessions = sessionsResp && sessionsResp.sessions ? sessionsResp.sessions : null;
+      var accountsResp = results[6].status === "fulfilled" ? results[6].value : null;
+      var accounts = accountsResp && accountsResp.accounts ? accountsResp.accounts : null;
       var hasToken = !!SG.token();
       el.innerHTML =
         '<div class="sg-crumbs">OUTPUTS / <b>WORKSPACE SETTINGS</b></div>'
@@ -1240,6 +1243,33 @@
                 }).join("") + "</ul>"
               : SG.emptyState("No active sessions."))
             + '<div id="sg-sess-msg" class="sg-caption sg-muted"></div>'
+            + "</div></section>"
+          : "")
+        + (me && me.role === "admin" && accounts !== null
+          ? '<section class="sg-panel"><div class="sg-panel-head"><span>MEMBERS</span><span>'
+            + accounts.length + "</span></div><div class='sg-panel-body'>"
+            + (accounts.length
+              ? "<ul class='sg-list'>" + accounts.map(function (a) {
+                  var roleOpts = ["reader", "ingestor", "adjudicator", "admin"].map(function (r) {
+                    return "<option value='" + r + "'" + (a.role === r ? " selected" : "") + ">"
+                      + r.toUpperCase() + "</option>";
+                  }).join("");
+                  return "<li class='sg-mono-data'>" + esc(a.email || "?")
+                    + " · org " + esc(a.org_id || "—")
+                    + " · ws " + esc(a.workspace_id || "—")
+                    + (a.orcid_id ? " · orcid " + esc(a.orcid_id) : "")
+                    + (a.disabled ? " · DISABLED" : "")
+                    + " <select class='sg-input' style='width:auto;display:inline-block' "
+                    + "data-sg-role-for='" + esc(a.email) + "' aria-label='Role for "
+                    + esc(a.email) + "'>" + roleOpts + "</select>"
+                    + " <button class='sg-btn small' data-sg-role-save='"
+                    + esc(a.email) + "'>SAVE</button></li>";
+                }).join("") + "</ul>"
+              : SG.emptyState("No accounts."))
+            + '<div id="sg-acct-msg" class="sg-caption sg-muted"></div>'
+            + '<p class="sg-small sg-muted" style="margin-top:8px">Role changes apply '
+            + 'to live sessions on the next request. Org/workspace scope and '
+            + 'provisioning use <code class="mono">scigraph account</code>.</p>'
             + "</div></section>"
           : "")
         + '<section class="sg-panel"><div class="sg-panel-head"><span>AUTH — BEARER TOKEN</span></div><div class="sg-panel-body">'
@@ -1317,6 +1347,26 @@
             setTimeout(function () { location.reload(); }, 600);
           }).catch(function (err) {
             if (sessMsg) sessMsg.textContent = "revoke failed: " + (err.message || err);
+          });
+        });
+      });
+      var acctMsg = document.getElementById("sg-acct-msg");
+      document.querySelectorAll("[data-sg-role-save]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var email = btn.getAttribute("data-sg-role-save");
+          var select = document.querySelector(
+            "[data-sg-role-for='" + email + "']");
+          var role = select ? select.value : null;
+          if (!role) { if (acctMsg) acctMsg.textContent = "no role selected"; return; }
+          api("/api/v1/auth/accounts/update", {
+            method: "POST",
+            body: JSON.stringify({ email: email, role: role }),
+          }).then(function () {
+            if (acctMsg) acctMsg.textContent = "role updated for " + email;
+            SG.announce("Role updated");
+            setTimeout(function () { location.reload(); }, 600);
+          }).catch(function (err) {
+            if (acctMsg) acctMsg.textContent = "update failed: " + (err.message || err);
           });
         });
       });

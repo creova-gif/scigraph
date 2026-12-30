@@ -218,6 +218,12 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
     one-way token digest) with an ACTIVE SESSIONS panel + revoke buttons in
     S12 Settings for admin accounts.
   - ~~**`accounts.json` file permissions:**~~ RESOLVED — `_persist_locked` enforces `0600` on POSIX after every atomic write.
+  - ~~**Member/role management:**~~ RESOLVED — `scigraph account update`
+    (role/org/workspace/label in place; sessions pick changes up live
+    since `resolve_session_policy` reads the account record per request),
+    admin-only `GET /api/v1/auth/accounts` (password_hash never leaves
+    the store) + `POST /api/v1/auth/accounts/update`, and a MEMBERS panel
+    in S12 Settings for admin accounts.
 - **Context:** `docs/adr/016-accounts-and-sales-led-commercial-surface.md`.
 - **Effort estimate:** human M / CC M total.
 - **Priority:** P3.

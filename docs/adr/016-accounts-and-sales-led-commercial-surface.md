@@ -22,7 +22,10 @@ without an operator hand-editing a token policy file.
 
 1. **Accounts are operator-provisioned, never self-serve.** A new
    `scigraph account` CLI (`add`, `list`, `disable`, `enable`, `passwd`,
-   `remove`) manages users in a single JSON store (`accounts.json`).
+   `remove`, `update`) manages users in a single JSON store
+   (`accounts.json`). `update` changes role/org/workspace/label in place —
+   sessions resolve policy live from the account record, so no revocation
+   is needed (added post-ADR; see CHANGELOG).
    `scigraph serve --accounts <file>` enables the auth surface. This
    mirrors the commercial model: licenses are issued by sales and
    credentials handed out of band.
