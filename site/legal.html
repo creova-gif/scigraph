@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Legal — scigraph (draft)</title>
-<meta name="description" content="scigraph legal stub: the MIT license governs the software. Privacy: this site is static with no tracking. Terms of service for hosted surfaces: draft pending counsel — nothing here is a binding agreement.">
+<meta name="description" content="scigraph legal stub: the MIT license governs the software. Privacy: this site is static with no tracking; product data handling documented as facts pending counsel. Terms of service for hosted surfaces: draft — nothing here is a binding agreement.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Legal — scigraph (draft)">
 <meta property="og:description" content="The MIT license governs the software. This site is static with no tracking. Hosted terms are draft pending counsel.">
@@ -45,22 +45,34 @@
 
     <div class="prose" style="margin-top:32px">
       <h2>1 · Software license</h2>
-      <p>The scigraph source code is released under the <a href="https://github.com/creova-gif/scigraph/blob/main/LICENSE">MIT License</a> (see <span class="mono">LICENSE</span>). The MIT license is the only license that currently exists — there is no commercial or hosted-service license because there is no hosted service.</p>
+      <p>The scigraph source code is released under the <a href="https://github.com/creova-gif/scigraph/blob/main/LICENSE">MIT License</a> (see <span class="mono">LICENSE</span>). The MIT license is the only license that currently exists — there is no commercial or hosted-service license because there is no hosted service operated by us.</p>
 
       <h2>2 · This website</h2>
       <p>This site is a static collection of HTML/CSS files. There are no accounts, no forms that POST to us, no cookies, no trackers, and no analytics. The only external requests are Google Fonts (served by Google when you load a page) and links you choose to follow to github.com.</p>
 
-      <h2>3 · Privacy</h2>
-      <p>Because the site is static, we collect nothing through it. Your interaction with GitHub (issues, advisories) is governed by GitHub's own terms and privacy policy — we see whatever GitHub shows maintainers of public repositories.</p>
+      <h2>3 · Product data handling (facts, not policy)</h2>
+      <p>scigraph is local-first: corpora, claim graphs, and workspaces live on the operator&rsquo;s own machine or host. When <span class="mono">scigraph serve --accounts</span> is enabled, the deployment stores an <span class="mono">accounts.json</span> file containing account email, role, org/workspace scope, a PBKDF2-SHA256 password hash (600k iterations), optional ORCID iD, session-token SHA-256 digests, and password-reset-token digests. Passwords and reset tokens are never stored in the clear. Sign-in sessions are bearer tokens held by the client; the server stores only their digests and supports revocation.</p>
+      <p>Outbound network calls happen only where the operator configures them: ORCID sign-in talks to orcid.org; the optional <span class="mono">password_reset_webhook_url</span> and pipeline alert webhooks POST to operator-chosen HTTPS endpoints; optional LLM extraction sends paper text to the configured provider. There is no telemetry, phone-home, or license check-in.</p>
 
-      <h2>4 · Product claims</h2>
+      <h2>4 · Privacy</h2>
+      <p>Because the site is static, we collect nothing through it. Your interaction with GitHub (issues, advisories) is governed by GitHub&rsquo;s own terms and privacy policy — we see whatever GitHub shows maintainers of public repositories. For self-hosted deployments, privacy obligations sit with the operator; for any future hosted surface, a real privacy policy is required before launch and does not yet exist.</p>
+
+      <h2>5 · Product claims</h2>
       <p>Descriptions of scigraph&rsquo;s behavior on this site mirror the README and the codebase. Where we state a number, it carries its corpus qualifier. Where we have not measured something, we say so. If you believe a claim on this site is inaccurate, that is a bug — report it.</p>
 
-      <h2>5 · No warranty</h2>
-      <p>Per the MIT License: the software is provided "as is", without warranty of any kind. scigraph is a verification instrument — its outputs support human judgment; they are not a substitute for expert review, and &ldquo;verified source&rdquo; does not mean &ldquo;scientific truth.&rdquo;</p>
+      <h2>6 · No warranty</h2>
+      <p>Per the MIT License: the software is provided &ldquo;as is&rdquo;, without warranty of any kind. scigraph is a verification instrument — its outputs support human judgment; they are not a substitute for expert review, and &ldquo;verified source&rdquo; does not mean &ldquo;scientific truth.&rdquo;</p>
 
-      <h2>6 · Changes register</h2>
-      <p class="mono" style="font-size:12px">draft · 2026 — placeholder pending legal review<br>this page will be replaced by real terms before any hosted/commercial surface ships</p>
+      <h2>7 · Open items for counsel</h2>
+      <p class="mono" style="font-size:12px">the following are known gaps, listed so review can be scoped:<br>
+      · Terms of service for hosted/eval-license deployments (accounts, sessions, ORCID sign-in)<br>
+      · Privacy policy covering account email, session metadata, and operator webhook payloads<br>
+      · Data-processing terms if customer corpora transit a hosted or managed deployment<br>
+      · Liability/indemnity posture for AI-assisted claim extraction outputs<br>
+      · Export-control and jurisdiction review for the sales-led commercial surface</p>
+
+      <h2>8 · Changes register</h2>
+      <p class="mono" style="font-size:12px">draft · 2026-12 — placeholder pending legal review<br>this page will be replaced by real terms before any hosted/commercial surface ships</p>
     </div>
   </section>
 

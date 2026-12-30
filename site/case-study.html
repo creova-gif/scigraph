@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Case study — scigraph (template)</title>
+<meta name="description" content="scigraph case-study template: structure and honesty qualifiers for publishing a customer story. All figures are placeholders — no customer material has been approved for publication yet.">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-nav">
+  <a class="brand" href="index.html"><img src="assets/wordmark-extended.svg" alt="scigraph[I×C×O]" width="220" height="28"></a>
+  <nav aria-label="Site">
+    <a href="docs.html">DOCS</a>
+    <a href="security.html">SECURITY</a>
+    <a href="changelog.html">CHANGELOG</a>
+    <a href="status.html">STATUS</a>
+    <a href="pricing.html">PRICING</a>
+    <a href="methodology.html">METHODOLOGY</a>
+    <a class="cta" href="contact.html">CONTACT</a>
+  </nav>
+</header>
+
+<main id="main" class="wrap">
+
+  <section class="section" style="border-bottom:none;padding-top:64px" aria-labelledby="cs-h">
+    <div class="tag">Case study — template, awaiting customer material</div>
+    <h1 id="cs-h">{{HEADLINE}}</h1>
+    <p class="lede" style="margin-top:16px">{{ONE-LINE SUMMARY — the outcome in plain language, with its corpus qualifier}}</p>
+
+    <div class="callout draft" role="note" style="margin-top:24px">
+      <strong>TEMPLATE — NOT PUBLISHED.</strong> Every <span class="mono">{{SLOT}}</span> below is a placeholder. No figure on this page is a measurement until a customer approves their own numbers. This page is <span class="mono">noindex</span> and unlinked; publish it only after the customer reviews their data and signs off on naming/withholding.
+    </div>
+
+    <div class="two-col" style="gap:48px;margin-top:40px;align-items:start">
+      <div class="prose">
+        <h2>The problem</h2>
+        <p>{{CUSTOMER SITUATION — corpus size, review backlog, what manual verification cost them}}</p>
+
+        <h2>What ran</h2>
+        <p>{{DEPLOYMENT — on-prem / hosted eval, pipeline stages used, extractor configuration. State what was measured, not what was hoped.}}</p>
+
+        <h2>What it found</h2>
+        <p>{{OUTCOME — claims corrected, contradictions stamped, rejects retained with reasons. Name the failure classes, not just the count.}}</p>
+
+        <blockquote class="card" style="margin-top:32px;padding:24px">
+          <p style="margin:0;font-size:15px;line-height:1.7">&ldquo;{{CUSTOMER QUOTE — verbatim, approved in writing}}&rdquo;</p>
+          <p class="mono" style="font-size:10px;color:var(--sg-ink-45);margin:12px 0 0">{{NAME · ROLE · NAME-WITHHELD-PER-AGREEMENT}}</p>
+        </blockquote>
+      </div>
+
+      <aside aria-label="Run figures">
+        <div class="card" style="padding:0">
+          <div class="cs-stat"><span class="v">{{N1}}</span><span class="l">{{LABEL 1 — e.g. PAPERS INGESTED}}</span></div>
+          <div class="cs-stat"><span class="v">{{N2}}</span><span class="l">{{LABEL 2 — e.g. CLAIMS EXTRACTED}}</span></div>
+          <div class="cs-stat"><span class="v">{{N3}}</span><span class="l">{{LABEL 3 — e.g. REJECTED, REASONS RETAINED}}</span></div>
+          <div class="cs-stat"><span class="v">{{N4}}</span><span class="l">{{LABEL 4 — e.g. CONTRADICTIONS STAMPED}}</span></div>
+          <div class="cs-stat"><span class="v">{{N5}}</span><span class="l">{{LABEL 5 — e.g. WALL CLOCK · DEPLOYMENT MODE}}</span></div>
+        </div>
+        <p class="caption" style="margin-top:16px">Every figure carries its corpus qualifier — these are this customer&rsquo;s run on their corpus, not a benchmark, and they do not generalize.</p>
+      </aside>
+    </div>
+
+    <div class="callout" role="note" style="margin-top:40px">
+      <span class="mono">PUBLISH CHECKLIST — before this page goes live:<br>
+      □ customer reviewed their own figures and approved publication<br>
+      □ naming / withholding decision confirmed in writing<br>
+      □ quote approved verbatim<br>
+      □ remove this banner, the noindex tag, and every {{SLOT}} marker<br>
+      □ add the page to nav + sitemap.xml</span>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <span>SCIGRAPH &middot; scigraph[I&times;C&times;O] &middot; MIT licensed</span>
+  <span class="honesty">&#9632; VERIFIED SOURCE &ne; SCIENTIFIC TRUTH</span>
+  <span><a href="index.html">home</a><a href="docs.html">docs</a><a href="security.html">security</a><a href="changelog.html">changelog</a><a href="status.html">status</a><a href="contact.html">contact</a><a href="pricing.html">pricing</a><a href="methodology.html">methodology</a><a href="signin.html">sign in</a><a href="careers.html">careers</a><a href="research-log.html">research log</a></span>
+</footer>
+</body>
+</html>

@@ -581,6 +581,33 @@ td .mono, .mono td { font-family: var(--sg-font-mono); font-size: 12.5px; }
 .ladder .r .d { color: var(--sg-ink-70); }
 .ladder .r .o { color: var(--sg-ink-62); font-size: 12px; letter-spacing: .1em; border-left: 1px solid var(--sg-ink-10); white-space: nowrap; }
 
+/* ---------- case-study stat rows (S27 template) ---------- */
+
+.cs-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--sg-ink-10);
+}
+.cs-stat:last-child { border-bottom: none; }
+.cs-stat .v {
+  font-family: var(--sg-font-mono);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--sg-ink);
+}
+.cs-stat .l {
+  font-family: var(--sg-font-mono);
+  font-size: 10px;
+  letter-spacing: .1em;
+  color: var(--sg-ink-62);
+  text-transform: uppercase;
+  text-align: right;
+}
+
 /* ---------- motion ---------- */
 
 @media (prefers-reduced-motion: no-preference) {
