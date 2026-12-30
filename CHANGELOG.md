@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-29
+
 ### Added
 
 - **Study-quality signals (TODO-12 / EXP-E):** `Paper.quality_signals` now carries an optional `StudyQualitySignals` record — fine-grained `StudyDesign` (RCT, meta-analysis, systematic review, cohort, case-control, cross-sectional, case-series, other) and a three-level `RiskOfBias` judgment, each bound to a verbatim evidence quote from `full_text`. Two source channels merge by per-field consensus in `ingest/quality.py`: deterministic author-declared design-phrase detection (evidence = matched surface text, attested by construction) and provider-emitted `ClaimProposal.quality` objects, whose evidence must be an exact `full_text` substring. Conflicting values across sources resolve to absent — disagreement is never evidence — and a `None` merge clears stale signals on re-ingest. The extraction prompt documents the optional `quality` object (repeat the same judgment on every claim; never guess). Wired at both ingest boundaries: `WorkspaceManager.ingest_papers` (regex + provider paths) and the single-store CLI ingest.
