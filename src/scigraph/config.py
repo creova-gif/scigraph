@@ -22,6 +22,7 @@ class SciGraphConfig(BaseModel):
     orcid_redirect_uri: str | None = None
     orcid_member_base_url: str = "https://orcid.org"
     orcid_public_api_url: str = "https://pub.orcid.org"
+    password_reset_webhook_url: str | None = None
     llm_base_url: str | None = None
     llm_model: str | None = None
     llm_api_key_env: str | None = None

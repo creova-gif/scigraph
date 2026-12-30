@@ -87,7 +87,11 @@ without an operator hand-editing a token policy file.
 - **Org scoping is single-org per deployment**: all accounts must share
   the server's `--org`/config `default_org`. Multi-org account stores
   would need per-request org routing — deliberately deferred.
-- **No password reset flow** — `scigraph account passwd` is the reset
-  path (operator-mediated, matching the license model).
+- **Password reset is webhook-mediated, not email-native** — amended
+  2026-12-29: `password_reset_webhook_url` delivers single-use
+  `sgreset_` tokens through the operator's own channel (mail gateway,
+  chatops bridge, ticketing hook). This preserves the no-mail-dependency
+  local-first posture while still giving users a self-serve path;
+  `scigraph account passwd` remains the operator-mediated fallback.
 - **ORCID sign-in is not implemented** — the S26 design shows it as a
   hosted-deployment option; it requires an OAuth provider decision.

@@ -199,9 +199,14 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
     `/read-limited` is Member-API-only so limited-visibility emails are
     unreachable for public clients). Operator links with
     `scigraph account add --orcid <iD>`.
-  - **Self-serve password reset:** reset is operator-mediated via
-    `scigraph account passwd`; an email-based reset flow needs an email
-    dependency the local-first tool does not otherwise have.
+  - ~~**Self-serve password reset:**~~ RESOLVED — `POST
+    /api/v1/auth/password-reset/request|confirm` mint/consume single-use
+    `sgreset_` tokens (SHA-256 digest persisted, 1 h TTL, one live token per
+    account); delivery rides `password_reset_webhook_url` in `scigraph.toml`
+    — the same SSRF-guarded webhook seam as pipeline alerts, so the
+    operator's bridge forwards the token to the user (no mail dependency
+    added). `scigraph account passwd` remains the operator-mediated path.
+    S26 shows a FORGOT PASSWORD pane when configured.
   - ~~**Multi-org account stores:**~~ RESOLVED (ADR-018) — routed serving
     mode: `serve --workspace-root R --tokens|--accounts` without
     `--org`/`--workspace` resolves `(org_id, workspace_id)` per request
@@ -216,5 +221,7 @@ Deferred items from plan reviews. Each entry carries enough context to pick up c
 - **Context:** `docs/adr/016-accounts-and-sales-led-commercial-surface.md`.
 - **Effort estimate:** human M / CC M total.
 - **Priority:** P3.
-- **Depends on / blocked by:** reset flow needs email infrastructure
-  decision; ORCID done (live-verified).
+- **Depends on / blocked by:** all listed residuals resolved (ORCID
+  live-verified; reset via operator webhook; multi-org stores via
+  ADR-018). Remaining follow-up: a first-class mailer would remove the
+  webhook-bridge step but is a deliberate non-goal for local-first.

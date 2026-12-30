@@ -49,6 +49,18 @@ window.SG = (function () {
   async function me() {
     return api("/api/v1/auth/me");
   }
+  async function requestPasswordReset(email) {
+    return api("/api/v1/auth/password-reset/request", {
+      method: "POST",
+      body: JSON.stringify({ email: email }),
+    });
+  }
+  async function confirmPasswordReset(token, password) {
+    return api("/api/v1/auth/password-reset/confirm", {
+      method: "POST",
+      body: JSON.stringify({ token: token, password: password }),
+    });
+  }
 
   async function api(path, options) {
     const opts = options || {};
@@ -434,6 +446,8 @@ window.SG = (function () {
     login: login,
     logout: logout,
     me: me,
+    requestPasswordReset: requestPasswordReset,
+    confirmPasswordReset: confirmPasswordReset,
     absence: absence,
     unmapped: unmapped,
     working: working,

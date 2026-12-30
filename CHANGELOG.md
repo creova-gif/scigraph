@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Self-serve password reset (TODO-16):** `POST /api/v1/auth/password-reset/request` mints a single-use `sgreset_…` token (SHA-256 digest only persists, 1-hour TTL, one live token per account — re-request invalidates the prior) and delivers it through an operator-configured `password_reset_webhook_url` in `scigraph.toml`. The webhook POST is SSRF-guarded exactly like pipeline alerts (public-HTTPS validation + connect-time DNS pinning, redirects blocked, injectable `sender` seam for tests); the endpoint always answers a generic `accepted` so it never reveals whether an email exists. `POST /api/v1/auth/password-reset/confirm` consumes the token, rotates the password under the same 12–1024 policy as `change_password`, and revokes all sessions for the account. Both endpoints are auth-exempt (the token IS the credential) and share a 10 req/min/IP limiter. Delivery failures degrade to a `safe_warn` log line — the token stays valid for its TTL. S26 sign-in gains a FORGOT PASSWORD pane (request) and a reset-confirm pane that also deep-links from `?reset_token=…`; `SG.requestPasswordReset`/`SG.confirmPasswordReset` added to `sg.js`.
+
 ## [0.7.0] - 2026-12-29
 
 ### Added

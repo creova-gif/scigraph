@@ -625,6 +625,11 @@ def _cmd_serve(
                         public_api_url=cfg.orcid_public_api_url,
                     )
                 )
+        if cfg.password_reset_webhook_url is not None and account_store is None:
+            sys.stderr.write(
+                "warning: password_reset_webhook_url configured but "
+                "--accounts not given — self-serve password reset disabled.\n"
+            )
 
         if (
             tokens is None
@@ -679,6 +684,7 @@ def _cmd_serve(
             workspace_id=workspace,
             account_store=account_store,
             orcid_client=orcid_client,
+            password_reset_webhook_url=cfg.password_reset_webhook_url,
         )
         server = _resolve_cli_attr("create_http_server", create_http_server)(
             resolved_host, resolved_port, app
