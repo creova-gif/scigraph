@@ -36,4 +36,6 @@ no build step, no external JS. Only external dependency: Google Fonts
   need counsel before any commercial surface ships.
 - **Contact endpoint** — no public email exists; contact form routes to GitHub
   issues. Publish a real address if desired.
-- **Case study (S27)** — skipped; no customer/case material exists to cite.
+- **Case study (S27)** — `case-study.html` is a `noindex` template with
+  `{{SLOT}}` placeholders and a publish checklist; needs customer-approved
+  figures, quote, and naming decision before it can go live.
