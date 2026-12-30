@@ -42,6 +42,7 @@ from scigraph.exporters import (
     export_sarif_v210,
     render_markdown_report,
 )
+from scigraph.io_utils import safe_warn
 from scigraph.models import (
     ContradictionPair,
     EffectDirection,
@@ -54,6 +55,7 @@ from scigraph.models import (
     rederive_untrusted_doi_provenance,
 )
 from scigraph.orcid import OrcidClient, OrcidError, generate_pkce_pair
+from scigraph.password_reset import deliver_reset_token
 from scigraph.security import (
     ApiRole,
     AuthDecision,
@@ -80,6 +82,14 @@ _REQUEST_SCOPE: ContextVar[tuple[str, str] | None] = ContextVar(
 # Browser-facing ORCID OAuth endpoints (GET only, auth-exempt).
 _ORCID_AUTH_PATHS = frozenset(
     {"/api/v1/auth/orcid/start", "/api/v1/auth/orcid/callback"}
+)
+# Self-serve password reset (POST only, auth-exempt, rate-limited in-handler).
+# The reset token is the credential — no Bearer token exists yet.
+_PASSWORD_RESET_PATHS = frozenset(
+    {
+        "/api/v1/auth/password-reset/request",
+        "/api/v1/auth/password-reset/confirm",
+    }
 )
 _ORCID_STATE_TTL_SECONDS = 600.0
 _ORCID_STATE_MAX = 1024
@@ -762,11 +772,17 @@ class SciGraphApp:
         workspace_id: str | None = None,
         account_store: AccountStore | None = None,
         orcid_client: OrcidClient | None = None,
+        password_reset_webhook_url: str | None = None,
+        password_reset_sender: Callable[[str, bytes], int] | None = None,
     ) -> None:
         if graph is not None and workspace_manager is not None:
             raise ValueError("Cannot configure both an explicit graph and a workspace_manager")
         if orcid_client is not None and account_store is None:
             raise ValueError("orcid_client requires account_store")
+        if password_reset_webhook_url is not None and account_store is None:
+            raise ValueError("password_reset_webhook_url requires account_store")
+        if password_reset_sender is not None and password_reset_webhook_url is None:
+            raise ValueError("password_reset_sender requires password_reset_webhook_url")
         self.auth_gate: AuthGate | None = auth_gate
         self.rate_limiter: SlidingWindowRateLimiter | None = rate_limiter
         self.workspace_manager: WorkspaceManager | None = workspace_manager
@@ -774,9 +790,16 @@ class SciGraphApp:
         self._bound_workspace_id: str | None = workspace_id
         self.account_store: AccountStore | None = account_store
         self._orcid_client: OrcidClient | None = orcid_client
+        self._password_reset_webhook_url: str | None = password_reset_webhook_url
+        self._password_reset_sender = password_reset_sender
         # Single-use OAuth state nonces → (expiry epoch seconds, PKCE verifier).
         self._orcid_states: dict[str, tuple[float, str]] = {}
         self._auth_login_limiter = (
+            SlidingWindowRateLimiter(max_requests=10, window_seconds=60.0)
+            if account_store is not None
+            else None
+        )
+        self._auth_reset_limiter = (
             SlidingWindowRateLimiter(max_requests=10, window_seconds=60.0)
             if account_store is not None
             else None
@@ -969,6 +992,10 @@ class SciGraphApp:
         # browser-facing leg of the same flow.
         auth_exempt = (
             (path == "/api/v1/auth/login" and method == "POST")
+            or (
+                path in _PASSWORD_RESET_PATHS
+                and method == "POST"
+            )
             or (
                 path in _ORCID_AUTH_PATHS
                 and method == "GET"
@@ -1192,6 +1219,22 @@ class SciGraphApp:
                     allow="GET",
                 )
             return self._handle_auth_orcid_callback(params, remote_addr)
+        if path == "/api/v1/auth/password-reset/request":
+            if method != "POST":
+                return _error_response(
+                    HTTPStatus.METHOD_NOT_ALLOWED,
+                    f"Method {method} not allowed",
+                    allow="POST",
+                )
+            return self._handle_password_reset_request(body, remote_addr)
+        if path == "/api/v1/auth/password-reset/confirm":
+            if method != "POST":
+                return _error_response(
+                    HTTPStatus.METHOD_NOT_ALLOWED,
+                    f"Method {method} not allowed",
+                    allow="POST",
+                )
+            return self._handle_password_reset_confirm(body, remote_addr)
         if path == "/api/v1/papers":
             return self._require_get(method, lambda: self._handle_papers(params))
         if path == "/api/v1/claims":
@@ -1389,6 +1432,10 @@ class SciGraphApp:
             "accounts_enabled": self.account_store is not None,
             "orcid_enabled": (
                 self._orcid_client is not None and self.account_store is not None
+            ),
+            "password_reset_enabled": (
+                self._password_reset_webhook_url is not None
+                and self.account_store is not None
             ),
         }
 
@@ -1771,6 +1818,136 @@ class SciGraphApp:
                 HTTPStatus.BAD_REQUEST, "unknown or already-revoked session"
             )
         return _json_response(HTTPStatus.OK, {"revoked": True})
+
+    # ---------- password reset ----------
+
+    def _password_reset_rate_limited(
+        self, remote_addr: str
+    ) -> ServerResponse | None:
+        if self._auth_reset_limiter is None:
+            return None
+        allowed, retry_after = self._auth_reset_limiter.check(remote_addr)
+        if allowed:
+            return None
+        return _json_response(
+            HTTPStatus.TOO_MANY_REQUESTS,
+            {
+                "error": "rate_limit_exceeded",
+                "retry_after_seconds": round(retry_after, 3),
+            },
+        )
+
+    def _handle_password_reset_request(
+        self, body: bytes, remote_addr: str
+    ) -> ServerResponse:
+        store = self.account_store
+        if store is None:
+            return _error_response(
+                HTTPStatus.NOT_FOUND, "Account auth is not enabled on this server"
+            )
+        limited = self._password_reset_rate_limited(remote_addr)
+        if limited is not None:
+            return limited
+        if len(body) > MAX_REQUEST_BYTES:
+            return _error_response(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                f"Request body exceeds {MAX_REQUEST_BYTES} bytes",
+            )
+        try:
+            decoded = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, f"Invalid JSON payload: {exc}")
+        if not isinstance(decoded, dict):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST, "Request body must be a JSON object"
+            )
+        email = decoded.get("email")
+        if (
+            not isinstance(email, str)
+            or not email
+            or len(email) > 254
+        ):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                "Request body must contain an 'email' string",
+            )
+        # Always answer generically — never reveal whether the email exists.
+        accepted = {
+            "accepted": True,
+            "message": (
+                "If an account exists for that email, a reset link has been "
+                "sent. The token expires in one hour."
+            ),
+        }
+        webhook_url = self._password_reset_webhook_url
+        if webhook_url is None:
+            # Auth is enabled but no delivery channel configured — the
+            # operator still sees the request only via this generic reply.
+            return _json_response(HTTPStatus.OK, accepted)
+        token = store.request_password_reset(email)
+        if token is None:
+            return _json_response(HTTPStatus.OK, accepted)
+        ok, status, detail = deliver_reset_token(
+            webhook_url,
+            email=email,
+            token=token,
+            sender=self._password_reset_sender,
+        )
+        if not ok:
+            # Do not surface webhook internals to the client. The token
+            # stays valid for its TTL either way; the operator sees the
+            # failure in the server log.
+            safe_warn(
+                f"password-reset delivery failed ({status}): {detail}",
+                stacklevel=2,
+            )
+        return _json_response(HTTPStatus.OK, accepted)
+
+    def _handle_password_reset_confirm(
+        self, body: bytes, remote_addr: str
+    ) -> ServerResponse:
+        store = self.account_store
+        if store is None:
+            return _error_response(
+                HTTPStatus.NOT_FOUND, "Account auth is not enabled on this server"
+            )
+        limited = self._password_reset_rate_limited(remote_addr)
+        if limited is not None:
+            return limited
+        if len(body) > MAX_REQUEST_BYTES:
+            return _error_response(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                f"Request body exceeds {MAX_REQUEST_BYTES} bytes",
+            )
+        try:
+            decoded = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return _error_response(HTTPStatus.BAD_REQUEST, f"Invalid JSON payload: {exc}")
+        if not isinstance(decoded, dict):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST, "Request body must be a JSON object"
+            )
+        token = decoded.get("token")
+        password = decoded.get("password")
+        if (
+            not isinstance(token, str)
+            or not isinstance(password, str)
+            or not token
+            or len(token) > 512
+        ):
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                "Request body must contain 'token' and 'password' strings",
+            )
+        if not store.confirm_password_reset(token, password):
+            # Covers unknown/used/expired tokens, unknown accounts, and
+            # policy violations (password length) without distinguishing.
+            return _error_response(
+                HTTPStatus.BAD_REQUEST,
+                "reset token is invalid or expired, or the password does "
+                "not meet policy",
+            )
+        return _json_response(HTTPStatus.OK, {"reset": True})
 
     def _benchmark_audit(self) -> dict[str, Any]:
         """Run the deterministic 30-paper audit once; cache the JSON payload.

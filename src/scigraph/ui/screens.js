@@ -1352,6 +1352,32 @@
       + 'autocomplete="off" placeholder="paste bearer token"></div>'
       + '<button class="sg-btn small solid" type="button" id="sg-login-raw-set">SET TOKEN</button>'
       + '<div id="sg-login-raw-msg" class="sg-caption sg-muted"></div></div>'
+      + (SG.CTX.password_reset_enabled
+        ? '<div class="sg-toolbar" style="margin-top:12px">'
+          + '<button class="sg-btn small" type="button" id="sg-reset-request-btn" '
+          + 'aria-expanded="false">FORGOT PASSWORD?</button></div>'
+          + '<div id="sg-reset-request-pane" hidden style="margin-top:12px">'
+          + '<form id="sg-reset-request-form">'
+          + '<div class="sg-field"><label class="sg-label" for="sg-reset-email">ACCOUNT EMAIL</label>'
+          + '<input class="sg-input" id="sg-reset-email" type="email" required '
+          + 'autocomplete="username"></div>'
+          + '<button class="sg-btn small solid" type="submit">SEND RESET LINK</button></form>'
+          + '<div id="sg-reset-request-msg" class="sg-caption sg-muted" '
+          + 'style="margin-top:8px"></div></div>'
+        : "")
+      + '<div id="sg-reset-confirm-pane" hidden style="margin-top:12px">'
+          + '<p class="sg-caption sg-muted">Enter the reset token from your '
+          + 'operator-delivered link, then choose a new password.</p>'
+          + '<form id="sg-reset-confirm-form">'
+          + '<div class="sg-field"><label class="sg-label" for="sg-reset-token">RESET TOKEN</label>'
+          + '<input class="sg-input" id="sg-reset-token" type="password" required '
+          + 'autocomplete="off"></div>'
+          + '<div class="sg-field"><label class="sg-label" for="sg-reset-newpass">NEW PASSWORD</label>'
+          + '<input class="sg-input" id="sg-reset-newpass" type="password" required '
+          + 'autocomplete="new-password" minlength="12"></div>'
+          + '<button class="sg-btn small solid" type="submit">RESET PASSWORD</button></form>'
+          + '<div id="sg-reset-confirm-msg" class="sg-caption sg-muted" '
+          + 'style="margin-top:8px"></div></div>'
       + (SG.CTX.orcid_enabled
         ? '<div style="margin-top:16px"><a class="sg-btn small" '
           + 'href="/api/v1/auth/orcid/start">CONTINUE WITH ORCID</a></div>'
@@ -1393,6 +1419,62 @@
       SG.setToken(v);
       location.reload();
     });
+
+    var resetBtn = document.getElementById("sg-reset-request-btn");
+    if (resetBtn) {
+      var resetPane = document.getElementById("sg-reset-request-pane");
+      resetBtn.addEventListener("click", function () {
+        var open = resetPane.hasAttribute("hidden");
+        if (open) resetPane.removeAttribute("hidden"); else resetPane.setAttribute("hidden", "");
+        resetBtn.setAttribute("aria-expanded", String(open));
+      });
+      document.getElementById("sg-reset-request-form")
+        .addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          var email = document.getElementById("sg-reset-email").value.trim();
+          var m = document.getElementById("sg-reset-request-msg");
+          m.textContent = "";
+          SG.requestPasswordReset(email).then(function () {
+            m.textContent = "If an account exists for that email, a reset "
+              + "link is on its way. It expires in one hour.";
+          }).catch(function (err) {
+            m.textContent = "reset request failed: "
+              + (err && err.message ? err.message : err);
+          });
+        });
+    }
+
+    // A webhook-delivered link can deep-link here as ?reset_token=…; the
+    // pane also accepts a pasted token. The confirm endpoint is available
+    // whenever accounts are enabled — it does not need the webhook.
+    var confirmPane = document.getElementById("sg-reset-confirm-pane");
+    if (confirmPane) {
+      var urlToken = "";
+      try {
+        urlToken = new URLSearchParams(window.location.search).get("reset_token") || "";
+      } catch (e) { urlToken = ""; }
+      if (urlToken) {
+        confirmPane.removeAttribute("hidden");
+        document.getElementById("sg-reset-token").value = urlToken;
+      }
+      document.getElementById("sg-reset-confirm-form")
+        .addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          var token = document.getElementById("sg-reset-token").value.trim();
+          var password = document.getElementById("sg-reset-newpass").value;
+          var m = document.getElementById("sg-reset-confirm-msg");
+          m.textContent = "";
+          SG.confirmPasswordReset(token, password).then(function () {
+            m.style.color = "var(--sg-pass,#1a7f37)";
+            m.textContent = "Password updated — sign in with the new password.";
+            document.getElementById("sg-reset-newpass").value = "";
+          }).catch(function (err) {
+            m.style.color = "var(--sg-fail,#b3261e)";
+            m.textContent = "reset failed: "
+              + (err && err.message ? err.message : err);
+          });
+        });
+    }
   }
 
   function needsSignIn() {

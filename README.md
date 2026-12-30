@@ -111,6 +111,13 @@ rate_window_seconds = 60.0
 # orcid_redirect_uri = "https://host/api/v1/auth/orcid/callback"
 # orcid_member_base_url = "https://sandbox.orcid.org"   # sandbox only
 # orcid_public_api_url = "https://pub.sandbox.orcid.org" # sandbox only
+# Optional self-serve password reset (requires `scigraph serve --accounts`):
+# password_reset_webhook_url = "https://hooks.example.com/scigraph-reset"
+#   POSTs {"text": ..., "scigraph": {"kind": "password_reset",
+#   "email": ..., "reset_token": "sgreset_…", "expires_in_seconds": 3600}}
+#   to that HTTPS endpoint; point it at a mail gateway, chatops bridge, or
+#   ticketing hook that forwards the token to the user. SSRF-guarded like
+#   pipeline alert webhooks (public HTTPS + connect-time DNS pinning).
 # Optional LLM claim extraction (`workspace ingest --extractor llm`,
 # `watch --extractor llm`; needs `pip install 'axiom-scigraph[llm]'`):
 # llm_model = "gpt-4o-mini"

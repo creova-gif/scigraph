@@ -36,10 +36,12 @@ from scigraph.security import ApiRole, TokenPolicy, hash_bearer_token
 # work factor can be raised later without invalidating existing hashes.
 _PASSWORD_ITERATIONS = 600_000
 _SESSION_TTL = timedelta(days=30)
+_RESET_TOKEN_TTL = timedelta(hours=1)
 _MIN_PASSWORD_LENGTH = 12
 _MAX_PASSWORD_LENGTH = 1024
 _MAX_EMAIL_LENGTH = 254
 _SESSION_TOKEN_PREFIX = "sgsess_"
+_RESET_TOKEN_PREFIX = "sgreset_"
 _STORE_VERSION: Literal[1] = 1
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -139,12 +141,32 @@ class SessionRecord(BaseModel):
         return value
 
 
+class PasswordResetToken(BaseModel):
+    """A single-use password-reset credential; only the digest persists."""
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    token_sha256: str
+    email: str
+    created_at: str
+    expires_at: str
+    used: bool = False
+
+    @field_validator("token_sha256")
+    @classmethod
+    def _validate_digest(cls, value: str) -> str:
+        if re.fullmatch(r"[0-9a-f]{64}", value) is None:
+            raise ValueError("token_sha256 must be a sha256 hex digest")
+        return value
+
+
 class _StoreFile(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     version: Literal[1] = _STORE_VERSION
     accounts: list[Account] = []
     sessions: list[SessionRecord] = []
+    resets: list[PasswordResetToken] = []
 
 
 class AccountStore:
@@ -155,6 +177,7 @@ class AccountStore:
         self._lock = threading.RLock()
         self._accounts: dict[str, Account] = {}
         self._sessions: dict[str, SessionRecord] = {}
+        self._resets: dict[str, PasswordResetToken] = {}
         self._load()
 
     # ---------- persistence ----------
@@ -181,12 +204,24 @@ class AccountStore:
             except ValueError:
                 continue
             self._sessions[session.token_sha256] = session
+        for reset in store.resets:
+            if reset.used:
+                continue
+            try:
+                if _parse_iso(reset.expires_at) <= now:
+                    continue
+            except ValueError:
+                continue
+            self._resets[reset.token_sha256] = reset
 
     def _persist_locked(self) -> None:
         payload = _StoreFile(
             accounts=sorted(self._accounts.values(), key=lambda a: a.email),
             sessions=sorted(
                 self._sessions.values(), key=lambda s: s.created_at
+            ),
+            resets=sorted(
+                self._resets.values(), key=lambda r: r.created_at
             ),
         )
         atomic_write_text(
@@ -297,6 +332,79 @@ class AccountStore:
             del self._accounts[normalized]
             self._revoke_sessions_for_locked(normalized)
             self._persist_locked()
+
+    # ---------- password reset ----------
+
+    def request_password_reset(self, email: str) -> str | None:
+        """Mint a single-use reset token for an enabled account.
+
+        Returns the raw ``sgreset_…`` token — the caller MUST deliver it
+        out-of-band (only its SHA-256 digest persists). Returns ``None``
+        for unknown, disabled, or malformed emails so callers can answer
+        generically without revealing whether the account exists. A new
+        request invalidates any prior unused token for the same account,
+        so at most one live reset credential exists per user.
+        """
+        try:
+            normalized = normalize_email(email)
+        except ValueError:
+            return None
+        with self._lock:
+            account = self._accounts.get(normalized)
+            if account is None or account.disabled:
+                return None
+            now = _utcnow()
+            for digest, token in list(self._resets.items()):
+                # Drop dead tokens globally and any prior live token for
+                # this account — at most one live reset per user.
+                try:
+                    dead = _parse_iso(token.expires_at) <= now
+                except ValueError:
+                    dead = True
+                if token.used or dead or token.email == normalized:
+                    del self._resets[digest]
+            raw_token = _RESET_TOKEN_PREFIX + secrets.token_urlsafe(32)
+            digest = hash_bearer_token(raw_token)
+            self._resets[digest] = PasswordResetToken(
+                token_sha256=digest,
+                email=normalized,
+                created_at=_iso(now),
+                expires_at=_iso(now + _RESET_TOKEN_TTL),
+            )
+            self._persist_locked()
+            return raw_token
+
+    def confirm_password_reset(self, raw_token: str, password: str) -> bool:
+        """Consume a reset token and rotate the account password.
+
+        Single-use: the token is marked ``used`` before the password write
+        so a replayed token can never rotate twice. Success revokes all
+        sessions for the account (same contract as ``change_password``).
+        Returns False for unknown, used, expired, or malformed tokens and
+        for accounts that no longer exist or are disabled.
+        """
+        digest = hash_bearer_token(raw_token)
+        with self._lock:
+            token = self._resets.get(digest)
+            if token is None or token.used:
+                return False
+            try:
+                if _parse_iso(token.expires_at) <= _utcnow():
+                    return False
+            except ValueError:
+                return False
+            account = self._accounts.get(token.email)
+            if account is None or account.disabled:
+                return False
+            if not (_MIN_PASSWORD_LENGTH <= len(password) <= _MAX_PASSWORD_LENGTH):
+                return False
+            self._accounts[token.email] = account.model_copy(
+                update={"password_hash": hash_password(password)}
+            )
+            self._resets[digest] = token.model_copy(update={"used": True})
+            self._revoke_sessions_for_locked(token.email)
+            self._persist_locked()
+            return True
 
     # ---------- sessions ----------
 

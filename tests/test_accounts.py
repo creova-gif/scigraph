@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
+import scigraph.accounts as accounts_mod
 from scigraph.accounts import AccountStore, hash_password, verify_password
 from scigraph.security import AuthGate, TokenPolicy, hash_bearer_token
 from scigraph.server import _REQUEST_SCOPE, SciGraphApp
@@ -616,3 +619,270 @@ class TestOrcidIdMatching:
         )
         store.set_disabled("ada@uni.edu", True)
         assert store.issue_session_for_orcid_id("0000-0002-1825-0097") is None
+
+
+class TestPasswordResetStore:
+    def test_request_confirm_rotates_password(self, tmp_path: Path) -> None:
+        store = _store(tmp_path)
+        token = store.request_password_reset("alice@example.edu")
+        assert token is not None
+        assert token.startswith("sgreset_")
+
+        assert store.confirm_password_reset(token, "new-password-12345") is True
+        # Old password dead, new password works.
+        assert store.authenticate("alice@example.edu", _PASSWORD) is None
+        assert (
+            store.authenticate("alice@example.edu", "new-password-12345")
+            is not None
+        )
+
+    def test_token_is_single_use(self, tmp_path: Path) -> None:
+        store = _store(tmp_path)
+        token = store.request_password_reset("alice@example.edu")
+        assert token is not None
+        assert store.confirm_password_reset(token, "new-password-12345")
+        assert not store.confirm_password_reset(token, "another-password")
+
+    def test_unknown_disabled_and_malformed_email(self, tmp_path: Path) -> None:
+        store = _store(tmp_path)
+        assert store.request_password_reset("nobody@example.edu") is None
+        assert store.request_password_reset("not-an-email") is None
+        store.set_disabled("alice@example.edu", True)
+        assert store.request_password_reset("alice@example.edu") is None
+
+    def test_rerequest_invalidates_prior_token(self, tmp_path: Path) -> None:
+        store = _store(tmp_path)
+        first = store.request_password_reset("alice@example.edu")
+        second = store.request_password_reset("alice@example.edu")
+        assert first is not None and second is not None
+        assert first != second
+        assert not store.confirm_password_reset(first, "new-password-12345")
+        assert store.confirm_password_reset(second, "new-password-12345")
+
+    def test_expired_token_rejected(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        store = _store(tmp_path)
+        monkeypatch.setattr(
+            accounts_mod, "_RESET_TOKEN_TTL", timedelta(seconds=-1)
+        )
+        token = store.request_password_reset("alice@example.edu")
+        assert token is not None
+        assert not store.confirm_password_reset(token, "new-password-12345")
+
+    def test_weak_password_rejected_and_token_survives(self, tmp_path: Path) -> None:
+        store = _store(tmp_path)
+        token = store.request_password_reset("alice@example.edu")
+        assert token is not None
+        assert not store.confirm_password_reset(token, "short")
+        # A failed confirm does not consume the token.
+        assert store.confirm_password_reset(token, "new-password-12345")
+
+    def test_confirm_revokes_sessions(self, tmp_path: Path) -> None:
+        store = _store(tmp_path)
+        session = store.authenticate("alice@example.edu", _PASSWORD)
+        assert session is not None
+        token = store.request_password_reset("alice@example.edu")
+        assert token is not None
+        assert store.confirm_password_reset(token, "new-password-12345")
+        assert store.session_info(session) is None
+
+    def test_persistence_round_trip(self, tmp_path: Path) -> None:
+        path = tmp_path / "accounts.json"
+        store = AccountStore(path)
+        store.add_account(
+            "alice@example.edu", _PASSWORD, role="reader",
+            org_id="demo-org", iterations=1_000,
+        )
+        token = store.request_password_reset("alice@example.edu")
+        assert token is not None
+        reloaded = AccountStore(path)
+        assert reloaded.confirm_password_reset(token, "new-password-12345")
+
+    def test_used_tokens_not_persisted(self, tmp_path: Path) -> None:
+        path = tmp_path / "accounts.json"
+        store = AccountStore(path)
+        store.add_account(
+            "alice@example.edu", _PASSWORD, role="reader",
+            org_id="demo-org", iterations=1_000,
+        )
+        token = store.request_password_reset("alice@example.edu")
+        assert token is not None
+        assert store.confirm_password_reset(token, "new-password-12345")
+        # Used/expired tokens are filtered on load, so the consumed token
+        # stays dead across a store reload.
+        reloaded = AccountStore(path)
+        assert not reloaded.confirm_password_reset(token, "another-password")
+
+
+class TestPasswordResetEndpoints:
+    _WEBHOOK = "https://hooks.example.com/reset"
+
+    def _app(
+        self,
+        tmp_path: Path,
+        *,
+        webhook: bool = True,
+        sender: Callable[[str, bytes], int] | None = None,
+    ) -> tuple[SciGraphApp, AccountStore]:
+        store = AccountStore(tmp_path / "accounts.json")
+        store.add_account(
+            "alice@example.edu", _PASSWORD, role="reader",
+            org_id="demo-org", iterations=1_000,
+        )
+        gate = AuthGate((), session_resolver=store.resolve_session_policy)
+        app = SciGraphApp(
+            auth_gate=gate,
+            org_id="demo-org",
+            account_store=store,
+            password_reset_webhook_url=self._WEBHOOK if webhook else None,
+            password_reset_sender=sender,
+        )
+        return app, store
+
+    def test_request_delivers_token_and_confirm_rotates(
+        self, tmp_path: Path
+    ) -> None:
+        captured: list[tuple[str, bytes]] = []
+
+        def sender(url: str, body: bytes) -> int:
+            captured.append((url, body))
+            return 200
+
+        app, store = self._app(tmp_path, sender=sender)
+
+        status, _, body = app.handle_request(
+            "POST",
+            "/api/v1/auth/password-reset/request",
+            json.dumps({"email": "alice@example.edu"}).encode(),
+            remote_addr="9.9.9.9",
+        )
+        assert status == 200
+        payload = json.loads(body)
+        assert payload["accepted"] is True
+        assert "sgreset_" not in body
+
+        assert len(captured) == 1
+        envelope = json.loads(captured[0][1])
+        token = envelope["scigraph"]["reset_token"]
+        assert token.startswith("sgreset_")
+
+        status, _, _ = app.handle_request(
+            "POST",
+            "/api/v1/auth/password-reset/confirm",
+            json.dumps(
+                {"token": token, "password": "new-password-12345"}
+            ).encode(),
+            remote_addr="9.9.9.9",
+        )
+        assert status == 200
+        assert store.authenticate("alice@example.edu", _PASSWORD) is None
+        assert (
+            store.authenticate("alice@example.edu", "new-password-12345")
+            is not None
+        )
+
+    def test_request_is_generic_for_unknown_email(
+        self, tmp_path: Path
+    ) -> None:
+        calls: list[str] = []
+
+        def sender(url: str, body: bytes) -> int:
+            calls.append(url)
+            return 200
+
+        app, _ = self._app(tmp_path, sender=sender)
+        status, _, body = app.handle_request(
+            "POST",
+            "/api/v1/auth/password-reset/request",
+            json.dumps({"email": "ghost@example.edu"}).encode(),
+        )
+        assert status == 200
+        assert json.loads(body)["accepted"] is True
+        assert calls == []
+
+    def test_request_without_webhook_still_generic(
+        self, tmp_path: Path
+    ) -> None:
+        app, _ = self._app(tmp_path, webhook=False)
+        status, _, body = app.handle_request(
+            "POST",
+            "/api/v1/auth/password-reset/request",
+            json.dumps({"email": "alice@example.edu"}).encode(),
+        )
+        assert status == 200
+        assert json.loads(body)["accepted"] is True
+        # Confirm still works against a token minted directly.
+        status, _, _ = app.handle_request(
+            "POST",
+            "/api/v1/auth/password-reset/confirm",
+            json.dumps({"token": "sgreset_bogus", "password": "x" * 12}).encode(),
+        )
+        assert status == 400
+
+    def test_delivery_failure_stays_generic(
+        self, tmp_path: Path
+    ) -> None:
+        def sender(url: str, body: bytes) -> int:
+            return 500
+
+        app, _ = self._app(tmp_path, sender=sender)
+        status, _, body = app.handle_request(
+            "POST",
+            "/api/v1/auth/password-reset/request",
+            json.dumps({"email": "alice@example.edu"}).encode(),
+        )
+        assert status == 200
+        assert json.loads(body)["accepted"] is True
+
+    def test_reset_rate_limited(self, tmp_path: Path) -> None:
+        app, _ = self._app(tmp_path, sender=lambda u, b: 200)
+        body = json.dumps({"email": "alice@example.edu"}).encode()
+        for _ in range(10):
+            status, _, _ = app.handle_request(
+                "POST",
+                "/api/v1/auth/password-reset/request",
+                body,
+                remote_addr="1.1.1.1",
+            )
+            assert status == 200
+        status, _, _ = app.handle_request(
+            "POST",
+            "/api/v1/auth/password-reset/request",
+            body,
+            remote_addr="1.1.1.1",
+        )
+        assert status == 429
+        # Confirm shares the limiter.
+        status, _, _ = app.handle_request(
+            "POST",
+            "/api/v1/auth/password-reset/confirm",
+            json.dumps({"token": "sgreset_x", "password": "x" * 12}).encode(),
+            remote_addr="1.1.1.1",
+        )
+        assert status == 429
+
+    def test_bad_payloads(self, tmp_path: Path) -> None:
+        app, _ = self._app(tmp_path, sender=lambda u, b: 200)
+        for bad in (b"not json", b"[1]", b'{"email": 1}', b'{"email": ""}'):
+            status, _, _ = app.handle_request(
+                "POST",
+                "/api/v1/auth/password-reset/request",
+                bad,
+            )
+            assert status == 400
+        status, _, _ = app.handle_request(
+            "POST",
+            "/api/v1/auth/password-reset/confirm",
+            json.dumps({"token": "sgreset_x"}).encode(),
+        )
+        assert status == 400
+
+    def test_reset_requires_accounts(self) -> None:
+        app = SciGraphApp()
+        status, _, _ = app.handle_request(
+            "POST",
+            "/api/v1/auth/password-reset/request",
+            json.dumps({"email": "a@b.co"}).encode(),
+        )
+        assert status == 404
