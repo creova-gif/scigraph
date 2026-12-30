@@ -544,20 +544,20 @@
         var mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
         switch (rel) {
           case "supports":
-            return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="#0E0E0D" stroke-width="1.5"/>';
+            return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke-width="1.5"/>';
           case "replicates":
-            return '<line x1="' + (x1 + nx) + '" y1="' + (y1 + ny) + '" x2="' + (x2 + nx) + '" y2="' + (y2 + ny) + '" stroke="#0E0E0D" stroke-width="1.5"/>'
-              + '<line x1="' + (x1 - nx) + '" y1="' + (y1 - ny) + '" x2="' + (x2 - nx) + '" y2="' + (y2 - ny) + '" stroke="#0E0E0D" stroke-width="1.5"/>';
+            return '<line x1="' + (x1 + nx) + '" y1="' + (y1 + ny) + '" x2="' + (x2 + nx) + '" y2="' + (y2 + ny) + '" stroke-width="1.5"/>'
+              + '<line x1="' + (x1 - nx) + '" y1="' + (y1 - ny) + '" x2="' + (x2 - nx) + '" y2="' + (y2 - ny) + '" stroke-width="1.5"/>';
           case "contradicts": {
             var c = 7;
-            return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="#0E0E0D" stroke-width="1.5"/>'
-              + '<line x1="' + (mx - c) + '" y1="' + (my - c) + '" x2="' + (mx + c) + '" y2="' + (my + c) + '" stroke="#0E0E0D" stroke-width="2.2"/>'
-              + '<line x1="' + (mx - c) + '" y1="' + (my + c) + '" x2="' + (mx + c) + '" y2="' + (my - c) + '" stroke="#0E0E0D" stroke-width="2.2"/>';
+            return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke-width="1.5"/>'
+              + '<line x1="' + (mx - c) + '" y1="' + (my - c) + '" x2="' + (mx + c) + '" y2="' + (my + c) + '" stroke-width="2.2"/>'
+              + '<line x1="' + (mx - c) + '" y1="' + (my + c) + '" x2="' + (mx + c) + '" y2="' + (my - c) + '" stroke-width="2.2"/>';
           }
           case "qualifies":
-            return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="#0E0E0D" stroke-width="1.5" stroke-dasharray="6 5"/>';
+            return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke-width="1.5" stroke-dasharray="6 5"/>';
           default:
-            return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="#0E0E0D" stroke-width="1" stroke-dasharray="2 4"/>';
+            return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke-width="1" stroke-dasharray="2 4"/>';
         }
       }
       // Wrap each edge in an addressable group so node selection can reveal
@@ -1435,7 +1435,7 @@
           + "CONTINUE WITH ORCID — available on hosted deployments issued under "
           + "eval license. Eval licenses are issued via sales, not self-serve.</p>")
       + '<div id="sg-login-msg" class="sg-caption" role="alert" '
-      + 'style="margin-top:8px;color:var(--sg-fail,#b3261e)"></div>'
+      + 'style="margin-top:8px"></div>'
       + "</div>";
 
     var form = document.getElementById("sg-login-form");
@@ -1451,8 +1451,8 @@
         location.reload();
       }).catch(function (err) {
         msg.textContent = (err && err.status === 401)
-          ? "invalid credentials"
-          : "sign-in failed: " + (err && err.message ? err.message : err);
+          ? "! invalid credentials"
+          : "! sign-in failed: " + (err && err.message ? err.message : err);
       });
     });
     var tokBtn = document.getElementById("sg-login-token");
@@ -1488,7 +1488,7 @@
             m.textContent = "If an account exists for that email, a reset "
               + "link is on its way. It expires in one hour.";
           }).catch(function (err) {
-            m.textContent = "reset request failed: "
+            m.textContent = "! reset request failed: "
               + (err && err.message ? err.message : err);
           });
         });
@@ -1515,12 +1515,12 @@
           var m = document.getElementById("sg-reset-confirm-msg");
           m.textContent = "";
           SG.confirmPasswordReset(token, password).then(function () {
-            m.style.color = "var(--sg-pass,#1a7f37)";
+            m.style.color = "var(--sg-signal-text)";
             m.textContent = "Password updated — sign in with the new password.";
             document.getElementById("sg-reset-newpass").value = "";
           }).catch(function (err) {
-            m.style.color = "var(--sg-fail,#b3261e)";
-            m.textContent = "reset failed: "
+            m.style.color = "";
+            m.textContent = "! reset failed: "
               + (err && err.message ? err.message : err);
           });
         });
